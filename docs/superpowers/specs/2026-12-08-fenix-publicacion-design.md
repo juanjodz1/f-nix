@@ -1,6 +1,6 @@
 # Fénix: Jarvis convertido en app pública y gratis en Google Play — Diseño
 
-Fecha: 2026-12-08 · Autor del pedido: Juan · Estado: borrador para aprobar
+Fecha: 2026-12-08 · Autor del pedido: Juan · Estado: listo para aprobar
 
 ## Intención (en palabras de Juan)
 
@@ -67,12 +67,11 @@ desconocido» y con actualizaciones automáticas.
     teléfono salvo las descargas de los modelos.
 - **Cuenta de Google Play (la hace Juan).** 25 USD de pago único, verificación de identidad y prueba cerrada de
   12 personas durante 14 días antes de producción. Para cobrar dentro de la app hace falta un perfil de pagos
-  (comerciante). Google muestra públicamente la dirección del desarrollador cuando la app tiene compras: **ver
-  pregunta abierta 1**.
+  (comerciante). Google muestra públicamente la dirección del desarrollador cuando la app tiene compras (Juan lo acepta).
 - **Firma.** Se usa «Firma de apps de Google Play». La clave de subida la crea Juan en su PC y **nunca pasa por
   el chat ni por el repositorio**.
 - **El identificador cambia.** El teléfono la trata como una app distinta de «Jarvis»: las notas, la memoria y
-  los ajustes de Jarvis no pasan solos (**ver pregunta abierta 2**). El modelo de 1,1 GB se puede importar con
+  los ajustes de Jarvis no pasan (Juan empieza de cero). El modelo de 1,1 GB se puede importar con
   la opción «importar» que ya existe, sin volver a descargarlo.
 
 ## Qué se construye
@@ -133,8 +132,8 @@ Lo que ya existe en Ajustes se reutiliza. La bienvenida solo lo ordena y explica
 
 ### 7. Lo que exige la tienda
 - **Política de privacidad** en español: qué datos se guardan (solo en el teléfono), qué se descarga y de dónde
-  (Hugging Face, alphacephei.com), permisos y para qué sirven, compras procesadas por Google. Debe estar en una
-  URL pública (**ver pregunta abierta 3**).
+  (Hugging Face, alphacephei.com), permisos y para qué sirven, compras procesadas por Google. Se publica en
+  GitHub Pages desde `juanjodz1/fenix-web`.
 - **Pantalla «Acerca de»:** versión, enlace a la política de privacidad, licencias de terceros y contacto.
 - **Ficha de la tienda (la entrego yo):**
   - título,
@@ -186,11 +185,10 @@ para revisar ese código con los nombres que tenía al escribirse.
 - Textos de la bienvenida y de «Apoya» dentro del tono descrito.
 - Cómo se organiza el código de Billing (envoltorio con interfaz para poder probarlo con un falso).
 
-## Preguntas abiertas (de Juan)
+## Respuestas de Juan (antes preguntas abiertas)
 
-1. **Tu dirección en Google Play.** Para cobrar dentro de la app, Google publica la dirección del
-   desarrollador. ¿Te sirve, o lanzamos la 1.0 sin «Apoya» y lo añadimos cuando tengas una dirección comercial o
-   apartado?
-2. **Tus datos de Jarvis.** ¿Necesitas pasar tus notas y memoria actuales a Fénix, o empiezas de cero?
-3. **Dónde publicar la política de privacidad.** ¿Tienes cuenta de GitHub (GitHub Pages es gratis y sirve también
-   para el APK), o prefieres Google Sites?
+1. **«Apoya» va en la 1.0.** Juan acepta que su dirección física aparezca en la ficha de Google Play. La escribe él
+   mismo en el perfil de pagos de la consola; no se guarda en el repositorio ni en la app.
+2. **Sin migración.** Juan empieza de cero en Fénix; no se pasan notas, memoria ni ajustes de Jarvis.
+3. **GitHub.** Código en `juanjodz1/f-nix` (privado; rama `main`). Página pública en `juanjodz1/fenix-web` con
+   GitHub Pages: política de privacidad, página de la app y APK descargable (vía secundaria).
