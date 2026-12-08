@@ -1,7 +1,7 @@
-# Compila libjarvis_llama.so para el PC (x86_64), para probar llama.cpp sin el teléfono.
+# Compila libfenix_llama.so para el PC (x86_64), para probar llama.cpp sin el teléfono.
 # Uso: ver la sección «Probar el modelo en el PC» del README.
 cmake_minimum_required(VERSION 3.22)
-project(jarvis_llama_pc LANGUAGES C CXX)
+project(fenix_llama_pc LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 foreach(op LLAMA_BUILD_COMMON LLAMA_BUILD_TESTS LLAMA_BUILD_TOOLS LLAMA_BUILD_EXAMPLES LLAMA_BUILD_SERVER LLAMA_OPENSSL BUILD_SHARED_LIBS)
@@ -10,6 +10,6 @@ endforeach()
 find_package(JNI REQUIRED)
 set(CPP ${CMAKE_CURRENT_LIST_DIR}/../app/src/main/cpp)
 add_subdirectory(${CPP}/llama.cpp build-llama)
-add_library(jarvis_llama SHARED ${CPP}/jarvis_llama.cpp)
-target_include_directories(jarvis_llama PRIVATE ${CMAKE_CURRENT_LIST_DIR}/shim ${JNI_INCLUDE_DIRS})
-target_link_libraries(jarvis_llama llama)
+add_library(fenix_llama SHARED ${CPP}/fenix_llama.cpp)
+target_include_directories(fenix_llama PRIVATE ${CMAKE_CURRENT_LIST_DIR}/shim ${JNI_INCLUDE_DIRS})
+target_link_libraries(fenix_llama llama)

@@ -26,7 +26,8 @@ class AsistenteIntegracionTest {
 
     private fun asistente(vararg h: com.fenixasistente.app.herramientas.Herramienta): Asistente {
         assumeTrue(!modelo.isNullOrEmpty() && System.getProperty("fenix.libHost") != null)
-        return Asistente(motor, h.toList(), memoria = { emptyList() }, hayInternet = { true })
+        return Asistente(motor, h.toList(), memoria = { emptyList() }, hayInternet = { true },
+            nombreUsuario = { System.getenv("FENIX_NOMBRE").orEmpty() })
     }
 
     private val herramientas = arrayOf<com.fenixasistente.app.herramientas.Herramienta>(
