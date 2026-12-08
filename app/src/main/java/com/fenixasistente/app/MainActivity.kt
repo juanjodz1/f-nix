@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as FenixApp
-    /** La conversación es una sola para toda la app (la comparte la activación por «Oye Fénix»). */
+    /** La conversación es una sola para toda la app (la comparte la activación por «Fénix, despierta»). */
     private val vm get() = app.conversador
     private val ajustesVm: AjustesViewModel by viewModels()
 
@@ -51,20 +51,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** «Oye Fénix» necesita el micrófono y (Android 13+) poder mostrar su notificación fija. */
+    /** «Fénix, despierta» necesita el micrófono y (Android 13+) poder mostrar su notificación fija. */
     private val pedirPermisosOye = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        ajustesVm.activarOyeFenix(microfonoConcedido = r[Manifest.permission.RECORD_AUDIO] ?: tienePermiso(Manifest.permission.RECORD_AUDIO))
+        ajustesVm.activarDespertar(microfonoConcedido = r[Manifest.permission.RECORD_AUDIO] ?: tienePermiso(Manifest.permission.RECORD_AUDIO))
     }
 
     private fun tienePermiso(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
-    private fun cambiarOyeFenix(encender: Boolean) {
-        if (!encender) { ajustesVm.desactivarOyeFenix(); return }
+    private fun cambiarDespertar(encender: Boolean) {
+        if (!encender) { ajustesVm.desactivarDespertar(); return }
         val faltan = buildList {
             if (!tienePermiso(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33 && !tienePermiso(Manifest.permission.POST_NOTIFICATIONS)) add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (faltan.isEmpty()) ajustesVm.activarOyeFenix(microfonoConcedido = true) else pedirPermisosOye.launch(faltan.toTypedArray())
+        if (faltan.isEmpty()) ajustesVm.activarDespertar(microfonoConcedido = true) else pedirPermisosOye.launch(faltan.toTypedArray())
     }
 
     override fun onStart() {
@@ -80,15 +80,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ajustesVm.refrescar()
-        reanudarOyeFenix()
+        reanudarDespertar()
     }
 
     /**
-     * Si «Oye Fénix» está activo pero el servicio no corre (reinicio, `adb install`, Motorola lo cerró),
+     * Si «Fénix, despierta» está activo pero el servicio no corre (reinicio, `adb install`, Motorola lo cerró),
      * se vuelve a arrancar ahora: con la app a la vista Android sí lo permite.
      */
-    private fun reanudarOyeFenix() = lifecycleScope.launch {
-        if (app.ajustes.oyeFenix.first() && !ServicioEscucha.vivo.value && tienePermiso(Manifest.permission.RECORD_AUDIO) &&
+    private fun reanudarDespertar() = lifecycleScope.launch {
+        if (app.ajustes.despertarVoz.first() && !ServicioEscucha.vivo.value && tienePermiso(Manifest.permission.RECORD_AUDIO) &&
             ModeloVosk.listo(app.dirVosk)
         ) ServicioEscucha.iniciar(this@MainActivity)
     }
@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
                             importarDetector = { importando = ModeloVosk.ES_PEQUENO; elegirArchivo.launch(arrayOf("*/*")) },
                             cancelarDetector = ajustesVm::cancelarDetector,
                             borrarDetector = ajustesVm::borrarDetector,
-                            cambiarOyeFenix = ::cambiarOyeFenix,
+                            cambiarDespertar = ::cambiarDespertar,
                             pedirPermisoOverlay = {
                                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                             },

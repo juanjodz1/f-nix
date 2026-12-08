@@ -58,7 +58,7 @@ class FenixApp : Application() {
     lateinit var velocidadVoz: StateFlow<Float>
         private set
 
-    /** Carpeta del modelo de Vosk (detector de «Oye Fénix»). */
+    /** Carpeta del modelo de Vosk (detector de «Fénix, despierta»). */
     val dirVosk: File by lazy { File(filesDir, "vosk") }
 
     /** Notas, memoria y recordatorios (Room; se abre la primera vez que se usa). */
@@ -100,7 +100,7 @@ class FenixApp : Application() {
     fun pantallaBloqueada(): Boolean =
         getSystemService(KeyguardManager::class.java).isKeyguardLocked || !getSystemService(PowerManager::class.java).isInteractive
 
-    /** La conversación única: la usan la pantalla de chat y «Oye Fénix». Corre en el hilo principal (el reconocedor de voz lo exige). */
+    /** La conversación única: la usan la pantalla de chat y «Fénix, despierta». Corre en el hilo principal (el reconocedor de voz lo exige). */
     val conversador: Conversador by lazy {
         val asistente = Asistente(
             motor = motor,

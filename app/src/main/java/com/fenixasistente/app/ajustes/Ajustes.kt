@@ -22,7 +22,7 @@ class Ajustes(private val context: Context) {
         val NOMBRE = stringPreferencesKey("nombre")
         val VELOCIDAD = floatPreferencesKey("velocidad_voz")
         val CONVERSACION = intPreferencesKey("segundos_conversacion")
-        val OYE_FENIX = booleanPreferencesKey("oye_fenix")
+        val DESPERTAR_VOZ = booleanPreferencesKey("despertar_voz")
         val SENSIBILIDAD = stringPreferencesKey("sensibilidad")
     }
 
@@ -32,8 +32,8 @@ class Ajustes(private val context: Context) {
     val nombre: Flow<String> = context.almacen.data.map { it[Claves.NOMBRE] ?: "" }
     val velocidadVoz: Flow<Float> = context.almacen.data.map { it[Claves.VELOCIDAD] ?: 1.0f }
     val segundosConversacion: Flow<Int> = context.almacen.data.map { it[Claves.CONVERSACION] ?: 7 }
-    /** Interruptor «Escuchar “Oye Fénix”». */
-    val oyeFenix: Flow<Boolean> = context.almacen.data.map { it[Claves.OYE_FENIX] ?: false }
+    /** Interruptor «Escuchar “Fénix, despierta”». */
+    val despertarVoz: Flow<Boolean> = context.almacen.data.map { it[Claves.DESPERTAR_VOZ] ?: false }
     val sensibilidad: Flow<Sensibilidad> = context.almacen.data.map { p ->
         Sensibilidad.entries.firstOrNull { it.name == p[Claves.SENSIBILIDAD] } ?: Sensibilidad.MEDIA
     }
@@ -44,7 +44,7 @@ class Ajustes(private val context: Context) {
         nombre: String? = null,
         velocidadVoz: Float? = null,
         segundosConversacion: Int? = null,
-        oyeFenix: Boolean? = null,
+        despertarVoz: Boolean? = null,
         sensibilidad: Sensibilidad? = null,
     ) {
         context.almacen.edit { p ->
@@ -53,7 +53,7 @@ class Ajustes(private val context: Context) {
             nombre?.let { p[Claves.NOMBRE] = it }
             velocidadVoz?.let { p[Claves.VELOCIDAD] = it }
             segundosConversacion?.let { p[Claves.CONVERSACION] = it }
-            oyeFenix?.let { p[Claves.OYE_FENIX] = it }
+            despertarVoz?.let { p[Claves.DESPERTAR_VOZ] = it }
             sensibilidad?.let { p[Claves.SENSIBILIDAD] = it.name }
         }
     }

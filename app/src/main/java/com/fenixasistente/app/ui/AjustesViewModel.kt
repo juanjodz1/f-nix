@@ -32,8 +32,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /** Estado de un modelo en la lista de Ajustes. */
-/** Lo que muestra la sección «Oye Fénix» de Ajustes. */
-data class EstadoOyeFenix(
+/** Lo que muestra la sección «Fénix, despierta» de Ajustes. */
+data class EstadoDespertar(
     val detectorListo: Boolean = false,
     val progreso: Progreso? = null,
     val activo: Boolean = false,
@@ -69,18 +69,18 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
     private val _ramMb = MutableStateFlow(ramUsadaMb())
     val ramMb: StateFlow<Long> = _ramMb.asStateFlow()
 
-    private val _oye = MutableStateFlow(EstadoOyeFenix())
-    val oye: StateFlow<EstadoOyeFenix> = _oye.asStateFlow()
+    private val _oye = MutableStateFlow(EstadoDespertar())
+    val oye: StateFlow<EstadoDespertar> = _oye.asStateFlow()
     private var trabajoDetector: Job? = null
 
     init {
         viewModelScope.launch { j.modeloActual.collect { refrescar() } }
-        viewModelScope.launch { j.ajustes.oyeFenix.collect { a -> _oye.update { it.copy(activo = a) } } }
+        viewModelScope.launch { j.ajustes.despertarVoz.collect { a -> _oye.update { it.copy(activo = a) } } }
         viewModelScope.launch { j.ajustes.sensibilidad.collect { s -> _oye.update { it.copy(sensibilidad = s) } } }
         viewModelScope.launch { j.conversador.contadores.collect { c -> _oye.update { it.copy(contadores = c) } } }
     }
 
-    // ---- «Oye Fénix» ----
+    // ---- «Fénix, despierta» ----
 
     fun descargarDetector() = seguirDetector(j.descargador.descargar(ModeloVosk.ES_PEQUENO))
 
@@ -110,26 +110,26 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun borrarDetector() {
-        desactivarOyeFenix()
+        desactivarDespertar()
         j.dirVosk.deleteRecursively()
         refrescar()
     }
 
     /** Se llama con los permisos ya pedidos. Sin el modelo no se activa. */
-    fun activarOyeFenix(microfonoConcedido: Boolean) {
+    fun activarDespertar(microfonoConcedido: Boolean) {
         when {
             !ModeloVosk.listo(j.dirVosk) -> _oye.update { it.copy(aviso = "Falta descargar el detector.") }
             !microfonoConcedido -> _oye.update { it.copy(aviso = "Sin permiso de micrófono no puedo escuchar.") }
             else -> viewModelScope.launch {
-                j.ajustes.guardar(oyeFenix = true)
+                j.ajustes.guardar(despertarVoz = true)
                 _oye.update { it.copy(aviso = "") }
                 ServicioEscucha.iniciar(getApplication())
             }
         }
     }
 
-    fun desactivarOyeFenix() = viewModelScope.launch {
-        j.ajustes.guardar(oyeFenix = false)
+    fun desactivarDespertar() = viewModelScope.launch {
+        j.ajustes.guardar(despertarVoz = false)
         ServicioEscucha.detener(getApplication())
     }
 

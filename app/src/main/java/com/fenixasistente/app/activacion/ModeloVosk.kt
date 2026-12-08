@@ -4,11 +4,11 @@ import com.fenixasistente.app.llm.ModeloInfo
 import java.io.File
 import java.util.zip.ZipInputStream
 
-/** El modelo de Vosk que usa el detector de «Oye Fénix» (Apache 2.0). Se descarga desde Ajustes. */
+/** El modelo de Vosk que usa el detector de «Fénix, despierta» (Apache 2.0). Se descarga desde Ajustes. */
 object ModeloVosk {
     val ES_PEQUENO = ModeloInfo(
         id = "vosk-es",
-        nombre = "Detector «Oye Fénix» (Vosk español)",
+        nombre = "Detector «Fénix, despierta» (Vosk español)",
         archivo = "vosk-model-small-es-0.42.zip",
         url = "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip",
         bytes = 39_817_833L,

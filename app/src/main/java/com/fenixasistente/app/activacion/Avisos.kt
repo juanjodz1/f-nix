@@ -9,17 +9,17 @@ import android.content.Intent
 import com.fenixasistente.app.MainActivity
 import com.fenixasistente.app.R
 
-/** Las notificaciones de «Oye Fénix»: la fija mientras escucha y el aviso para volver a activarlo. */
+/** Las notificaciones de «Fénix, despierta»: la fija mientras escucha y el aviso para volver a activarlo. */
 object Avisos {
     const val CANAL_ESCUCHA = "escucha"
     const val CANAL_AVISOS = "avisos"
     const val ID_FIJA = 1
     const val ID_VOLVER = 2
-    const val EXTRA_REACTIVAR = "reactivar_oye_fenix"
+    const val EXTRA_REACTIVAR = "reactivar_despertar"
 
     fun crearCanales(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CANAL_ESCUCHA, "Escuchando «Oye Fénix»", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CANAL_ESCUCHA, "Escuchando «Fénix, despierta»", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CANAL_AVISOS, "Avisos de Fénix", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
@@ -35,7 +35,7 @@ object Avisos {
         )
         return Notification.Builder(c, CANAL_ESCUCHA)
             .setSmallIcon(R.drawable.ic_notificacion)
-            .setContentTitle("Fénix escucha “Oye Fénix”")
+            .setContentTitle("Fénix escucha “Fénix, despierta”")
             .setContentIntent(abrirApp(c, false))
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Detener", detener).build())
@@ -46,7 +46,7 @@ object Avisos {
     fun volverAEscuchar(c: Context) {
         val n = Notification.Builder(c, CANAL_AVISOS)
             .setSmallIcon(R.drawable.ic_notificacion)
-            .setContentTitle("Toca para que Fénix vuelva a escuchar “Oye Fénix”")
+            .setContentTitle("Toca para que Fénix vuelva a escuchar “Fénix, despierta”")
             .setContentIntent(abrirApp(c, true))
             .setAutoCancel(true)
             .build()

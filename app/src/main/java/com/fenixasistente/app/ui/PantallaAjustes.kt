@@ -55,7 +55,7 @@ data class AccionesAjustes(
     val importarDetector: () -> Unit = {},
     val cancelarDetector: () -> Unit = {},
     val borrarDetector: () -> Unit = {},
-    val cambiarOyeFenix: (Boolean) -> Unit = {},
+    val cambiarDespertar: (Boolean) -> Unit = {},
     val pedirPermisoOverlay: () -> Unit = {},
     val guardarSensibilidad: (Sensibilidad) -> Unit = {},
 )
@@ -70,7 +70,7 @@ fun PantallaAjustes(
     velocidad: Float,
     segundos: Int,
     a: AccionesAjustes,
-    oye: EstadoOyeFenix = EstadoOyeFenix(),
+    oye: EstadoDespertar = EstadoDespertar(),
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -91,7 +91,7 @@ fun PantallaAjustes(
         }
         if (prueba.isNotEmpty()) Text(prueba, color = c.onBackground)
 
-        SeccionOyeFenix(oye, a)
+        SeccionDespertar(oye, a)
 
         Titulo("Ciudad para el clima")
         var textoCiudad by remember(ciudad) { mutableStateOf(ciudad) }
@@ -113,9 +113,9 @@ fun PantallaAjustes(
 }
 
 @Composable
-private fun SeccionOyeFenix(o: EstadoOyeFenix, a: AccionesAjustes) {
+private fun SeccionDespertar(o: EstadoDespertar, a: AccionesAjustes) {
     val c = MaterialTheme.colorScheme
-    Titulo("Oye Fénix")
+    Titulo("Fénix, despierta")
     Column(
         Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(14.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -144,8 +144,8 @@ private fun SeccionOyeFenix(o: EstadoOyeFenix, a: AccionesAjustes) {
 
         // 2. Interruptor
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Escuchar «Oye Fénix»", color = c.onSurface, modifier = Modifier.weight(1f))
-            Switch(checked = o.activo, onCheckedChange = a.cambiarOyeFenix)
+            Text("Despertar con la voz", color = c.onSurface, modifier = Modifier.weight(1f))
+            Switch(checked = o.activo, onCheckedChange = a.cambiarDespertar)
         }
         if (o.aviso.isNotEmpty()) Text(o.aviso, color = c.error, fontSize = 14.sp)
 

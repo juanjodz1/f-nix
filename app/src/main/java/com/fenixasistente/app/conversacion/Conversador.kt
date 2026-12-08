@@ -40,7 +40,7 @@ private const val MAX_MENSAJES = 60
 private const val ESPERA_PRIMERA_ESCUCHA_MS = 8_000L
 private const val ESPERA_CONFIRMACION_MS = 10_000L
 
-/** Cuántas veces se activó «Oye Fénix» hoy y cuántas terminaron sin pregunta (para medir falsas activaciones). */
+/** Cuántas veces se activó «Fénix, despierta» hoy y cuántas terminaron sin pregunta (para medir falsas activaciones). */
 data class Contadores(val dia: LocalDate, val activaciones: Int = 0, val canceladas: Int = 0)
 
 /** Devuelve una copia con el mensaje añadido al final, conservando solo los últimos 60. */
@@ -51,7 +51,7 @@ fun EstadoChat.conMensaje(m: Mensaje): EstadoChat = copy(mensajes = (mensajes + 
  * unos segundos (modo conversación) por si el usuario quiere seguir hablando.
  *
  * @param responder recibe lo que dijo el usuario y devuelve los eventos del turno (trozos de respuesta, herramienta en uso…).
- * Hay una sola instancia, en `FenixApp`: la usan la pantalla de chat y la activación por «Oye Fénix».
+ * Hay una sola instancia, en `FenixApp`: la usan la pantalla de chat y la activación por «Fénix, despierta».
  */
 class Conversador(
     private val oido: Oido,
@@ -93,7 +93,7 @@ class Conversador(
         lanzar { conversar(porVoz = false) }
     }
 
-    /** «Oye Fénix»: escucha la pregunta en el acto (el tono ya sonó). Con silencio no dice nada. */
+    /** «Fénix, despierta»: escucha la pregunta en el acto (el tono ya sonó). Con silencio no dice nada. */
     fun activadoPorVoz() {
         detener()
         contar(activacion = true)
@@ -103,7 +103,7 @@ class Conversador(
     /** El gesto de deslizar la bolita: corta todo sin decir nada. */
     fun callar() = detener()
 
-    /** Empieza a cargar el modelo sin esperar (se llama al oír «Oye Fénix»). */
+    /** Empieza a cargar el modelo sin esperar (se llama al oír «Fénix, despierta»). */
     fun precargar() {
         alcance.launch { precargarModelo() }
     }

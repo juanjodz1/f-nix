@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 /**
- * Servicio en primer plano (tipo micrófono) que escucha «Oye Fénix» aunque la pantalla esté apagada.
+ * Servicio en primer plano (tipo micrófono) que escucha «Fénix, despierta» aunque la pantalla esté apagada.
  * Solo puede arrancar con la app a la vista (regla de Android 14+): lo arranca el interruptor de Ajustes
  * o abrir la app con el interruptor activo.
  */
@@ -43,7 +43,7 @@ class ServicioEscucha : Service() {
         Avisos.crearCanales(this)
         startForeground(Avisos.ID_FIJA, Avisos.fija(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         if (intent?.action == ACCION_DETENER) {
-            alcance.launch { app.ajustes.guardar(oyeFenix = false) }
+            alcance.launch { app.ajustes.guardar(despertarVoz = false) }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -70,7 +70,7 @@ class ServicioEscucha : Service() {
         // Decide en todo momento si el detector debe tener el micrófono.
         var llamadaAntes = false
         alcance.launch {
-            combine(app.ajustes.oyeFenix, app.conversador.ocupado, enLlamada) { activo, ocupado, llamada ->
+            combine(app.ajustes.despertarVoz, app.conversador.ocupado, enLlamada) { activo, ocupado, llamada ->
                 // Entra (o suena) una llamada: Fénix se calla. Durante la llamada el chat sigue funcionando.
                 if (debeCallar(llamadaAntes, llamada, ocupado)) app.conversador.callar()
                 llamadaAntes = llamada

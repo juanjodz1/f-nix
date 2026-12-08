@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- «Oye Fénix»: servicio en primer plano que usa el micrófono, aviso tras reiniciar, vibración y la bolita. -->
+    <!-- «Fénix, despierta»: servicio en primer plano que usa el micrófono, aviso tras reiniciar, vibración y la bolita. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

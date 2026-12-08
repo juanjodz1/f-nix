@@ -24,7 +24,7 @@ private const val MUESTRAS_POR_TROZO = 480   // 30 ms
 
 /**
  * Lee el micrófono, pasa el audio por la [PuertaSonido] y, cuando hay sonido, se lo da a Vosk con la [GRAMATICA].
- * Al oír «Oye Fénix» suelta el micrófono **antes** de avisar: así el reconocedor de la pregunta lo encuentra libre.
+ * Al oír «Fénix, despierta» suelta el micrófono **antes** de avisar: así el reconocedor de la pregunta lo encuentra libre.
  */
 class DetectorVosk(
     private val carpetaModelo: File,
@@ -74,7 +74,7 @@ class DetectorVosk(
             AudioFormat.ENCODING_PCM_16BIT, maxOf(minimo, MUESTRAS_POR_TROZO * 2 * 4))
         if (mic.state != AudioRecord.STATE_INITIALIZED) { mic.release(); Log.e(TAG, "micrófono ocupado"); return Fin.FALLO }
         val rec = Recognizer(m, HZ.toFloat(), GRAMATICA).apply { setWords(true) }
-        val aceptador = AceptadorFrase(listOf("oye", "jarvis"), sensibilidad().umbral)
+        val aceptador = AceptadorFrase(FRASE, sensibilidad().umbral)
         val puerta = PuertaSonido(muestrasPorTrozo = MUESTRAS_POR_TROZO)
         var detectado = false
         var fallo = false
