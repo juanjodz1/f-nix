@@ -1,0 +1,34 @@
+package com.jarvis.movil.herramientas
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Algo que Jarvis puede hacer (mirar la hora, anotar, llamar…). El modelo elige cuál usar. */
+interface Herramienta {
+    /** Nombre exacto que usa el modelo, en minúsculas y sin espacios (p. ej. "abrir_app"). */
+    val nombre: String
+    /** Para qué sirve, en una frase (va en el prompt). */
+    val descripcion: String
+    /** Parámetros: nombre → descripción. Todos son texto. */
+    val parametros: Map<String, String> get() = emptyMap()
+    /** Parámetros que se pueden omitir. */
+    val opcionales: Set<String> get() = emptySet()
+    val necesitaInternet: Boolean get() = false
+    /** Ejemplos para el modelo: frase de Juan → argumentos JSON (p. ej. "{\"expresion\": \"15*23\"}"). */
+    val ejemplos: List<Pair<String, String>> get() = emptyList()
+    suspend fun ejecutar(args: JsonObject): ResultadoHerramienta
+}
+
+/** Una acción hacia fuera (llamar, enviar, borrar) que espera el «sí» de Juan. */
+data class AccionPendiente(val resumen: String, val lectura: String, val ejecutar: suspend () -> String)
+
+sealed interface ResultadoHerramienta {
+    /** @param externo true si el texto viene de internet u otra fuente no confiable. */
+    data class Ok(val texto: String, val externo: Boolean = false) : ResultadoHerramienta
+    data class Confirmar(val accion: AccionPendiente) : ResultadoHerramienta
+    data class Error(val mensaje: String) : ResultadoHerramienta
+}
+
+/** Lee un argumento de texto (o null si no vino o está vacío). */
+fun JsonObject.texto(clave: String): String? =
+    this[clave]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }

@@ -1,10 +1,13 @@
 package com.jarvis.movil.ui
 
+import com.jarvis.movil.asistente.EventoTurno
 import com.jarvis.movil.voz.Oido
 import com.jarvis.movil.voz.ResultadoOido
 import com.jarvis.movil.voz.Voz
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -37,7 +40,7 @@ class VozFalsa : Voz {
 class ChatViewModelTest {
     private fun crear(oido: Oido, voz: Voz, alcance: TestScope) = ChatViewModel(
         oido = oido, voz = voz,
-        responder = { t -> flowOf("Dijiste: ", "$t.") },
+        responder = { t -> flowOf(EventoTurno.Fragmento("Dijiste: "), EventoTurno.Fragmento("$t."), EventoTurno.Fin) },
         segundosConversacion = { 7 },
         alcance = alcance.backgroundScope,
     )
@@ -86,6 +89,27 @@ class ChatViewModelTest {
         vm.enviarTexto("qué tal"); advanceUntilIdle()
         assertEquals(listOf("Dijiste: qué tal."), voz.dicho)
         assertEquals(0, oido.llamadas.size)
+    }
+
+    @Test
+    fun muestraLaHerramientaQueEstaUsando() = runTest(UnconfinedTestDispatcher()) {
+        val seguir = CompletableDeferred<Unit>()
+        val vm = ChatViewModel(
+            oido = OidoFalso(), voz = VozFalsa(),
+            responder = {
+                flow {
+                    emit(EventoTurno.UsandoHerramienta("calcular"))
+                    seguir.await()
+                    emit(EventoTurno.Fragmento("Listo."))
+                    emit(EventoTurno.Fin)
+                }
+            },
+            segundosConversacion = { 7 }, alcance = backgroundScope,
+        )
+        vm.enviarTexto("15 por 23")
+        assertEquals("usando calcular…", vm.estado.value.estado)
+        seguir.complete(Unit); advanceUntilIdle()
+        assertEquals("listo", vm.estado.value.estado)
     }
 
     @Test

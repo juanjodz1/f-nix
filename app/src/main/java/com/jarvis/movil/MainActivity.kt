@@ -27,12 +27,20 @@ import com.jarvis.movil.ui.PantallaChat
 import com.jarvis.movil.ui.TemaJarvis
 import com.jarvis.movil.voz.OidoAndroid
 import com.jarvis.movil.voz.VozAndroid
-import kotlinx.coroutines.flow.flowOf
+import com.jarvis.movil.asistente.Asistente
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as JarvisApp
     private val voz by lazy { VozAndroid(applicationContext) }
+    private val asistente by lazy {
+        Asistente(
+            motor = app.motor,
+            herramientas = app.herramientas,
+            memoria = { emptyList() },   // paso 7: memoria («recuerda que…»)
+            hayInternet = { false },     // paso 10: herramientas con internet
+        )
+    }
 
     // El ViewModel sobrevive a giros de pantalla; se crea una sola vez.
     private val vm: ChatViewModel by viewModels {
@@ -41,7 +49,7 @@ class MainActivity : ComponentActivity() {
                 ChatViewModel(
                     oido = OidoAndroid(applicationContext),
                     voz = voz,
-                    responder = { t -> flowOf("Dijiste: $t.") },   // Eco hasta el paso 5, donde responde el modelo.
+                    responder = asistente::turno,
                     segundosConversacion = { app.segundosConversacion.value },
                     faltaModelo = { !app.hayModelo() },
                 )

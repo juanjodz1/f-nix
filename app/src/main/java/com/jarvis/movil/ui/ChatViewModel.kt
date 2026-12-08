@@ -2,6 +2,7 @@ package com.jarvis.movil.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.jarvis.movil.asistente.EventoTurno
 import com.jarvis.movil.voz.DivisorFrases
 import com.jarvis.movil.voz.Oido
 import com.jarvis.movil.voz.ResultadoOido
@@ -40,13 +41,13 @@ fun EstadoChat.conMensaje(m: Mensaje): EstadoChat = copy(mensajes = (mensajes + 
  * El director de orquesta: oye → pide respuesta → la habla frase a frase → y vuelve a escuchar
  * unos segundos (modo conversación) por si Juan quiere seguir hablando.
  *
- * @param responder recibe lo que dijo Juan y devuelve la respuesta en trozos (streaming).
+ * @param responder recibe lo que dijo Juan y devuelve los eventos del turno (trozos de respuesta, herramienta en uso…).
  * @param alcance solo para pruebas; en la app se usa el `viewModelScope`.
  */
 class ChatViewModel(
     private val oido: Oido,
     private val voz: Voz,
-    private val responder: (String) -> Flow<String>,
+    private val responder: (String) -> Flow<EventoTurno>,
     private val segundosConversacion: () -> Int,
     private val faltaModelo: () -> Boolean = { false },
     alcance: CoroutineScope? = null,
@@ -123,11 +124,18 @@ class ChatViewModel(
         ponerEstado("pensando…")
         val divisor = DivisorFrases()
         val completa = StringBuilder()
-        responder(texto).collect { trozo ->
-            completa.append(trozo)
-            divisor.agregar(trozo).forEach { frase ->
-                ponerEstado("hablando…")
-                voz.decir(frase)
+        responder(texto).collect { ev ->
+            when (ev) {
+                is EventoTurno.UsandoHerramienta -> ponerEstado("usando ${ev.nombre}…")
+                is EventoTurno.Fragmento -> {
+                    completa.append(ev.texto)
+                    divisor.agregar(ev.texto).forEach { frase ->
+                        ponerEstado("hablando…")
+                        voz.decir(frase)
+                    }
+                }
+                is EventoTurno.PedirConfirmacion -> {}   // paso 9 (llamadas y mensajes)
+                EventoTurno.Fin -> {}
             }
         }
         divisor.terminar()?.let(voz::decir)
