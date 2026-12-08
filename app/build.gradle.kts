@@ -16,6 +16,23 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+
+        // El Motorola Edge 50 Fusion es arm64; no compilamos otras arquitecturas.
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
+                cppFlags += listOf("-O3")
+            }
+        }
+    }
+
+    ndkVersion = "30.0.16248370"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
     }
 
     buildFeatures {
@@ -29,6 +46,15 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Prueba opcional de llama.cpp en el PC (ver LlamaNativoIntegracionTest).
+        unitTests.all { prueba ->
+            System.getenv("JARVIS_LIB_HOST")?.let {
+                prueba.systemProperty("java.library.path", it)
+                prueba.systemProperty("jarvis.libHost", it)
+            }
+            prueba.environment("JARVIS_MODELO", System.getenv("JARVIS_MODELO") ?: "")
+            prueba.testLogging { showStandardStreams = true }
+        }
     }
 }
 
