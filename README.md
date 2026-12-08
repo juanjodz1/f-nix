@@ -129,7 +129,27 @@ Todo en **modo avión**. Para cada frase, anota si eligió bien (en el estado ap
 
 **Ojo con la primera pregunta tras abrir la app**: carga el modelo y lee las instrucciones, así que tarda más (anota cuánto). Las siguientes deberían ir más rápido.
 
-**Sin probar por mí en el teléfono.** En el PC, con el mismo modelo, las 10 frases de prueba eligieron bien la herramienta.
+**Probado por Juan en el teléfono (paso 4c):** linterna, cámara y WhatsApp funcionan.
+
+### Paso 5 — Notas, memoria y confirmación (paso 7 del plan)
+
+Todo en **modo avión**.
+
+1. «Anota que debo comprar pan» → «Anotado.»
+2. «Anota que mañana tengo médico» → «Anotado.»
+3. «Léeme mis notas» → «1. mañana tengo médico. 2. debo comprar pan.» (la más reciente primero).
+4. «Borra la nota 2» → aparece una **tarjeta** y Jarvis pregunta «¿Borro la nota 2: debo comprar pan?».
+   - Di **«no»** (o quédate callado 10 s) → «Cancelado.» y la nota sigue ahí (compruébalo con «léeme mis notas»).
+   - Repite «Borra la nota 2» y di **«sí»** → «Nota borrada.»
+   - Repite con otra nota y toca el botón **Confirmar** (o **Cancelar**) en vez de hablar.
+5. «Recuerda que mi color favorito es el azul» → «Lo recordaré.»
+6. **Cierra la app del todo** (deslízala fuera de las recientes) y ábrela otra vez.
+7. «¿Qué sabes de mi color favorito?» → «Sé que tu color favorito es el azul.» También prueba «¿Te acuerdas de cuál es mi color favorito?».
+8. «Léeme mis notas» → las notas siguen ahí después de cerrar la app.
+
+**Cómo funciona:** las frases típicas («anota…», «léeme mis notas», «borra la nota N», «recuerda que…», «¿qué sabes de…?», «¿te acuerdas de…?», «¿cuál es mi…?») van directas a la herramienta, sin pasar por el modelo, así que responden casi al instante. Si lo dices de otra forma, decide el modelo; dime qué frases no entendió.
+
+**Sin probar por mí en el teléfono.** En el PC: 119 pruebas en verde, incluida la base de datos real (Room) y varias frases con el modelo real.
 
 ---
 

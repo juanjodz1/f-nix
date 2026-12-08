@@ -51,6 +51,8 @@ fun PantallaChat(
     alEnviar: (String) -> Unit,
     alMicrofono: () -> Unit,
     alAjustes: () -> Unit,
+    alConfirmar: () -> Unit = {},
+    alCancelar: () -> Unit = {},
 ) {
     val colores = MaterialTheme.colorScheme
     Column(
@@ -89,6 +91,8 @@ fun PantallaChat(
                 items(estado.mensajes) { m -> Burbuja(m) }
             }
         }
+
+        estado.confirmacion?.let { TarjetaConfirmacion(it.resumen, alConfirmar, alCancelar) }
 
         // Pie: campo de texto + micrófono
         var texto by remember { mutableStateOf("") }

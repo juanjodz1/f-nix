@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
         Asistente(
             motor = app.motor,
             herramientas = app.herramientas,
-            memoria = { emptyList() },   // paso 7: memoria («recuerda que…»)
+            memoria = { app.memoria.recientes() },
             hayInternet = { false },     // paso 10: herramientas con internet
         )
     }
@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity() {
                         alEnviar = vm::enviarTexto,
                         alMicrofono = ::tocarMicrofono,
                         alAjustes = { enAjustes = true },
+                        alConfirmar = vm::confirmar,
+                        alCancelar = vm::cancelar,
                     )
                 }
             }

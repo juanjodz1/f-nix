@@ -3,10 +3,13 @@ package com.jarvis.movil.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jarvis.movil.asistente.EventoTurno
+import com.jarvis.movil.herramientas.AccionPendiente
+import com.jarvis.movil.herramientas.Confirmaciones
 import com.jarvis.movil.voz.DivisorFrases
 import com.jarvis.movil.voz.Oido
 import com.jarvis.movil.voz.ResultadoOido
 import com.jarvis.movil.voz.Voz
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -29,10 +32,13 @@ data class EstadoChat(
     val estado: String = "listo",
     val mensajes: List<Mensaje> = emptyList(),
     val escuchando: Boolean = false,
+    /** Acción que espera el «sí» de Juan (se muestra como tarjeta). */
+    val confirmacion: AccionPendiente? = null,
 )
 
 private const val MAX_MENSAJES = 60
 private const val ESPERA_PRIMERA_ESCUCHA_MS = 8_000L
+private const val ESPERA_CONFIRMACION_MS = 10_000L
 
 /** Devuelve una copia con el mensaje añadido al final, conservando solo los últimos 60. */
 fun EstadoChat.conMensaje(m: Mensaje): EstadoChat = copy(mensajes = (mensajes + m).takeLast(MAX_MENSAJES))
@@ -87,11 +93,63 @@ class ChatViewModel(
 
     fun permisoDenegado() = ponerEstado("necesito permiso de micrófono")
 
+    /** Botón «Confirmar» de la tarjeta: ejecuta la acción aunque Jarvis esté escuchando el «sí». */
+    fun confirmar() {
+        val a = tomarConfirmacion() ?: return
+        detener()
+        trabajo = alcance.launch { ejecutar(a); ponerEstado("listo") }
+    }
+
+    /** Botón «Cancelar» de la tarjeta. */
+    fun cancelar() {
+        tomarConfirmacion() ?: return
+        detener()
+        trabajo = alcance.launch { decirYMostrar("Cancelado."); ponerEstado("listo") }
+    }
+
     private fun detener() {
         trabajo?.cancel()
         oido.cancelar()
         voz.callar()
-        _estado.update { it.copy(escuchando = false, estado = "listo") }
+        _estado.update { it.copy(escuchando = false, estado = "listo", confirmacion = null) }
+    }
+
+    /** Quita la acción pendiente y la devuelve; si ya no había (otro camino la tomó), null. Así se ejecuta una sola vez. */
+    private fun tomarConfirmacion(): AccionPendiente? {
+        var tomada: AccionPendiente? = null
+        _estado.update { tomada = it.confirmacion; it.copy(confirmacion = null) }
+        return tomada
+    }
+
+    /** Lee la acción, escucha 10 s y solo la hace con un «sí» claro; cualquier otra cosa la cancela. */
+    private suspend fun pedirConfirmacion(a: AccionPendiente) {
+        _estado.update { it.copy(confirmacion = a) }
+        decirYMostrar(a.lectura)
+        _estado.update { it.copy(escuchando = true, estado = "¿confirmas?") }
+        val r = oido.escuchar(ESPERA_CONFIRMACION_MS)
+        _estado.update { it.copy(escuchando = false) }
+        if (r is ResultadoOido.Texto) agregar(true, r.texto)
+        val tomada = tomarConfirmacion() ?: return
+        if (r is ResultadoOido.Texto && Confirmaciones.esSiClaro(r.texto)) ejecutar(tomada) else decirYMostrar("Cancelado.")
+    }
+
+    private suspend fun ejecutar(a: AccionPendiente) {
+        ponerEstado("haciéndolo…")
+        val resultado = try {
+            a.ejecutar()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "No pude hacerlo: ${e.message ?: e.javaClass.simpleName}"
+        }
+        decirYMostrar(resultado)
+    }
+
+    private suspend fun decirYMostrar(t: String) {
+        agregar(false, t)
+        ponerEstado("hablando…")
+        voz.decir(t)
+        voz.esperarFin()
     }
 
     private suspend fun conversar() {
@@ -124,6 +182,7 @@ class ChatViewModel(
         ponerEstado("pensando…")
         val divisor = DivisorFrases()
         val completa = StringBuilder()
+        var pendiente: AccionPendiente? = null
         responder(texto).collect { ev ->
             when (ev) {
                 is EventoTurno.UsandoHerramienta -> ponerEstado("usando ${ev.nombre}…")
@@ -134,13 +193,14 @@ class ChatViewModel(
                         voz.decir(frase)
                     }
                 }
-                is EventoTurno.PedirConfirmacion -> {}   // paso 9 (llamadas y mensajes)
+                is EventoTurno.PedirConfirmacion -> pendiente = ev.accion
                 EventoTurno.Fin -> {}
             }
         }
         divisor.terminar()?.let(voz::decir)
-        agregar(false, completa.toString().trim())
+        if (completa.isNotBlank()) agregar(false, completa.toString().trim())
         voz.esperarFin()
+        pendiente?.let { pedirConfirmacion(it) }
     }
 
     private fun agregar(deJuan: Boolean, texto: String) =

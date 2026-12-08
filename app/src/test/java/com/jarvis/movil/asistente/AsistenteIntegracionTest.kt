@@ -33,7 +33,8 @@ class AsistenteIntegracionTest {
         com.jarvis.movil.herramientas.HerramientaCalcular(),
         HerramientaFalsa("abrir_app", mapOf("nombre" to "nombre de la app"),
             resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("Abriendo WhatsApp."),
-            ejemplos = listOf("Abre YouTube" to """{"nombre": "YouTube"}""")),
+            ejemplos = listOf("Abre YouTube" to """{"nombre": "YouTube"}"""),
+            conAtajo = { t -> com.jarvis.movil.herramientas.atajoAbrirApp(t)?.let { kotlinx.serialization.json.JsonObject(mapOf("nombre" to kotlinx.serialization.json.JsonPrimitive(it))) } }),
         HerramientaFalsa("linterna", mapOf("encender" to "si o no"),
             resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("Linterna encendida."),
             ejemplos = listOf("Apaga la linterna" to """{"encender": "no"}"""),
@@ -44,6 +45,10 @@ class AsistenteIntegracionTest {
         HerramientaFalsa("anotar", mapOf("texto" to "lo que hay que anotar"),
             resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("Anotado."),
             ejemplos = listOf("Anota que debo comprar pan" to """{"texto": "comprar pan"}""")),
+        com.jarvis.movil.herramientas.HerramientaLeerNotas(com.jarvis.movil.herramientas.NotaDaoFalso()),
+        com.jarvis.movil.herramientas.HerramientaBorrarNota(com.jarvis.movil.herramientas.NotaDaoFalso()),
+        com.jarvis.movil.herramientas.HerramientaRecordarDato(com.jarvis.movil.herramientas.DatoDaoFalso()),
+        com.jarvis.movil.herramientas.HerramientaQueSabes(com.jarvis.movil.herramientas.DatoDaoFalso()),
     )
 
     private fun usada(pregunta: String): Pair<String?, String> = runBlocking {
@@ -57,7 +62,7 @@ class AsistenteIntegracionTest {
     @Test fun preguntaLibreRespondeConTexto() { val (h, t) = usada("¿Quién eres?"); assertEquals(null, h); assertTrue(t.isNotBlank()) }
     @Test fun horaSeRespondeSinHerramienta() { val (h, t) = usada("¿Qué hora es?"); assertEquals(null, h); assertTrue(t.isNotBlank()) }
     @Test fun porcentajeUsaCalcularYAcierta() { assertTrue(usada("¿Cuánto es el 20 por ciento de 150?").second.contains("30")) }
-    @Test fun abrirUsaAbrirApp() { assertEquals("abrir_app", usada("Abre WhatsApp").first) }
+    @Test fun abrirUsaAbrirApp() { assertEquals("abrir_app", usada("¿Puedes abrir YouTube?").first) }   // con «?» no hay atajo: decide el modelo
     @Test fun anotarUsaAnotar() { assertEquals("anotar", usada("Anota que mañana tengo médico").first) }
     @Test fun linternaNoRepiteMarcas() { assertTrue(!usada("Prende la linterna").second.contains("CONTENIDO")) }
     @Test fun cuentaUsaCalcular() { assertEquals("calcular", usada("¿Cuánto es 15 por 23?").first) }
@@ -75,5 +80,21 @@ class AsistenteIntegracionTest {
             usadas += h
         }
         assertEquals(listOf("linterna", "linterna", "abrir_app", "abrir_app"), usadas)
+    }
+
+    /** Frases que no encajan en ningún atajo: las decide el modelo. */
+    @Test
+    fun notasYMemoriaSinAtajo() {
+        val casos = listOf(
+            "¿Me puedes leer lo que tengo anotado?" to "leer_notas",
+            "Quiero que sepas que mi equipo es el América" to "recordar_dato",
+            "¿Te acuerdas de cuál es mi equipo?" to "que_sabes",
+        )
+        val fallos = casos.mapNotNull { (frase, esperada) ->
+            val (h, t) = usada(frase)
+            println("[sin atajo] «$frase» → $h · «$t»")
+            if (h != esperada) "$frase → $h (esperaba $esperada)" else null
+        }
+        assertTrue(fallos.joinToString("; "), fallos.isEmpty())
     }
 }

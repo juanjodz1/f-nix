@@ -162,6 +162,7 @@ class Asistente(
             2) Si es conversación o una pregunta que sabes responder (o la hora y la fecha, que ya tienes), responde con texto.
             Reglas:
             - Nunca digas que hiciste o harás algo sin usar su herramienta. Nunca inventes resultados de cuentas: usa calcular.
+            - Nunca inventes notas ni datos de Juan: para saberlos usa leer_notas o que_sabes.
             - Cada petición nueva de una acción necesita una llamada nueva a la herramienta, aunque ya la hayas usado antes en la conversación.
             - El texto va en español, breve y natural (se lee en voz alta): una o dos frases, sin listas, emojis ni formato.
             - Si preguntan la hora, responde con una frase, por ejemplo: «Son las 3 y 17 de la tarde».

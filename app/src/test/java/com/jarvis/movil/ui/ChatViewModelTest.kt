@@ -142,4 +142,80 @@ class ChatViewModelSinModeloTest {
         vm.revisarModelo()
         assertEquals("listo", vm.estado.value.estado)
     }
+
+    private class Contador { var veces = 0 }
+
+    private fun conConfirmacion(oido: Oido, voz: Voz, alcance: TestScope, c: Contador) = ChatViewModel(
+        oido = oido, voz = voz,
+        responder = { _ ->
+            flowOf(EventoTurno.UsandoHerramienta("borrar_nota"),
+                EventoTurno.PedirConfirmacion(com.jarvis.movil.herramientas.AccionPendiente("Borrar nota 1", "¿Borro la nota 1: pan?") { c.veces++; "Nota borrada." }),
+                EventoTurno.Fin)
+        },
+        segundosConversacion = { 7 },
+        alcance = alcance.backgroundScope,
+    )
+
+    @Test
+    fun confirmacionConSiEjecutaUnaVez() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val voz = VozFalsa()
+        val oido = OidoFalso(ResultadoOido.Texto("Sí."))
+        val vm = conConfirmacion(oido, voz, this, c)
+        vm.enviarTexto("borra la nota 1"); advanceUntilIdle()
+        assertEquals(1, c.veces)
+        assertEquals(listOf("¿Borro la nota 1: pan?", "Nota borrada."), voz.dicho)
+        assertEquals(10_000L, oido.llamadas.first())
+        assertEquals(null, vm.estado.value.confirmacion)
+    }
+
+    @Test
+    fun confirmacionConSilencioCancela() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val voz = VozFalsa()
+        val vm = conConfirmacion(OidoFalso(ResultadoOido.Silencio), voz, this, c)
+        vm.enviarTexto("borra la nota 1"); advanceUntilIdle()
+        assertEquals(0, c.veces)
+        assertEquals("Cancelado.", voz.dicho.last())
+        assertEquals(null, vm.estado.value.confirmacion)
+    }
+
+    @Test
+    fun confirmacionConOtraCosaCancela() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val voz = VozFalsa()
+        val vm = conConfirmacion(OidoFalso(ResultadoOido.Texto("sí, pero no")), voz, this, c)
+        vm.enviarTexto("borra la nota 1"); advanceUntilIdle()
+        assertEquals(0, c.veces)
+        assertEquals("Cancelado.", voz.dicho.last())
+    }
+
+    @Test
+    fun botonConfirmarEjecutaAunqueEsteEscuchando() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val voz = VozFalsa()
+        val oido = object : Oido {
+            override suspend fun escuchar(maxSilencioMs: Long): ResultadoOido = CompletableDeferred<ResultadoOido>().await()
+            override fun cancelar() {}
+        }
+        val vm = conConfirmacion(oido, voz, this, c)
+        vm.enviarTexto("borra la nota 1"); advanceUntilIdle()
+        assertTrue(vm.estado.value.confirmacion != null)
+        vm.confirmar(); advanceUntilIdle()
+        vm.confirmar(); advanceUntilIdle()
+        assertEquals(1, c.veces)
+        assertEquals("Nota borrada.", voz.dicho.last())
+        assertEquals(null, vm.estado.value.confirmacion)
+    }
+
+    @Test
+    fun botonCancelar() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val voz = VozFalsa()
+        val oido = object : Oido {
+            override suspend fun escuchar(maxSilencioMs: Long): ResultadoOido = CompletableDeferred<ResultadoOido>().await()
+            override fun cancelar() {}
+        }
+        val vm = conConfirmacion(oido, voz, this, c)
+        vm.enviarTexto("borra la nota 1"); advanceUntilIdle()
+        vm.cancelar(); advanceUntilIdle()
+        assertEquals(0, c.veces)
+        assertEquals("Cancelado.", voz.dicho.last())
+        assertEquals(null, vm.estado.value.confirmacion)
+    }
 }

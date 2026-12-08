@@ -3,9 +3,16 @@ package com.jarvis.movil
 import android.app.Application
 import com.jarvis.movil.ajustes.Ajustes
 import com.jarvis.movil.herramientas.Herramienta
+import com.jarvis.movil.datos.BaseDatos
 import com.jarvis.movil.herramientas.HerramientaAbrirApp
+import com.jarvis.movil.herramientas.HerramientaAnotar
+import com.jarvis.movil.herramientas.HerramientaBorrarNota
 import com.jarvis.movil.herramientas.HerramientaCalcular
+import com.jarvis.movil.herramientas.HerramientaLeerNotas
 import com.jarvis.movil.herramientas.HerramientaLinterna
+import com.jarvis.movil.herramientas.HerramientaQueSabes
+import com.jarvis.movil.herramientas.HerramientaRecordarDato
+import com.jarvis.movil.herramientas.Memoria
 import com.jarvis.movil.llm.CatalogoModelos
 import com.jarvis.movil.llm.Descargador
 import com.jarvis.movil.llm.LlamaNativo
@@ -38,12 +45,23 @@ class JarvisApp : Application() {
     lateinit var velocidadVoz: StateFlow<Float>
         private set
 
+    /** Notas, memoria y recordatorios (Room; se abre la primera vez que se usa). */
+    val baseDatos: BaseDatos by lazy { BaseDatos.abrir(this) }
+
+    /** Lo que Juan pidió recordar; va en el prompt de sistema. */
+    val memoria: Memoria by lazy { Memoria(baseDatos.datos()) }
+
     /** Herramientas que Jarvis puede usar (se van añadiendo en los pasos 6 a 10). */
     val herramientas: List<Herramienta> by lazy {
         listOf(
             HerramientaCalcular(),
             HerramientaLinterna(this),
             HerramientaAbrirApp(this),
+            HerramientaAnotar(baseDatos.notas()),
+            HerramientaLeerNotas(baseDatos.notas()),
+            HerramientaBorrarNota(baseDatos.notas()),
+            HerramientaRecordarDato(baseDatos.datos()),
+            HerramientaQueSabes(baseDatos.datos()),
         )
     }
 
