@@ -30,6 +30,7 @@ import com.fenixasistente.app.ui.AccionesAjustes
 import com.fenixasistente.app.ui.AjustesViewModel
 import com.fenixasistente.app.ui.PantallaAjustes
 import com.fenixasistente.app.ui.PantallaApoyo
+import com.fenixasistente.app.ui.PantallaAcercaDe
 import com.fenixasistente.app.bolita.PaletaBolita
 import com.fenixasistente.app.ui.PantallaChat
 import com.fenixasistente.app.ui.TemaFenix
@@ -108,6 +109,7 @@ class MainActivity : ComponentActivity() {
             TemaFenix {
                 var enAjustes by rememberSaveable { mutableStateOf(false) }
                 var enApoyo by rememberSaveable { mutableStateOf(false) }
+                var enAcercaDe by rememberSaveable { mutableStateOf(false) }
                 val bienvenidaCompleta by remember { app.ajustes.bienvenidaCompleta.map<Boolean, Boolean?> { it } }
                     .collectAsStateWithLifecycle(initialValue = null)
                 if (bienvenidaCompleta == null) {
@@ -134,6 +136,8 @@ class MainActivity : ComponentActivity() {
                             },
                         ),
                     )
+                } else if (enAcercaDe) {
+                    PantallaAcercaDe(volver = { enAcercaDe = false })
                 } else if (enApoyo) {
                     PantallaApoyo(
                         disponible = app.tienda.disponible.collectAsStateWithLifecycle().value,
@@ -175,6 +179,7 @@ class MainActivity : ComponentActivity() {
                             guardarSensibilidad = { ajustesVm.guardarSensibilidad(it) },
                             guardarPaleta = { p -> lifecycleScope.launch { app.ajustes.guardar(paleta = p) } },
                             abrirApoyo = { enApoyo = true },
+                            abrirAcercaDe = { enAcercaDe = true },
                         ),
                         oye = ajustesVm.oye.collectAsStateWithLifecycle().value,
                         paleta = app.ajustes.paleta.collectAsStateWithLifecycle(PaletaBolita.FUEGO).value,

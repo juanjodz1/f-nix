@@ -71,6 +71,7 @@ data class AccionesAjustes(
     val guardarPaleta: (PaletaBolita) -> Unit = {},
     /** Abre «Apoya el proyecto» (al tocar un color con candado). */
     val abrirApoyo: () -> Unit = {},
+    val abrirAcercaDe: () -> Unit = {},
 )
 
 @Composable
@@ -132,6 +133,7 @@ fun PantallaAjustes(
             value = segundos.toFloat(), onValueChange = { a.guardarConversacion(it.roundToInt()) },
             valueRange = 0f..15f, steps = 14,
         )
+        OutlinedButton(onClick = a.abrirAcercaDe, modifier = Modifier.fillMaxWidth()) { Text("Acerca de Fénix") }
         Spacer(Modifier.height(24.dp))
     }
 }
