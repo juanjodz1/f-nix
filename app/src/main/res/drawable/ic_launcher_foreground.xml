@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de Jarvis: anillo + punto, igual que el panel del PC. Lienzo 108x108, zona segura 66x66. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#5CC8D0" android:strokeWidth="4.6"
+        android:pathData="M54,36.2 a17.8,17.8 0 1,1 0,35.6 a17.8,17.8 0 1,1 0,-35.6 z" />
+    <path android:fillColor="#5CC8D0"
+        android:pathData="M54,46.2 a7.8,7.8 0 1,1 0,15.6 a7.8,7.8 0 1,1 0,-15.6 z" />
+</vector>

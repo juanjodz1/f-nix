@@ -1,0 +1,13 @@
+# Android / Gradle
+build/
+.gradle/
+.kotlin/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+# Modelos (pesan GB; se descargan desde la app)
+*.gguf
+*.part
