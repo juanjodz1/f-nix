@@ -31,6 +31,7 @@ import android.provider.Settings
 import com.fenixasistente.app.ui.AccionesAjustes
 import com.fenixasistente.app.ui.AjustesViewModel
 import com.fenixasistente.app.ui.PantallaAjustes
+import com.fenixasistente.app.apoyo.FormaApoyo
 import com.fenixasistente.app.ui.PantallaApoyo
 import com.fenixasistente.app.ui.PantallaAcercaDe
 import com.fenixasistente.app.bolita.PaletaBolita
@@ -197,13 +198,19 @@ class MainActivity : ComponentActivity() {
                             pedirPermisoOverlay = ::abrirAjustesOverlay,
                             guardarSensibilidad = { ajustesVm.guardarSensibilidad(it) },
                             guardarPaleta = { p -> lifecycleScope.launch { app.ajustes.guardar(paleta = p) } },
-                            abrirApoyo = { enApoyo = true },
+                            abrirApoyo = {
+                                when (val f = app.formaApoyo.value) {
+                                    is FormaApoyo.Enlace -> abrirEnlace(f.url)
+                                    else -> enApoyo = true
+                                }
+                            },
                             abrirAcercaDe = { enAcercaDe = true },
                         ),
                         oye = ajustesVm.oye.collectAsStateWithLifecycle().value,
                         paleta = app.ajustes.paleta.collectAsStateWithLifecycle(PaletaBolita.FUEGO).value,
                         apoyador = app.apoyador.collectAsStateWithLifecycle().value,
-                        apoyoDisponible = app.tienda.disponible.collectAsStateWithLifecycle().value,
+                        apoyoDisponible = app.formaApoyo.collectAsStateWithLifecycle().value != FormaApoyo.Ninguna,
+                        apoyoExterno = app.formaApoyo.collectAsStateWithLifecycle().value is FormaApoyo.Enlace,
                     )
                 } else {
                     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -248,6 +255,12 @@ class MainActivity : ComponentActivity() {
             micParaInicioRapido = true
             pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    /** La página de donaciones (solo en el APK de GitHub) se abre en el navegador. */
+    private fun abrirEnlace(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Log.w("Fenix", "No hay navegador para abrir $url", it) }
     }
 
     private fun tocarMicrofono() {

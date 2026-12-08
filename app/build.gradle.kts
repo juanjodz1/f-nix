@@ -15,8 +15,14 @@ android {
         applicationId = "com.fenixasistente.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
+
+        // Enlace de donaciones (Ko-fi) SOLO para el APK de GitHub: ./gradlew assembleRelease -Pdonar=https://ko-fi.com/…
+        // El AAB de Play se compila sin -Pdonar: Google Play prohíbe enlaces a pagos externos.
+        val donar = providers.gradleProperty("donar").getOrElse("")
+        require(donar.isEmpty() || Regex("https://ko-fi\\.com/[A-Za-z0-9_]+").matches(donar)) { "-Pdonar debe ser https://ko-fi.com/usuario" }
+        buildConfigField("String", "ENLACE_DONAR", "\"$donar\"")
 
         // El Motorola Edge 50 Fusion es arm64; no compilamos otras arquitecturas.
         ndk { abiFilters += "arm64-v8a" }
@@ -46,6 +52,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

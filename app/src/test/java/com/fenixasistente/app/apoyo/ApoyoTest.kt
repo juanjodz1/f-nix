@@ -43,4 +43,18 @@ class ApoyoTest {
 
     @Test fun consultaBuenaConCompraDaElApoyo() =
         assertEquals(true, apoyoTrasConsulta(consultaOk = true, compras = listOf(pagada())))
+
+    // Versión de GitHub: enlace a Ko-fi. Versión de Play: sin enlace (Play prohíbe pagos externos), pagos de Google.
+    @Test fun conEnlaceUsaKofiAunqueHayaPlay() =
+        assertEquals(FormaApoyo.Enlace("https://ko-fi.com/fenix"), formaApoyo("https://ko-fi.com/fenix", playDisponible = true))
+    @Test fun sinEnlaceUsaPlay() = assertEquals(FormaApoyo.Play, formaApoyo("", playDisponible = true))
+    @Test fun sinEnlaceNiPlayNoSeMuestra() = assertEquals(FormaApoyo.Ninguna, formaApoyo("", playDisponible = false))
+    @Test fun enlaceSinHttpsSeIgnora() =
+        assertEquals(FormaApoyo.Ninguna, formaApoyo("http://ko-fi.com/fenix", playDisponible = false))
+
+    @Test fun enGithubLosColoresSonLibres() = assertEquals(true, coloresLibres("https://ko-fi.com/fenix", apoyador = false))
+    @Test fun enPlaySoloParaQuienApoyo() {
+        assertEquals(false, coloresLibres("", apoyador = false))
+        assertEquals(true, coloresLibres("", apoyador = true))
+    }
 }

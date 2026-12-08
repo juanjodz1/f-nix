@@ -97,8 +97,10 @@ fun PantallaAjustes(
     oye: EstadoDespertar = EstadoDespertar(),
     paleta: PaletaBolita = PaletaBolita.FUEGO,
     apoyador: Boolean = false,
-    /** Sin Google Play (APK de GitHub) no se muestra el botón «Apoya el proyecto». */
+    /** Sin Google Play ni enlace de donaciones no se muestra el botón «Apoya el proyecto». */
     apoyoDisponible: Boolean = false,
+    /** APK de GitHub: el botón abre la página de donaciones en el navegador. */
+    apoyoExterno: Boolean = false,
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -112,7 +114,13 @@ fun PantallaAjustes(
         }
         if (apoyoDisponible) {
             OutlinedButton(onClick = a.abrirApoyo, modifier = Modifier.fillMaxWidth()) {
-                Text(if (apoyador) "Gracias por apoyar a Fénix 🔥" else "Apoya el proyecto")
+                Text(
+                    when {
+                        apoyoExterno -> "Apoya el proyecto con una donación ☕"
+                        apoyador -> "Gracias por apoyar a Fénix 🔥"
+                        else -> "Apoya el proyecto"
+                    },
+                )
             }
         }
 

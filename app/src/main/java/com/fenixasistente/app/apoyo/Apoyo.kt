@@ -32,6 +32,30 @@ fun apoyoTrasConsulta(consultaOk: Boolean, compras: List<CompraVista>): Boolean?
 /** En el orden de [PRODUCTOS_APOYO] (café, almuerzo, grande). */
 fun ordenarProductos(p: List<ProductoApoyo>): List<ProductoApoyo> = p.sortedBy { PRODUCTOS_APOYO.indexOf(it.id) }
 
+/** Cómo se apoya en esta versión de Fénix. */
+sealed interface FormaApoyo {
+    /** Versión de Play: con los pagos de Google («Apoya el proyecto»). */
+    data object Play : FormaApoyo
+    /** Versión de GitHub: abre la página de donaciones (Ko-fi) en el navegador. */
+    data class Enlace(val url: String) : FormaApoyo
+    /** Sin Play ni enlace (p. ej. compilada a mano): no se muestra el botón. */
+    data object Ninguna : FormaApoyo
+}
+
+/**
+ * [enlaceDonar] solo viene lleno en el APK de GitHub (`-Pdonar=…` al compilar): Google Play prohíbe enlaces a pagos
+ * externos, así que el AAB de Play no lo lleva (ni siquiera el texto «ko-fi»: que sea de Ko-fi lo exige build.gradle).
+ */
+fun formaApoyo(enlaceDonar: String, playDisponible: Boolean): FormaApoyo = when {
+    enlaceDonar.startsWith("https://") -> FormaApoyo.Enlace(enlaceDonar)
+    playDisponible -> FormaApoyo.Play
+    else -> FormaApoyo.Ninguna
+}
+
+/** En la versión de GitHub no hay forma de comprobar quién donó: los colores de la bolita quedan libres para todos. */
+fun coloresLibres(enlaceDonar: String, apoyador: Boolean): Boolean =
+    apoyador || formaApoyo(enlaceDonar, playDisponible = false) is FormaApoyo.Enlace
+
 /** La tienda de apoyos. Sin Google Play (APK de GitHub, emulador sin Play) `disponible` queda en false. */
 interface TiendaApoyo {
     val disponible: StateFlow<Boolean>

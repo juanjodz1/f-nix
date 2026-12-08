@@ -38,6 +38,10 @@ que firma la app para los teléfonos; tu clave de subida solo demuestra que la s
 
 ## APK para GitHub (descarga directa, sin Play)
 
+El APK de GitHub lleva el botón «Apoya el proyecto con una donación ☕», que abre tu página de Ko-fi. Se compila con
+`./gradlew assembleRelease -Pdonar=https://ko-fi.com/tu-usuario`. El AAB de Play se compila **sin** `-Pdonar`:
+Google Play prohíbe enlaces a pagos externos. En el APK de GitHub los colores de la bolita quedan libres para todos.
+
 1. Descarga el `fenix-1.1.0-sin-firmar.apk` que te entrego a `~/Descargas`.
 2. Fírmalo (pide la contraseña de tu clave; al final dice «Firmado: …/fenix.apk»):
 

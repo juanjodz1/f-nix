@@ -45,10 +45,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import com.fenixasistente.app.bolita.PaletaBolita
+import com.fenixasistente.app.apoyo.FormaApoyo
 import com.fenixasistente.app.apoyo.TiendaApoyo
+import com.fenixasistente.app.apoyo.coloresLibres
+import com.fenixasistente.app.apoyo.formaApoyo
 import com.fenixasistente.app.apoyo.TiendaPlay
 import com.fenixasistente.app.bolita.paletaVisible
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
@@ -160,8 +164,13 @@ class FenixApp : Application() {
     /** «Apoya el proyecto» (Google Play Billing). */
     lateinit var tienda: TiendaApoyo
 
-    /** ¿Apoyó el proyecto? Desbloquea los colores de la bolita. */
-    val apoyador: StateFlow<Boolean> get() = tienda.apoyador
+    /** ¿Apoyó el proyecto? Desbloquea los colores de la bolita (en la versión de GitHub, libres para todos). */
+    lateinit var apoyador: StateFlow<Boolean>
+        private set
+
+    /** Cómo se apoya en esta versión: Google Play, Ko-fi (APK de GitHub) o sin botón. */
+    lateinit var formaApoyo: StateFlow<FormaApoyo>
+        private set
 
     /** El color con que se dibuja la bolita: el elegido si está desbloqueado, si no Fuego. */
     lateinit var paleta: StateFlow<PaletaBolita>
@@ -171,6 +180,10 @@ class FenixApp : Application() {
         ajustes = Ajustes(this)
         tienda = TiendaPlay(this, ajustes, alcance)
         alcance.launch(Dispatchers.Main) { tienda.conectar() }
+        apoyador = tienda.apoyador.map { coloresLibres(BuildConfig.ENLACE_DONAR, it) }
+            .stateIn(alcance, SharingStarted.Eagerly, coloresLibres(BuildConfig.ENLACE_DONAR, false))
+        formaApoyo = tienda.disponible.map { formaApoyo(BuildConfig.ENLACE_DONAR, it) }
+            .stateIn(alcance, SharingStarted.Eagerly, formaApoyo(BuildConfig.ENLACE_DONAR, false))
         val cliente = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
