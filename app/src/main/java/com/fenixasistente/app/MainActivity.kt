@@ -34,6 +34,12 @@ import com.fenixasistente.app.bolita.PaletaBolita
 import com.fenixasistente.app.ui.PantallaChat
 import com.fenixasistente.app.ui.TemaFenix
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.map
+import com.fenixasistente.app.llm.CatalogoModelos
+import com.fenixasistente.app.asistente.limpiarNombre
+import com.fenixasistente.app.bienvenida.PantallaBienvenida
+import com.fenixasistente.app.bienvenida.AccionesBienvenida
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as FenixApp
@@ -102,7 +108,33 @@ class MainActivity : ComponentActivity() {
             TemaFenix {
                 var enAjustes by rememberSaveable { mutableStateOf(false) }
                 var enApoyo by rememberSaveable { mutableStateOf(false) }
-                if (enApoyo) {
+                val bienvenidaCompleta by remember { app.ajustes.bienvenidaCompleta.map<Boolean, Boolean?> { it } }
+                    .collectAsStateWithLifecycle(initialValue = null)
+                if (bienvenidaCompleta == null) {
+                    // Leyendo los ajustes: un instante en blanco.
+                } else if (bienvenidaCompleta == false) {
+                    val filas by ajustesVm.filas.collectAsStateWithLifecycle()
+                    PantallaBienvenida(
+                        modelo = filas.firstOrNull { it.modelo == CatalogoModelos.predeterminado },
+                        oye = ajustesVm.oye.collectAsStateWithLifecycle().value,
+                        a = AccionesBienvenida(
+                            descargarModelo = { ajustesVm.descargar(CatalogoModelos.predeterminado) },
+                            importarModelo = { importando = CatalogoModelos.predeterminado; elegirArchivo.launch(arrayOf("*/*")) },
+                            descargarDetector = ajustesVm::descargarDetector,
+                            activarVoz = { cambiarDespertar(true) },
+                            pedirPermisoOverlay = {
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                            },
+                            abrirBateria = ::abrirAjustesBateria,
+                            terminar = { nombre ->
+                                lifecycleScope.launch {
+                                    app.ajustes.guardar(nombre = limpiarNombre(nombre), bienvenidaCompleta = true)
+                                    vm.revisarModelo()
+                                }
+                            },
+                        ),
+                    )
+                } else if (enApoyo) {
                     PantallaApoyo(
                         disponible = app.tienda.disponible.collectAsStateWithLifecycle().value,
                         apoyador = app.apoyador.collectAsStateWithLifecycle().value,
@@ -162,6 +194,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Lista de optimización de batería de Android (sin pedir REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, que Play restringe). */
+    private fun abrirAjustesBateria() {
+        runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            .onFailure { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
     }
 
     private fun tocarMicrofono() {
