@@ -52,7 +52,7 @@ class AsistenteTest {
 
     @Test fun promptSinNombreEsNeutro() = runTest {
         val p = promptSistema("")
-        assertTrue(p.contains("Eres Fénix, un asistente de voz"))
+        assertTrue(p.contains("Eres Fénix, el asistente de voz del usuario"))
         assertFalse(p.contains("de ,"))
     }
 
