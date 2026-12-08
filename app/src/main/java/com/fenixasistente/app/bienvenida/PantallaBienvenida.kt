@@ -72,7 +72,7 @@ fun PantallaBienvenida(modelo: FilaModelo?, oye: EstadoDespertar, a: AccionesBie
         when (paso) {
             PasoBienvenida.NOMBRE -> {
                 Titulo("Hola, soy Fénix")
-                Parrafo("Tu asistente de voz. Funciono dentro de tu celular: lo que me dices no se manda a internet.")
+                Parrafo("Tu asistente de voz. Funciono dentro de tu celular: lo que pienso y lo que te respondo se queda en él.")
                 OutlinedTextField(
                     nombre, { if (it.codePointCount(0, it.length) <= MAX_NOMBRE) nombre = it },
                     label = { Text("¿Cómo te llamas?") }, singleLine = true, modifier = Modifier.fillMaxWidth(),

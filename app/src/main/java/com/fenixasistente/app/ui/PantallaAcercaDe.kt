@@ -67,9 +67,13 @@ fun PantallaAcercaDe(volver: () -> Unit) {
             }
             Text("Fénix $version", fontSize = 18.sp, color = c.primary)
             Text(
-                "Asistente de voz que funciona dentro de tu celular. Sin anuncios y sin enviar tus conversaciones, " +
-                    "notas ni audio a ningún servidor.",
+                "Asistente de voz que funciona dentro de tu celular. Sin anuncios ni cuentas: tus conversaciones " +
+                    "y notas se quedan en el teléfono.",
                 color = c.onBackground,
+            )
+            Text(
+                "¿Una respuesta ofensiva o peligrosa? Mantenla pulsada en el chat para reportarla.",
+                fontSize = 14.sp, color = c.onSurfaceVariant,
             )
             OutlinedButton(onClick = { abrir(URL_PRIVACIDAD) }, modifier = Modifier.fillMaxWidth()) { Text("Política de privacidad") }
             OutlinedButton(onClick = { verLicencias = true }, modifier = Modifier.fillMaxWidth()) { Text("Licencias de terceros") }

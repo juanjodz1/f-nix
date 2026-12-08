@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -125,9 +127,18 @@ fun PantallaChat(
 @Composable
 private fun Burbuja(m: Mensaje) {
     val colores = MaterialTheme.colorScheme
+    var reportando by remember { mutableStateOf(false) }
+    if (reportando) DialogoReporte(m.texto) { reportando = false }
+    // Mantener pulsada una respuesta de Fénix permite reportarla (política de Google Play para IA generativa).
+    val pulsable = if (m.delUsuario) Modifier else Modifier.combinedClickable(
+        onClickLabel = null, onLongClickLabel = "Reportar esta respuesta",
+        onClick = {}, onLongClick = { reportando = true },
+    )
     Box(Modifier.fillMaxWidth(), contentAlignment = if (m.delUsuario) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier.widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .then(pulsable)
                 .background(if (m.delUsuario) colores.surfaceVariant else colores.surface, RoundedCornerShape(16.dp))
                 .padding(horizontal = 13.dp, vertical = 9.dp)
         ) {
