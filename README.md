@@ -177,6 +177,22 @@ Todo en **modo avión**.
 
 **Sin probar por mí en el teléfono.** En el PC: el detector con voz sintética acepta «oye jarvis» (también «oye yarvis») y rechaza «oye Javier», «oye Travis», «oye Carlos» y «hoy hace calor»; la lógica (puerta de sonido, reglas de escucha, conversación, vibración) tiene pruebas en verde. Pruebas del detector en el PC: `pruebas-pc/vosk/probar_gramatica.py`.
 
+### Paso 7 — La bolita azul (pantalla encendida)
+
+**Preparar (una vez):** Ajustes de Jarvis (⚙) → sección **Oye Jarvis** → **Permitir mostrar sobre otras apps** → activa Jarvis en la lista y vuelve.
+
+**Probar (con la pantalla encendida y desbloqueada, en la pantalla de inicio o en otra app):**
+1. «Oye Jarvis» → aparece la **bolita azul** abajo, en el centro. Mientras te oye dice «escuchando…», luego «pensando…» y «hablando…», y la animación cambia.
+2. Cuando termina de responder, la bolita se va sola a los 4 segundos.
+3. «Oye Jarvis» → **toca la bolita** → se abre el chat de Jarvis.
+4. «Oye Jarvis» → «Cuéntame un chiste largo» → **desliza la bolita hacia abajo** → Jarvis se calla y la bolita desaparece.
+5. «Oye Jarvis» → «Borra la nota 1» → debajo de la bolita se lee la pregunta «¿Borro la nota 1: …?». Di «sí» o «no».
+6. Con la app de Jarvis **abierta** → «Oye Jarvis» → **no** sale la bolita (ya ves el chat).
+7. Con la pantalla **bloqueada o apagada** → solo voz, sin bolita (como en el Paso 6).
+8. Quita el permiso (Ajustes de Android → Apps → Jarvis → Mostrar sobre otras apps) → solo voz, sin bolita ni errores.
+
+**Sin probar por mí en el teléfono:** la bolita, los gestos y cuándo aparece. En el PC compila y pasan las pruebas de los estados de la bolita y de las reglas de cuándo mostrarla. Cuéntame si se ve lenta o entrecortada, o si tocarla/deslizarla no responde bien.
+
 ---
 
 ## Probar el modelo en el PC (opcional)

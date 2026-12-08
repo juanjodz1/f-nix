@@ -67,6 +67,16 @@ class MainActivity : ComponentActivity() {
         if (faltan.isEmpty()) ajustesVm.activarOyeJarvis(microfonoConcedido = true) else pedirPermisosOye.launch(faltan.toTypedArray())
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.appVisible.value = true
+    }
+
+    override fun onStop() {
+        app.appVisible.value = false
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         ajustesVm.refrescar()

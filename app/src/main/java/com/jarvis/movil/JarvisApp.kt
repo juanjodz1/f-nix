@@ -92,6 +92,9 @@ class JarvisApp : Application() {
         )
     }
 
+    /** true mientras la pantalla de Jarvis está a la vista (entonces no hace falta la bolita). */
+    val appVisible = MutableStateFlow(false)
+
     /** Pantalla apagada o con el bloqueo puesto: solo voz (no se abren apps ni sale la bolita). */
     fun pantallaBloqueada(): Boolean =
         getSystemService(KeyguardManager::class.java).isKeyguardLocked || !getSystemService(PowerManager::class.java).isInteractive

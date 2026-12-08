@@ -7,6 +7,9 @@ import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.IBinder
+import android.provider.Settings
+import com.jarvis.movil.bolita.OverlayBolita
+import kotlinx.coroutines.flow.collectLatest
 import androidx.core.content.ContextCompat
 import com.jarvis.movil.JarvisApp
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +35,7 @@ class ServicioEscucha : Service() {
     private val app get() = application as JarvisApp
     private var detector: DetectorVosk? = null
     private var tono: ToneGenerator? = null
+    private var bolita: OverlayBolita? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -72,6 +76,8 @@ class ServicioEscucha : Service() {
             }.distinctUntilChanged().collect { escuchar -> if (escuchar) d.empezar() else d.parar() }
         }
 
+        vigilarBolita()
+
         // Al oír la frase: tono, empezar a cargar el modelo y escuchar la pregunta.
         alcance.launch {
             d.detecciones.collect {
@@ -83,9 +89,31 @@ class ServicioEscucha : Service() {
         }
     }
 
+    /**
+     * La bolita: sale al empezar una conversación si la pantalla está encendida y libre, la app de Jarvis no está
+     * a la vista y hay permiso; se va 4 s después de terminar.
+     */
+    private fun vigilarBolita() {
+        val b = OverlayBolita(this, app.conversador).also { bolita = it }
+        alcance.launch {
+            app.conversador.ocupado.collectLatest { ocupado ->
+                if (ocupado) {
+                    val pantalla = if (app.pantallaBloqueada()) Pantalla.APAGADA_O_BLOQUEADA else Pantalla.LIBRE
+                    if (mostrarBolita(pantalla, app.appVisible.value, Settings.canDrawOverlays(this@ServicioEscucha))) b.mostrar()
+                } else if (b.visible) {
+                    delay(4000)
+                    b.ocultar()
+                }
+            }
+        }
+        // Si se abre la app (p. ej. tocando la bolita), la bolita sobra.
+        alcance.launch { app.appVisible.collect { if (it) b.ocultar() } }
+    }
+
     private fun tono() = tono ?: ToneGenerator(AudioManager.STREAM_MUSIC, 80).also { tono = it }
 
     override fun onDestroy() {
+        bolita?.ocultar()
         detector?.cerrar()
         tono?.release()
         alcance.cancel()
