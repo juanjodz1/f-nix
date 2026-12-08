@@ -14,11 +14,12 @@ import kotlinx.coroutines.flow.map
 
 private val Context.almacen by preferencesDataStore(name = "ajustes")
 
-/** Preferencias de Juan, guardadas en el teléfono. */
+/** Preferencias del usuario, guardadas en el teléfono. */
 class Ajustes(private val context: Context) {
     private object Claves {
         val MODELO = stringPreferencesKey("modelo")
         val CIUDAD = stringPreferencesKey("ciudad")
+        val NOMBRE = stringPreferencesKey("nombre")
         val VELOCIDAD = floatPreferencesKey("velocidad_voz")
         val CONVERSACION = intPreferencesKey("segundos_conversacion")
         val OYE_FENIX = booleanPreferencesKey("oye_fenix")
@@ -26,7 +27,9 @@ class Ajustes(private val context: Context) {
     }
 
     val modeloId: Flow<String> = context.almacen.data.map { it[Claves.MODELO] ?: CatalogoModelos.predeterminado.id }
-    val ciudad: Flow<String> = context.almacen.data.map { it[Claves.CIUDAD] ?: "Cali" }
+    val ciudad: Flow<String> = context.almacen.data.map { it[Claves.CIUDAD] ?: "" }
+    /** Cómo se llama el usuario (lo escribe en la bienvenida); vacío si no lo dio. */
+    val nombre: Flow<String> = context.almacen.data.map { it[Claves.NOMBRE] ?: "" }
     val velocidadVoz: Flow<Float> = context.almacen.data.map { it[Claves.VELOCIDAD] ?: 1.0f }
     val segundosConversacion: Flow<Int> = context.almacen.data.map { it[Claves.CONVERSACION] ?: 7 }
     /** Interruptor «Escuchar “Oye Fénix”». */
@@ -38,6 +41,7 @@ class Ajustes(private val context: Context) {
     suspend fun guardar(
         modeloId: String? = null,
         ciudad: String? = null,
+        nombre: String? = null,
         velocidadVoz: Float? = null,
         segundosConversacion: Int? = null,
         oyeFenix: Boolean? = null,
@@ -46,6 +50,7 @@ class Ajustes(private val context: Context) {
         context.almacen.edit { p ->
             modeloId?.let { p[Claves.MODELO] = it }
             ciudad?.let { p[Claves.CIUDAD] = it }
+            nombre?.let { p[Claves.NOMBRE] = it }
             velocidadVoz?.let { p[Claves.VELOCIDAD] = it }
             segundosConversacion?.let { p[Claves.CONVERSACION] = it }
             oyeFenix?.let { p[Claves.OYE_FENIX] = it }

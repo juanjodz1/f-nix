@@ -21,8 +21,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-/** Un mensaje de la conversación. `deJuan` = lo dijo el usuario; si no, lo dijo Fénix. */
-data class Mensaje(val deJuan: Boolean, val texto: String, val hora: String)
+/** Un mensaje de la conversación. `delUsuario` = lo dijo el usuario; si no, lo dijo Fénix. */
+data class Mensaje(val delUsuario: Boolean, val texto: String, val hora: String)
 
 /**
  * Todo lo que la pantalla necesita para dibujarse. Es inmutable: cada cambio crea una copia nueva
@@ -32,7 +32,7 @@ data class EstadoChat(
     val estado: String = "listo",
     val mensajes: List<Mensaje> = emptyList(),
     val escuchando: Boolean = false,
-    /** Acción que espera el «sí» de Juan (se muestra como tarjeta). */
+    /** Acción que espera el «sí» del usuario (se muestra como tarjeta). */
     val confirmacion: AccionPendiente? = null,
 )
 
@@ -48,9 +48,9 @@ fun EstadoChat.conMensaje(m: Mensaje): EstadoChat = copy(mensajes = (mensajes + 
 
 /**
  * El director de orquesta: oye → pide respuesta → la habla frase a frase → y vuelve a escuchar
- * unos segundos (modo conversación) por si Juan quiere seguir hablando.
+ * unos segundos (modo conversación) por si el usuario quiere seguir hablando.
  *
- * @param responder recibe lo que dijo Juan y devuelve los eventos del turno (trozos de respuesta, herramienta en uso…).
+ * @param responder recibe lo que dijo el usuario y devuelve los eventos del turno (trozos de respuesta, herramienta en uso…).
  * Hay una sola instancia, en `FenixApp`: la usan la pantalla de chat y la activación por «Oye Fénix».
  */
 class Conversador(
@@ -250,8 +250,8 @@ class Conversador(
         pendiente?.let { pedirConfirmacion(it) }
     }
 
-    private fun agregar(deJuan: Boolean, texto: String) =
-        _estado.update { it.conMensaje(Mensaje(deJuan, texto, LocalTime.now().format(HORA))) }
+    private fun agregar(delUsuario: Boolean, texto: String) =
+        _estado.update { it.conMensaje(Mensaje(delUsuario, texto, LocalTime.now().format(HORA))) }
 
     private fun ponerEstado(e: String) = _estado.update { it.copy(estado = e) }
 

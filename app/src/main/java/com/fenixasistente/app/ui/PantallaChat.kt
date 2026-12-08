@@ -125,13 +125,13 @@ fun PantallaChat(
 @Composable
 private fun Burbuja(m: Mensaje) {
     val colores = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.deJuan) Alignment.CenterEnd else Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.delUsuario) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier.widthIn(max = 320.dp)
-                .background(if (m.deJuan) colores.surfaceVariant else colores.surface, RoundedCornerShape(16.dp))
+                .background(if (m.delUsuario) colores.surfaceVariant else colores.surface, RoundedCornerShape(16.dp))
                 .padding(horizontal = 13.dp, vertical = 9.dp)
         ) {
-            Text((if (m.deJuan) "Tú" else "Fénix") + " · " + m.hora, fontSize = 12.sp, color = colores.onSurfaceVariant)
+            Text((if (m.delUsuario) "Tú" else "Fénix") + " · " + m.hora, fontSize = 12.sp, color = colores.onSurfaceVariant)
             Text(m.texto, fontSize = 16.sp, color = colores.onSurface)
         }
     }

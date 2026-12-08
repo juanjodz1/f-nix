@@ -53,7 +53,7 @@ class ConversadorTest {
         vm.microfono(); advanceUntilIdle()
         assertEquals(listOf("Dijiste: hola."), voz.dicho)
         assertEquals(7000L, oido.llamadas[1])
-        assertEquals(listOf(true, false), vm.estado.value.mensajes.map { it.deJuan })
+        assertEquals(listOf(true, false), vm.estado.value.mensajes.map { it.delUsuario })
     }
 
     @Test

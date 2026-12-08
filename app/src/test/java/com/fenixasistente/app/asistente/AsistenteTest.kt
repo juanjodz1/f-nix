@@ -35,8 +35,40 @@ class MotorFalso(vararg salidas: String, private val fallo: String? = null) : Mo
 class AsistenteTest {
     private val ahora = LocalDateTime.of(2026, 12, 8, 15, 4)
 
-    private fun asistente(motor: MotorLlm, vararg h: HerramientaFalsa, internet: Boolean = true, memoria: List<String> = emptyList()) =
-        Asistente(motor, h.toList(), memoria = { memoria }, hayInternet = { internet }, ahora = { ahora })
+    private fun asistente(motor: MotorLlm, vararg h: HerramientaFalsa, internet: Boolean = true, memoria: List<String> = emptyList(),
+                          nombre: String = "", ciudad: String = "") =
+        Asistente(motor, h.toList(), memoria = { memoria }, hayInternet = { internet }, ahora = { ahora },
+            nombreUsuario = { nombre }, ciudad = { ciudad })
+
+    private suspend fun promptSistema(nombre: String, ciudad: String = ""): String {
+        val motor = MotorFalso("Hola.")
+        asistente(motor, nombre = nombre, ciudad = ciudad).turno("hola").toList()
+        return motor.prompts[0].substringBefore("<|im_end|>")
+    }
+
+    @Test fun promptUsaElNombre() = runTest {
+        assertTrue(promptSistema("Ana").contains("Eres Fénix, el asistente de voz de Ana"))
+    }
+
+    @Test fun promptSinNombreEsNeutro() = runTest {
+        val p = promptSistema("")
+        assertTrue(p.contains("Eres Fénix, un asistente de voz"))
+        assertFalse(p.contains("de ,"))
+    }
+
+    @Test fun promptNuncaDiceJuan() = runTest {
+        assertFalse(promptSistema("Ana").contains("Juan"))
+        assertFalse(promptSistema("").contains("Juan"))
+    }
+
+    @Test fun promptSinCiudadNoLaMenciona() = runTest {
+        assertFalse(promptSistema("Ana").contains("ciudad por defecto"))
+        assertTrue(promptSistema("Ana", "Medellín").contains("Vive en Medellín."))
+    }
+
+    @Test fun promptLimpiaElNombre() = runTest {
+        assertTrue(promptSistema("  Ana\nMaría ").contains("de Ana María,"))
+    }
 
     private fun texto(eventos: List<EventoTurno>) = eventos.filterIsInstance<EventoTurno.Fragmento>().joinToString("") { it.texto }
 

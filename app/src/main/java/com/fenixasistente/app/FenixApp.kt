@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
@@ -63,7 +64,7 @@ class FenixApp : Application() {
     /** Notas, memoria y recordatorios (Room; se abre la primera vez que se usa). */
     val baseDatos: BaseDatos by lazy { BaseDatos.abrir(this) }
 
-    /** Lo que Juan pidió recordar; va en el prompt de sistema. */
+    /** Lo que el usuario pidió recordar; va en el prompt de sistema. */
     val memoria: Memoria by lazy { Memoria(baseDatos.datos()) }
 
     /** Herramientas que Fénix puede usar (se van añadiendo en los pasos 6 a 10). */
@@ -106,6 +107,8 @@ class FenixApp : Application() {
             herramientas = herramientas,
             memoria = { memoria.recientes() },
             hayInternet = { false },     // paso 10: herramientas con internet
+            nombreUsuario = { ajustes.nombre.first() },
+            ciudad = { ajustes.ciudad.first() },
         )
         Conversador(
             oido = OidoAndroid(this),

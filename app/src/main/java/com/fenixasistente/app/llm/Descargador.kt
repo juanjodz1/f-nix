@@ -59,7 +59,7 @@ class Descargador(private val dir: File, private val cliente: OkHttpClient) {
         if (ok) verificarYTerminar(m)
     }.flowOn(Dispatchers.IO)
 
-    /** Copia un modelo elegido por Juan (p. ej. desde Descargas) y lo verifica igual que una descarga. */
+    /** Copia un modelo elegido por el usuario (p. ej. desde Descargas) y lo verifica igual que una descarga. */
     fun importar(entrada: InputStream, m: ModeloInfo): Flow<Progreso> = flow {
         dir.mkdirs()
         entrada.use { copiar(it, parte(m), desde = 0L, total = m.bytes, anexar = false) }

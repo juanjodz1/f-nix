@@ -2,7 +2,7 @@ package com.fenixasistente.app.voz
 
 import java.util.Locale
 
-/** Español en orden de preferencia para Juan (Colombia). Google suele traer sin conexión es-US y es-ES. */
+/** Español en orden de preferencia paral usuario (Colombia). Google suele traer sin conexión es-US y es-ES. */
 private val PREFERIDOS = listOf("es-CO", "es-US", "es-419", "es-MX", "es-ES")
 
 /**

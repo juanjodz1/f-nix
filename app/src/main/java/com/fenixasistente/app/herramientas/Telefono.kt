@@ -88,7 +88,7 @@ fun atajoAbrirApp(t: String): String? {
 fun esCamara(nombre: String): Boolean =
     simplificar(nombre).removePrefix("la ").removePrefix("el ").trim() in setOf("camara", "camera", "camara de fotos")
 
-/** Con la pantalla bloqueada no se abre nada (Android lo taparía con el bloqueo); se le pide a Juan que desbloquee. */
+/** Con la pantalla bloqueada no se abre nada (Android lo taparía con el bloqueo); se le pide al usuario que desbloquee. */
 fun mensajeBloqueado(app: String) = "Desbloquea el celular para abrir $app."
 
 class HerramientaAbrirApp(private val context: Context, private val bloqueado: () -> Boolean = { false }) : Herramienta {

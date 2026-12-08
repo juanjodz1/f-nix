@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private const val MAX_DATOS_EN_PROMPT = 20
 
-/** Lo que Fénix sabe de Juan; va en el prompt de sistema. */
+/** Lo que Fénix sabe del usuario; va en el prompt de sistema. */
 class Memoria(private val dao: DatoDao) {
     /** Los últimos 20 datos, el más reciente primero. */
     suspend fun recientes(): List<String> = dao.todos().take(MAX_DATOS_EN_PROMPT).map { it.texto }
@@ -24,7 +24,7 @@ private fun palabrasClave(t: String): Set<String> =
 
 private val A_TU = mapOf("mi" to "tu", "mis" to "tus", "yo" to "tú", "me" to "te", "soy" to "eres", "tengo" to "tienes", "estoy" to "estás", "conmigo" to "contigo")
 
-/** «mi color favorito es el azul» → «tu color favorito es el azul» (Fénix le habla a Juan). */
+/** «mi color favorito es el azul» → «tu color favorito es el azul» (Fénix le habla al usuario). */
 fun aTuPerspectiva(t: String): String =
     t.split(" ").joinToString(" ") { p -> A_TU[p.lowercase()]?.let { if (p[0].isUpperCase()) it.replaceFirstChar(Char::uppercase) else it } ?: p }
 
@@ -38,7 +38,7 @@ fun atajoRecordarDato(t: String): String? =
 
 /**
  * «¿Qué sabes de mi color favorito?» → «mi color favorito»; «¿Te acuerdas de cuál es mi equipo?» → «cuál es mi equipo»;
- * «¿Cómo se llama mi perro?» → toda la pregunta. Preguntas que no son sobre Juan («¿cuál es la capital…?») → null.
+ * «¿Cómo se llama mi perro?» → toda la pregunta. Preguntas que no son sobre el usuario («¿cuál es la capital…?») → null.
  */
 fun atajoQueSabes(t: String): String? {
     val original = limpiarOrden(t).trim('¿', '?', ' ')
@@ -54,8 +54,8 @@ fun atajoQueSabes(t: String): String? {
 
 class HerramientaRecordarDato(private val dao: DatoDao, private val ahora: () -> Long = System::currentTimeMillis) : Herramienta {
     override val nombre = "recordar_dato"
-    override val descripcion = "Guarda un dato sobre Juan (gustos, fechas, nombres). Úsala cuando diga «recuerda que», «quiero que sepas que» o «no olvides que»."
-    override val parametros = mapOf("dato" to "el dato tal como lo dijo Juan")
+    override val descripcion = "Guarda un dato sobre el usuario (gustos, fechas, nombres). Úsala cuando diga «recuerda que», «quiero que sepas que» o «no olvides que»."
+    override val parametros = mapOf("dato" to "el dato tal como lo dijo el usuario")
     override val ejemplos = listOf(
         "Recuerda que mi perro se llama Toby" to """{"dato": "mi perro se llama Toby"}""",
         "Quiero que sepas que nací en Palmira" to """{"dato": "nací en Palmira"}""",
@@ -72,7 +72,7 @@ class HerramientaRecordarDato(private val dao: DatoDao, private val ahora: () ->
 
 class HerramientaQueSabes(private val dao: DatoDao) : Herramienta {
     override val nombre = "que_sabes"
-    override val descripcion = "Busca lo que Juan te pidió recordar. Úsala cuando pregunte «¿qué sabes de…?», «¿te acuerdas de…?» o «¿cuál es mi…?»."
+    override val descripcion = "Busca lo que el usuario te pidió recordar. Úsala cuando pregunte «¿qué sabes de…?», «¿te acuerdas de…?» o «¿cuál es mi…?»."
     override val parametros = mapOf("tema" to "de qué")
     override val ejemplos = listOf(
         "¿Qué sabes de mi perro?" to """{"tema": "mi perro"}""",

@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
 @Entity(tableName = "notas")
 data class Nota(@PrimaryKey(autoGenerate = true) val id: Long = 0, val texto: String, val creada: Long)
 
-/** Un dato que Juan pidió recordar («recuerda que…»). */
+/** Un dato que el usuario pidió recordar («recuerda que…»). */
 @Entity(tableName = "datos")
 data class Dato(@PrimaryKey(autoGenerate = true) val id: Long = 0, val texto: String, val creado: Long)
 

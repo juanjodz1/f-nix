@@ -63,7 +63,7 @@ class HerramientaAnotar(private val dao: NotaDao, private val ahora: () -> Long 
 
 class HerramientaLeerNotas(private val dao: NotaDao) : Herramienta {
     override val nombre = "leer_notas"
-    override val descripcion = "Lee las notas guardadas. Úsala cuando Juan pregunte qué tiene anotado o pida sus notas."
+    override val descripcion = "Lee las notas guardadas. Úsala cuando el usuario pregunte qué tiene anotado o pida sus notas."
     override val ejemplos = listOf("Léeme mis notas" to "{}", "¿Qué cosas tengo apuntadas?" to "{}")
     override fun atajo(texto: String) = if (atajoLeerNotas(texto)) JsonObject(emptyMap()) else null
 

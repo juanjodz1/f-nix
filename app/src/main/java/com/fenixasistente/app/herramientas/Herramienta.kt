@@ -14,7 +14,7 @@ interface Herramienta {
     /** Parámetros que se pueden omitir. */
     val opcionales: Set<String> get() = emptySet()
     val necesitaInternet: Boolean get() = false
-    /** Ejemplos para el modelo: frase de Juan → argumentos JSON (p. ej. "{\"expresion\": \"15*23\"}"). */
+    /** Ejemplos para el modelo: frase del usuario → argumentos JSON (p. ej. "{\"expresion\": \"15*23\"}"). */
     val ejemplos: List<Pair<String, String>> get() = emptyList()
     /**
      * Órdenes tan claras que no hace falta el modelo (más rápido y sin fallos): si [texto] es una de ellas,
@@ -24,7 +24,7 @@ interface Herramienta {
     suspend fun ejecutar(args: JsonObject): ResultadoHerramienta
 }
 
-/** Una acción hacia fuera (llamar, enviar, borrar) que espera el «sí» de Juan. */
+/** Una acción hacia fuera (llamar, enviar, borrar) que espera el «sí» del usuario. */
 data class AccionPendiente(val resumen: String, val lectura: String, val ejecutar: suspend () -> String)
 
 sealed interface ResultadoHerramienta {
