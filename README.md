@@ -78,6 +78,21 @@ Haz cada paso antes de seguir con el siguiente y cuéntame qué pasó (si algo f
 
 **Sin probar por mí:** no tengo un teléfono ni un emulador aquí; solo comprobé que compila y que pasan las pruebas automáticas.
 
+### Paso 2 — Voz de ida y vuelta (eco), en modo avión
+
+1. Activa el **modo avión**.
+2. Abre Jarvis y toca el micrófono. La primera vez pedirá **permiso para el micrófono**: acéptalo.
+3. Di «hola Jarvis». **Esperado:** el botón late mientras escucha; aparece tu burbuja «hola Jarvis» y Jarvis **dice en voz alta** «Dijiste: hola Jarvis.» (también en una burbuja).
+4. Sin tocar nada, di otra frase en los segundos siguientes. **Esperado:** la entiende y responde (modo conversación).
+5. Quédate callado. **Esperado:** tras unos segundos el estado vuelve a «listo».
+6. Toca el micrófono y no digas nada. **Esperado:** «no te escuché».
+7. Toca el micrófono mientras escucha o habla. **Esperado:** se detiene y vuelve a «listo».
+8. Escribe un mensaje. **Esperado:** responde en voz, pero no se pone a escuchar.
+
+Si sale «voz: …» en el estado, anota el texto exacto. Si la voz suena con acento raro o no habla: *Ajustes → Sistema → Idiomas → Texto a voz* y descarga la voz en español.
+
+**Sin probar por mí:** el micrófono y la voz reales (no tengo teléfono aquí). Las pruebas automáticas cubren el orden de oír → responder → volver a escuchar y los mensajes de error.
+
 ---
 
 ## Problemas comunes
