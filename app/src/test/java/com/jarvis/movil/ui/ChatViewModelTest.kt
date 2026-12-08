@@ -95,3 +95,27 @@ class ChatViewModelTest {
         assertEquals("necesito permiso de micrófono", vm.estado.value.estado)
     }
 }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatViewModelSinModeloTest {
+    @Test
+    fun sinModeloAvisaQueFaltaDescargarlo() = runTest(UnconfinedTestDispatcher()) {
+        val vm = ChatViewModel(
+            oido = OidoFalso(), voz = VozFalsa(), responder = { flowOf() }, segundosConversacion = { 7 },
+            faltaModelo = { true }, alcance = backgroundScope,
+        )
+        assertEquals("falta descargar el modelo (toca ⚙)", vm.estado.value.estado)
+    }
+
+    @Test
+    fun alVolverConElModeloYaDescargadoQuitaElAviso() = runTest(UnconfinedTestDispatcher()) {
+        var falta = true
+        val vm = ChatViewModel(
+            oido = OidoFalso(), voz = VozFalsa(), responder = { flowOf() }, segundosConversacion = { 7 },
+            faltaModelo = { falta }, alcance = backgroundScope,
+        )
+        falta = false
+        vm.revisarModelo()
+        assertEquals("listo", vm.estado.value.estado)
+    }
+}

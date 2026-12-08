@@ -1,0 +1,143 @@
+package com.jarvis.movil.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jarvis.movil.llm.EstadoMotor
+import com.jarvis.movil.llm.ModeloInfo
+import com.jarvis.movil.llm.Progreso
+import kotlin.math.roundToInt
+
+data class AccionesAjustes(
+    val volver: () -> Unit,
+    val descargar: (ModeloInfo) -> Unit,
+    val importar: (ModeloInfo) -> Unit,
+    val cancelar: (ModeloInfo) -> Unit,
+    val borrar: (ModeloInfo) -> Unit,
+    val usar: (ModeloInfo) -> Unit,
+    val probar: () -> Unit,
+    val guardarCiudad: (String) -> Unit,
+    val guardarVelocidad: (Float) -> Unit,
+    val guardarConversacion: (Int) -> Unit,
+)
+
+@Composable
+fun PantallaAjustes(
+    filas: List<FilaModelo>,
+    estadoMotor: EstadoMotor,
+    ramMb: Long,
+    prueba: String,
+    ciudad: String,
+    velocidad: Float,
+    segundos: Int,
+    a: AccionesAjustes,
+) {
+    val c = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxSize().background(c.background).safeDrawingPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = a.volver) { Text("← Volver") }
+            Text("Ajustes", fontSize = 20.sp, color = c.onBackground)
+        }
+
+        Titulo("Modelo")
+        Text(lineaMotor(estadoMotor, ramMb), color = c.onSurfaceVariant, fontSize = 14.sp)
+        filas.forEach { TarjetaModelo(it, a) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = a.probar, enabled = filas.any { it.enUso && it.descargado }) { Text("Probar modelo") }
+        }
+        if (prueba.isNotEmpty()) Text(prueba, color = c.onBackground)
+
+        Titulo("Ciudad para el clima")
+        var textoCiudad by remember(ciudad) { mutableStateOf(ciudad) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(textoCiudad, { textoCiudad = it }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { a.guardarCiudad(textoCiudad) }) { Text("Guardar") }
+        }
+
+        Titulo("Velocidad de la voz: ${"%.1f".format(velocidad)}×")
+        Slider(value = velocidad, onValueChange = a.guardarVelocidad, valueRange = 0.6f..1.8f, steps = 11)
+
+        Titulo("Seguir escuchando tras responder: $segundos s")
+        Slider(
+            value = segundos.toFloat(), onValueChange = { a.guardarConversacion(it.roundToInt()) },
+            valueRange = 0f..15f, steps = 14,
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun Titulo(t: String) = Text(t, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
+
+@Composable
+private fun TarjetaModelo(f: FilaModelo, a: AccionesAjustes) {
+    val c = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(f.modelo.nombre + if (f.enUso) "  · en uso" else "", color = c.onSurface)
+        Text("%.1f GB".format(f.modelo.bytes / 1e9), color = c.onSurfaceVariant, fontSize = 13.sp)
+        when (val p = f.progreso) {
+            is Progreso.Bajando -> {
+                LinearProgressIndicator(progress = { (p.bytes.toFloat() / p.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                Text("%d de %d MB".format(p.bytes / 1_000_000, p.total / 1_000_000), fontSize = 13.sp, color = c.onSurfaceVariant)
+                OutlinedButton(onClick = { a.cancelar(f.modelo) }) { Text("Cancelar") }
+            }
+            Progreso.Verificando -> Text("Comprobando el archivo…", color = c.onSurfaceVariant)
+            is Progreso.Fallo -> Text("Error: ${p.mensaje}", color = c.error)
+            else -> {}
+        }
+        if (f.progreso !is Progreso.Bajando && f.progreso != Progreso.Verificando) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (f.descargado) {
+                    if (!f.enUso) Button(onClick = { a.usar(f.modelo) }) { Text("Usar") }
+                    OutlinedButton(onClick = { a.borrar(f.modelo) }) { Text("Borrar") }
+                } else {
+                    Button(onClick = { a.descargar(f.modelo) }) { Text("Descargar") }
+                    OutlinedButton(onClick = { a.importar(f.modelo) }) { Text("Importar archivo") }
+                }
+            }
+            if (!f.descargado && f.enUso) Text("Este es el elegido, pero falta descargarlo.", fontSize = 13.sp, color = c.onSurfaceVariant)
+        }
+    }
+}
+
+private fun lineaMotor(e: EstadoMotor, ramMb: Long): String = when (e) {
+    EstadoMotor.SinModelo -> "Modelo sin cargar · RAM de la app: $ramMb MB"
+    EstadoMotor.Cargando -> "Cargando el modelo…"
+    is EstadoMotor.Listo -> "Cargado: ${e.modelo.nombre} · ${"%.1f".format(e.tokensPorSegundo)} tokens/s · RAM: $ramMb MB"
+    is EstadoMotor.Fallo -> "Error: ${e.mensaje}"
+}

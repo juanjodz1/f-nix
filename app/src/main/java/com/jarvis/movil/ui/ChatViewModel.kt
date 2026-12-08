@@ -48,12 +48,23 @@ class ChatViewModel(
     private val voz: Voz,
     private val responder: (String) -> Flow<String>,
     private val segundosConversacion: () -> Int,
+    private val faltaModelo: () -> Boolean = { false },
     alcance: CoroutineScope? = null,
 ) : ViewModel() {
     private val alcance: CoroutineScope = alcance ?: viewModelScope
     private val _estado = MutableStateFlow(EstadoChat())
     val estado: StateFlow<EstadoChat> = _estado.asStateFlow()
     private var trabajo: Job? = null
+
+    init {
+        revisarModelo()
+    }
+
+    /** Pone o quita el aviso de que falta el modelo (al abrir la app y al volver de Ajustes). */
+    fun revisarModelo() {
+        if (trabajo?.isActive == true) return
+        ponerEstado(if (faltaModelo()) AVISO_SIN_MODELO else "listo")
+    }
 
     /** Botón del micrófono: empieza a escuchar, o lo detiene si ya estaba escuchando/hablando. */
     fun microfono() {
@@ -130,6 +141,7 @@ class ChatViewModel(
     private fun ponerEstado(e: String) = _estado.update { it.copy(estado = e) }
 
     private companion object {
+        const val AVISO_SIN_MODELO = "falta descargar el modelo (toca ⚙)"
         val HORA: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     }
 }

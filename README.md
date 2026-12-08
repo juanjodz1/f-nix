@@ -34,7 +34,14 @@ fish_add_path $ANDROID_HOME/cmdline-tools/latest/bin
 yes | sdkmanager --licenses
 sdkmanager "platform-tools" "platforms;android-37.2" "build-tools;36.0.0"
 ```
-(En pasos posteriores añadiremos el NDK y CMake para el modelo).
+sdkmanager "ndk;30.0.16248370" "cmake;3.31.6"
+```
+(El NDK ocupa ~1 GB; hace falta para compilar llama.cpp.)
+
+Además, el código de llama.cpp es un *submódulo* de git: tras descomprimir el zip, ejecuta una vez:
+```fish
+cd ~/jarvis-movil
+git submodule update --init --depth 1
 
 Opcional: Android Studio está en el AUR (`paru -S android-studio`) si quieres un editor con vista previa. No hace falta para compilar.
 
@@ -93,11 +100,45 @@ Si sale «voz: …» en el estado, anota el texto exacto. Si la voz suena con ac
 
 **Sin probar por mí:** el micrófono y la voz reales (no tengo teléfono aquí). Las pruebas automáticas cubren el orden de oír → responder → volver a escuchar y los mensajes de error.
 
+### Paso 3 — Descargar el modelo y probarlo (pasos 3 y 4 del plan)
+
+1. Conéctate a **wifi** (el modelo pesa 1.1 GB).
+2. Abre Jarvis. **Esperado:** arriba dice «falta descargar el modelo (toca ⚙)».
+3. Toca ⚙ → en «Qwen2.5 1.5B» toca **Descargar**. **Esperado:** barra de progreso con «N de 1117 MB». Deja la app abierta y la pantalla encendida hasta que termine (unos minutos).
+4. **Esperado al terminar:** «Comprobando el archivo…» y luego los botones «Borrar» (y el modelo marcado «· en uso»).
+5. Activa el **modo avión** y toca **Probar modelo**. **Esperado:** primero «cargando y generando…», luego un saludo en español, y arriba «Cargado: … · N tokens/s · RAM: N MB».
+6. **Anota los tokens/s y la RAM** que muestra; con eso decidimos si probar el 3B.
+7. Vuelve (← Volver). **Esperado:** el aviso desapareció y el estado dice «listo». El chat sigue en eco: el modelo contesta de verdad a partir del siguiente paso.
+8. Prueba también: cambiar la velocidad de la voz y comprobar que Jarvis habla más rápido o más lento en el eco.
+
+Alternativa sin descargar desde el teléfono: baja el `.gguf` en el PC, cópialo con `adb push qwen2.5-1.5b-instruct-q4_k_m.gguf /sdcard/Download/`, y en Ajustes usa **Importar archivo**.
+
+**Sin probar por mí:** la descarga real en el teléfono y la velocidad en el Snapdragon. Sí probé llama.cpp en el PC con el mismo modelo (ver «Probar el modelo en el PC»).
+
+---
+
+## Probar el modelo en el PC (opcional)
+
+Compila llama.cpp para el PC y ejecuta las pruebas de integración con un modelo real:
+
+```fish
+cd ~/jarvis-movil
+git submodule update --init --depth 1
+cmake -S pruebas-pc -B /tmp/jarvis-pc -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/jarvis-pc --target jarvis_llama -j
+set -x JARVIS_LIB_HOST /tmp/jarvis-pc
+set -x JARVIS_MODELO ~/Descargas/qwen2.5-1.5b-instruct-q4_k_m.gguf
+./gradlew testDebugUnitTest --tests '*LlamaNativoIntegracionTest'
+```
+(Necesita `sudo pacman -S --needed cmake gcc`.)
+
 ---
 
 ## Problemas comunes
 
 - **«voz: falta el español sin conexión (el teléfono tiene: …)»**: el reconocedor no tiene descargado el español para usarlo sin internet. Desactiva el modo avión, toca el micrófono una vez (la app pide al sistema que lo descargue) y espera un par de minutos. También puedes hacerlo a mano: *Ajustes → Sistema → Idiomas → Reconocimiento de voz en el dispositivo* (o *Servicios de voz de Google → Reconocimiento de voz sin conexión*) → añade **Español (Estados Unidos)**. Luego vuelve a probar en modo avión.
+- **La descarga del modelo se corta**: vuelve a tocar «Descargar»; sigue donde quedó.
+- **`Java heap space` al compilar**: `gradle.properties` ya pide 4 GB; cierra otros programas pesados.
 - **`SDK location not found`**: falta `local.properties`; ejecuta la línea `echo "sdk.dir=…"` de arriba.
 - **`adb: no devices`**: revisa el cable (que sea de datos) y que la depuración USB esté activa.
 - **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`**: había una versión firmada con otra clave; `adb uninstall com.jarvis.movil` y vuelve a instalar.

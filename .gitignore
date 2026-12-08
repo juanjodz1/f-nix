@@ -11,3 +11,5 @@ captures/
 # Modelos (pesan GB; se descargan desde la app)
 *.gguf
 *.part
+# Volcados de memoria de la JVM
+*.hprof
