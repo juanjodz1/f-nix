@@ -26,6 +26,9 @@ import com.fenixasistente.app.herramientas.HerramientaQueSabes
 import com.fenixasistente.app.herramientas.HerramientaRecordarDato
 import com.fenixasistente.app.herramientas.Memoria
 import com.fenixasistente.app.herramientas.HerramientaAlarma
+import com.fenixasistente.app.herramientas.HerramientaLlamar
+import com.fenixasistente.app.herramientas.HerramientaSms
+import com.fenixasistente.app.herramientas.HerramientaWhatsapp
 import com.fenixasistente.app.herramientas.HerramientaRecordatorio
 import com.fenixasistente.app.herramientas.HerramientaVerRecordatorios
 import com.fenixasistente.app.herramientas.ProgramadorAndroid
@@ -76,6 +79,9 @@ class FenixApp : Application() {
     /** Lo que el usuario pidió recordar; va en el prompt de sistema. */
     val memoria: Memoria by lazy { Memoria(baseDatos.datos()) }
 
+    private val contactos by lazy { com.fenixasistente.app.herramientas.LectorContactosAndroid(this) }
+    private val comunicacion by lazy { com.fenixasistente.app.herramientas.AccionesAndroid(this) }
+
     /** Herramientas que Fénix puede usar (se van añadiendo en los pasos 6 a 10). */
     val herramientas: List<Herramienta> by lazy {
         listOf(
@@ -90,6 +96,9 @@ class FenixApp : Application() {
             HerramientaRecordatorio(baseDatos.recordatorios(), ProgramadorAndroid(this)),
             HerramientaVerRecordatorios(baseDatos.recordatorios()),
             HerramientaAlarma(this),
+            HerramientaLlamar(contactos, comunicacion, bloqueado = ::pantallaBloqueada),
+            HerramientaSms(contactos, comunicacion, bloqueado = ::pantallaBloqueada),
+            HerramientaWhatsapp(contactos, comunicacion, bloqueado = ::pantallaBloqueada),
         )
     }
 

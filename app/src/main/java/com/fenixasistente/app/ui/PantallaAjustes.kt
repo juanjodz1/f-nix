@@ -66,6 +66,7 @@ data class AccionesAjustes(
     val guardarCiudad: (String) -> Unit,
     val guardarNombre: (String) -> Unit = {},
     val faltaDetector: () -> Unit = {},
+    val pedirPermisoContactos: () -> Unit = {},
     val guardarVelocidad: (Float) -> Unit,
     val guardarConversacion: (Int) -> Unit,
     val descargarDetector: () -> Unit = {},
@@ -89,6 +90,7 @@ fun PantallaAjustes(
     prueba: String,
     ciudad: String,
     nombre: String = "",
+    permisoContactos: Boolean = false,
     velocidad: Float,
     segundos: Int,
     a: AccionesAjustes,
@@ -125,6 +127,15 @@ fun PantallaAjustes(
         SeccionDespertar(oye, a)
 
         SeccionColores(paleta, apoyador, a)
+
+        Titulo("Contactos y llamadas")
+        Text(
+            "Para llamar, preparar mensajes o escribir por WhatsApp con la voz, Fénix necesita ver tus contactos. " +
+                "Los lee solo dentro del teléfono; no salen de él. Antes de llamar o escribir siempre te pregunta.",
+            color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp,
+        )
+        if (permisoContactos) Text("✓ Permiso concedido", color = MaterialTheme.colorScheme.primary)
+        else OutlinedButton(onClick = a.pedirPermisoContactos) { Text("Permitir contactos y llamadas") }
 
         Titulo("Tu nombre")
         var textoNombre by remember(nombre) { mutableStateOf(nombre) }

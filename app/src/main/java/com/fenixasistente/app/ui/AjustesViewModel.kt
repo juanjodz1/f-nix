@@ -142,7 +142,14 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** También al volver a la app (p. ej. desde la pantalla del permiso «Mostrar sobre otras apps»). */
+    private val _permisoContactos = MutableStateFlow(false)
+    /** Fénix puede leer los contactos (para llamar, SMS y WhatsApp por voz). */
+    val permisoContactos: StateFlow<Boolean> = _permisoContactos.asStateFlow()
+
     fun refrescar() {
+        _permisoContactos.value = androidx.core.content.ContextCompat.checkSelfPermission(
+            getApplication(), android.Manifest.permission.READ_CONTACTS,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         _filas.value = calcularFilas()
         _ramMb.value = ramUsadaMb()
         _oye.update {

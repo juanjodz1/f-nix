@@ -185,6 +185,21 @@ la app esté subida a la prueba cerrada (ver la guía).
 5. Pide un recordatorio para dentro de 5 minutos y **reinicia el teléfono**. **Esperado:** suena igual.
 6. Durante una llamada no debe hablar (solo la notificación).
 
+### Paso 9 — Llamar, mensajes y WhatsApp
+
+**Preparar:** Ajustes → **Contactos y llamadas** → «Permitir contactos y llamadas» → acepta los dos permisos.
+
+1. «Llama a ‹un contacto tuyo›» → tarjeta y «¿Llamo a …, al 3 0 0 …?». Di **«no»** → «Cancelado.». Repite y di
+   **«sí»** → llama.
+2. «Envíale un mensaje a ‹contacto› que diga hola» → confirma con «sí» → se abre tu app de mensajes con el texto;
+   **tú tocas enviar** (Fénix no envía SMS solo).
+3. «Escríbele por WhatsApp a ‹contacto› que ya voy» → «sí» → abre el chat de WhatsApp con el texto; tocas enviar.
+4. Un nombre que tengas dos veces (por ejemplo, dos «Ana») → «Tengo varios: … ¿Cuál?». **Nunca** debe elegir uno solo.
+5. Un nombre que no exista → «No encontré a … en tus contactos.».
+6. Con el teléfono bloqueado: «Fénix, despierta» → «Llama a …» → «Desbloquea el celular para eso.».
+7. Quita el permiso de contactos (Ajustes de Android → Apps → Fénix → Permisos) → «Llama a …» → te dice que lo des en
+   Ajustes.
+
 ---
 
 ## Probar el modelo en el PC (opcional)

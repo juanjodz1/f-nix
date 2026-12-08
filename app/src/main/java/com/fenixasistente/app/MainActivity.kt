@@ -66,6 +66,10 @@ class MainActivity : ComponentActivity() {
         ajustesVm.activarDespertar(microfonoConcedido = r[Manifest.permission.RECORD_AUDIO] ?: tienePermiso(Manifest.permission.RECORD_AUDIO))
     }
 
+    private val pedirContactos = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        ajustesVm.refrescar()
+    }
+
     private fun tienePermiso(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
     private fun cambiarDespertar(encender: Boolean) {
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity() {
                         prueba = ajustesVm.prueba.collectAsStateWithLifecycle().value,
                         ciudad = ajustesVm.ciudad.collectAsStateWithLifecycle().value,
                         nombre = ajustesVm.nombre.collectAsStateWithLifecycle().value,
+                        permisoContactos = ajustesVm.permisoContactos.collectAsStateWithLifecycle().value,
                         velocidad = ajustesVm.velocidadVoz.collectAsStateWithLifecycle().value,
                         segundos = ajustesVm.segundosConversacion.collectAsStateWithLifecycle().value,
                         a = AccionesAjustes(
@@ -168,6 +173,9 @@ class MainActivity : ComponentActivity() {
                             guardarCiudad = { ajustesVm.guardarCiudad(it) },
                             guardarNombre = { ajustesVm.guardarNombre(it) },
                             faltaDetector = ajustesVm::avisarFaltaDetector,
+                            pedirPermisoContactos = {
+                                pedirContactos.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE))
+                            },
                             guardarVelocidad = { ajustesVm.guardarVelocidad(it) },
                             guardarConversacion = { ajustesVm.guardarConversacion(it) },
                             descargarDetector = ajustesVm::descargarDetector,
