@@ -59,6 +59,8 @@ Llena cada tarjeta:
    - ¿Los usuarios pueden interactuar o compartir contenido entre ellos? **No** (Fénix no conecta usuarios).
    - ¿Comparte la ubicación? **No**. ¿Compras digitales? **Sí**.
    - Si pregunta por **contenido generado por IA**: **Sí**, la app genera texto con un modelo de lenguaje.
+     Si piden cómo se reportan respuestas: «Manteniendo pulsada una respuesta de Fénix en el chat aparece
+     “Reportar esta respuesta”; el reporte llega al desarrollador como issue de GitHub».
 5. **Público objetivo y contenido:** marca solo **18 años o más**. ¿Atrae a niños? **No**.
    (Así la app no entra en las reglas de apps para familias; cualquier adulto la puede instalar.)
 6. **App de noticias:** No. **Apps de seguimiento de contactos o estado de COVID-19:** No.
