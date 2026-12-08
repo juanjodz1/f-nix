@@ -157,7 +157,7 @@ class Asistente(
     }
 
     private fun promptSistema(datos: List<String>, nombre: String, ciudad: String): String = buildString {
-        append(if (nombre.isEmpty()) "Eres Fénix, un asistente de voz que funciona dentro del celular de la persona que te habla."
+        append(if (nombre.isEmpty()) "Eres Fénix, el asistente de voz del usuario, que funciona dentro de su celular."
             else "Eres Fénix, el asistente de voz de $nombre, que funciona dentro de su celular.")
         if (ciudad.isNotEmpty()) append(" Vive en ").append(ciudad).append('.')
         append('\n')
