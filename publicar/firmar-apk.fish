@@ -14,8 +14,10 @@ if not test -e $clave
 end
 set sdk $ANDROID_HOME
 test -n "$sdk"; or set sdk ~/Android/Sdk
-set firmador (ls -d $sdk/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
-if test -z "$firmador"
+# Sin «ls»: en CachyOS «ls» es un alias con colores y detalles. El comodín de fish da las rutas tal cual.
+set -l candidatos $sdk/build-tools/*/apksigner
+set firmador $candidatos[-1]
+if test -z "$firmador"; or not test -x "$firmador"
     echo "No encuentro apksigner en $sdk/build-tools. Instálalo con: sdkmanager \"build-tools;36.0.0\""
     exit 1
 end
