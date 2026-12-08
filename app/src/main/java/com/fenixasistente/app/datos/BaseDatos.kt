@@ -18,7 +18,7 @@ data class Nota(@PrimaryKey(autoGenerate = true) val id: Long = 0, val texto: St
 @Entity(tableName = "datos")
 data class Dato(@PrimaryKey(autoGenerate = true) val id: Long = 0, val texto: String, val creado: Long)
 
-/** Un recordatorio o alarma (se usa en el paso 7). `cuando` en milisegundos desde 1970. */
+/** Un recordatorio. `cuando` en milisegundos desde 1970. */
 @Entity(tableName = "recordatorios")
 data class Recordatorio(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -49,6 +49,7 @@ interface RecordatorioDao {
     @Query("DELETE FROM recordatorios WHERE id = :id") suspend fun borrar(id: Long)
     /** Los que aún no han sonado, el más próximo primero. */
     @Query("SELECT * FROM recordatorios WHERE hecho = 0 ORDER BY cuando ASC") suspend fun pendientes(): List<Recordatorio>
+    @Query("UPDATE recordatorios SET hecho = 1 WHERE id = :id") suspend fun marcarHecho(id: Long)
 }
 
 @Database(entities = [Nota::class, Dato::class, Recordatorio::class], version = 1, exportSchema = false)

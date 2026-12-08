@@ -13,6 +13,7 @@ import com.fenixasistente.app.R
 object Avisos {
     const val CANAL_ESCUCHA = "escucha"
     const val CANAL_AVISOS = "avisos"
+    const val CANAL_RECORDATORIOS = "recordatorios"
     const val ID_FIJA = 1
     const val ID_VOLVER = 2
     const val EXTRA_REACTIVAR = "reactivar_despertar"
@@ -21,6 +22,7 @@ object Avisos {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CANAL_ESCUCHA, "Escuchando «Fénix, despierta»", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CANAL_AVISOS, "Avisos de Fénix", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CANAL_RECORDATORIOS, "Recordatorios", NotificationManager.IMPORTANCE_HIGH))
     }
 
     private fun abrirApp(c: Context, reactivar: Boolean): PendingIntent = PendingIntent.getActivity(

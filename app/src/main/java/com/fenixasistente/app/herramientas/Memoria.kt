@@ -48,6 +48,8 @@ fun atajoQueSabes(t: String): String? {
         val tema = if (plano.length == original.length) original.substring(m.groups[1]!!.range.first) else m.groupValues[1]
         return tema.trim().takeIf { it.isNotEmpty() }
     }
+    // «¿Cuándo es mi próximo recordatorio?» es de ver_recordatorios, no de la memoria.
+    if (Regex("\\b(?:recordatorios?|alarmas?)\\b").containsMatchIn(plano)) return null
     if ('?' in t && PREGUNTA_MIA.matches(plano)) return original
     return null
 }

@@ -174,6 +174,17 @@ En el APK de prueba no hay Google Play Billing conectado (la app no viene de la 
 detector con voz sintética (12/12) y el modelo real con llama.cpp. Google Play Billing solo se puede probar cuando
 la app esté subida a la prueba cerrada (ver la guía).
 
+### Paso 8 — Recordatorios y alarmas
+
+1. «Recuérdame en 2 minutos tomar agua» → «Te lo recuerdo a las …». La primera vez, en Android 14 o más, se abre la
+   pantalla **Alarmas y recordatorios**: activa Fénix y vuelve (sin ese permiso puede sonar unos minutos tarde).
+2. Cierra Fénix del todo, pon el **modo avión** y espera. **Esperado:** a los 2 minutos sale la notificación
+   «Fénix: tomar agua» y lo dice en voz alta.
+3. «Recuérdame a las ‹hora dentro de 5 minutos› llamar a mamá», luego «¿Qué recordatorios tengo?» → lo lee.
+4. «Pon una alarma a las 6 y media de la mañana» → «Alarma puesta para mañana a las 6:30…». Ábrela en la app Reloj.
+5. Pide un recordatorio para dentro de 5 minutos y **reinicia el teléfono**. **Esperado:** suena igual.
+6. Durante una llamada no debe hablar (solo la notificación).
+
 ---
 
 ## Probar el modelo en el PC (opcional)

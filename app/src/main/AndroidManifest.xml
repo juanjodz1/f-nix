@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Android 11+ esconde los servicios de otras apps si no se declaran aquí. -->
@@ -51,6 +53,7 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <receiver android:name=".herramientas.ReceptorRecordatorio" android:exported="false" />
         <receiver android:name=".activacion.ReceptorArranque" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

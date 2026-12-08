@@ -25,6 +25,10 @@ import com.fenixasistente.app.herramientas.HerramientaLinterna
 import com.fenixasistente.app.herramientas.HerramientaQueSabes
 import com.fenixasistente.app.herramientas.HerramientaRecordarDato
 import com.fenixasistente.app.herramientas.Memoria
+import com.fenixasistente.app.herramientas.HerramientaAlarma
+import com.fenixasistente.app.herramientas.HerramientaRecordatorio
+import com.fenixasistente.app.herramientas.HerramientaVerRecordatorios
+import com.fenixasistente.app.herramientas.ProgramadorAndroid
 import com.fenixasistente.app.llm.CatalogoModelos
 import com.fenixasistente.app.llm.Descargador
 import com.fenixasistente.app.llm.LlamaNativo
@@ -83,6 +87,9 @@ class FenixApp : Application() {
             HerramientaBorrarNota(baseDatos.notas()),
             HerramientaRecordarDato(baseDatos.datos()),
             HerramientaQueSabes(baseDatos.datos()),
+            HerramientaRecordatorio(baseDatos.recordatorios(), ProgramadorAndroid(this)),
+            HerramientaVerRecordatorios(baseDatos.recordatorios()),
+            HerramientaAlarma(this),
         )
     }
 
