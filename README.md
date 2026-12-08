@@ -97,6 +97,7 @@ Si sale «voz: …» en el estado, anota el texto exacto. Si la voz suena con ac
 
 ## Problemas comunes
 
+- **«voz: falta el español sin conexión (el teléfono tiene: …)»**: el reconocedor no tiene descargado el español para usarlo sin internet. Desactiva el modo avión, toca el micrófono una vez (la app pide al sistema que lo descargue) y espera un par de minutos. También puedes hacerlo a mano: *Ajustes → Sistema → Idiomas → Reconocimiento de voz en el dispositivo* (o *Servicios de voz de Google → Reconocimiento de voz sin conexión*) → añade **Español (Estados Unidos)**. Luego vuelve a probar en modo avión.
 - **`SDK location not found`**: falta `local.properties`; ejecuta la línea `echo "sdk.dir=…"` de arriba.
 - **`adb: no devices`**: revisa el cable (que sea de datos) y que la depuración USB esté activa.
 - **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`**: había una versión firmada con otra clave; `adb uninstall com.jarvis.movil` y vuelve a instalar.
