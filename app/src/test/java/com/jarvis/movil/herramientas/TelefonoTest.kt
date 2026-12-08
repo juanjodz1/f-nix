@@ -21,4 +21,15 @@ class TelefonoTest {
         assertEquals(false, interpretarSiNo("apagar"))
         assertNull(interpretarSiNo("tal vez"))
     }
+
+    @Test
+    fun atajoDeLinterna() {
+        assertEquals(true, atajoLinterna("Enciende la linterna"))
+        assertEquals(true, atajoLinterna("Jarvis, prende la linterna."))
+        assertEquals(false, atajoLinterna("Apaga la linterna"))
+        assertEquals(false, atajoLinterna("apágame la linterna por favor"))
+        assertEquals(null, atajoLinterna("¿La linterna está encendida?"))
+        assertEquals(null, atajoLinterna("Abre la cámara"))
+        assertEquals(null, atajoLinterna("Apaga la linterna y abre WhatsApp y luego llama a mamá por favor ya"))
+    }
 }

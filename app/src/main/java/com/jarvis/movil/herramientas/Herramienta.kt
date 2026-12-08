@@ -16,6 +16,11 @@ interface Herramienta {
     val necesitaInternet: Boolean get() = false
     /** Ejemplos para el modelo: frase de Juan → argumentos JSON (p. ej. "{\"expresion\": \"15*23\"}"). */
     val ejemplos: List<Pair<String, String>> get() = emptyList()
+    /**
+     * Órdenes tan claras que no hace falta el modelo (más rápido y sin fallos): si [texto] es una de ellas,
+     * devuelve los argumentos; si no, null y decide el modelo.
+     */
+    fun atajo(texto: String): JsonObject? = null
     suspend fun ejecutar(args: JsonObject): ResultadoHerramienta
 }
 

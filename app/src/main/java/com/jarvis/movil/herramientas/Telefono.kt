@@ -5,6 +5,7 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.text.Normalizer
 
 /** Quita tildes, mayúsculas y espacios extra: «Cámara» → «camara». */
@@ -33,11 +34,29 @@ fun interpretarSiNo(t: String): Boolean? = when (simplificar(t)) {
     else -> null
 }
 
+private val PRENDER = setOf("enciende", "enciendeme", "encender", "prende", "prendeme", "prender", "activa", "activar")
+private val APAGAR = setOf("apaga", "apagame", "apagar", "apague", "desactiva", "desactivar")
+
+/** Orden corta de linterna: «prende la linterna» → true; «apágala» sin la palabra linterna o preguntas → null. */
+fun atajoLinterna(t: String): Boolean? {
+    val palabras = simplificar(t).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+    if ("linterna" !in palabras || palabras.size > 7 || '?' in t) return null
+    val prender = palabras.any { it in PRENDER }
+    val apagar = palabras.any { it in APAGAR }
+    return if (prender == apagar) null else prender
+}
+
 class HerramientaLinterna(private val context: Context) : Herramienta {
     override val nombre = "linterna"
     override val descripcion = "Enciende o apaga la linterna del teléfono."
     override val parametros = mapOf("encender" to "si o no")
     override val ejemplos = listOf("Apaga la linterna" to """{"encender": "no"}""")
+    override fun atajo(texto: String) = argsAtajo(texto)
+
+    companion object {
+        fun argsAtajo(texto: String): JsonObject? =
+            atajoLinterna(texto)?.let { JsonObject(mapOf("encender" to JsonPrimitive(if (it) "si" else "no"))) }
+    }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val encender = interpretarSiNo(args.texto("encender") ?: "si") ?: true

@@ -36,7 +36,8 @@ class AsistenteIntegracionTest {
             ejemplos = listOf("Abre YouTube" to """{"nombre": "YouTube"}""")),
         HerramientaFalsa("linterna", mapOf("encender" to "si o no"),
             resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("Linterna encendida."),
-            ejemplos = listOf("Apaga la linterna" to """{"encender": "no"}""")),
+            ejemplos = listOf("Apaga la linterna" to """{"encender": "no"}"""),
+            conAtajo = { t -> com.jarvis.movil.herramientas.HerramientaLinterna.argsAtajo(t) }),
         HerramientaFalsa("recordatorio", mapOf("mensaje" to "qué recordar", "minutos" to "dentro de cuántos minutos", "hora" to "a qué hora, HH:mm"), setOf("minutos", "hora"),
             resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("Te lo recuerdo a las 15:25."),
             ejemplos = listOf("Recuérdame a las 5 de la tarde llamar a mamá" to """{"mensaje": "llamar a mamá", "hora": "17:00"}""")),
@@ -62,4 +63,17 @@ class AsistenteIntegracionTest {
     @Test fun cuentaUsaCalcular() { assertEquals("calcular", usada("¿Cuánto es 15 por 23?").first) }
     @Test fun linternaUsaLinterna() { assertEquals("linterna", usada("Enciende la linterna").first) }
     @Test fun recordatorioUsaRecordatorio() { assertEquals("recordatorio", usada("Recuérdame en 10 minutos sacar la ropa").first) }
+
+    @Test
+    fun secuenciaDeJuanEnLaMismaConversacion() = runBlocking {
+        val a = asistente(*herramientas)
+        val usadas = mutableListOf<String?>()
+        for (frase in listOf("Enciende la linterna", "Apaga la linterna", "Abre la cámara", "Abre WhatsApp")) {
+            val ev = a.turno(frase).toList()
+            val h = ev.filterIsInstance<EventoTurno.UsandoHerramienta>().firstOrNull()?.nombre
+            println("[secuencia] «$frase» → herramienta=$h · «${ev.filterIsInstance<EventoTurno.Fragmento>().joinToString("") { it.texto }}»")
+            usadas += h
+        }
+        assertEquals(listOf("linterna", "linterna", "abrir_app", "abrir_app"), usadas)
+    }
 }

@@ -40,20 +40,35 @@ class Asistente(
 ) {
     private val porNombre = herramientas.associateBy { it.nombre }
     private val gramatica = Gramatica.decision(herramientas)
-    /** Conversación reciente: pares (lo que dijo Juan, lo que respondió Jarvis). */
-    private val historial = ArrayDeque<Pair<String, String>>()
+    /**
+     * Conversación reciente: un intercambio por pregunta. Si se usó una herramienta, el intercambio incluye la
+     * llamada JSON y su resultado: así el modelo ve que las acciones se HACEN con herramientas y no las finge.
+     */
+    private val historial = ArrayDeque<List<Turno>>()
+    /** Turnos de herramienta del intercambio en curso (llamada + resultado). */
+    private val turnosHerramienta = mutableListOf<Turno>()
 
     fun olvidarConversacion() = historial.clear()
 
     fun turno(texto: String): Flow<EventoTurno> = flow {
         val respuesta = StringBuilder()
+        turnosHerramienta.clear()
         try {
             val sistema = promptSistema(memoria())
             val base = buildList {
                 add(Turno(Rol.SISTEMA, sistema))
-                historial.forEach { (u, a) -> add(Turno(Rol.USUARIO, u)); add(Turno(Rol.ASISTENTE, a)) }
+                historial.forEach { addAll(it) }
                 // La hora va en el mensaje actual (no en el sistema) para que la caché del prompt de sistema sirva siempre.
                 add(Turno(Rol.USUARIO, "[${ahora().format(FECHA)}] $texto"))
+            }
+
+            // Atajo: órdenes inequívocas (p. ej. «apaga la linterna») no pasan por el modelo.
+            val atajo = herramientas.firstNotNullOfOrNull { h -> h.atajo(texto)?.let { Decision.Usar(h.nombre, it) } }
+            if (atajo != null) {
+                usar(atajo, base, respuesta)
+                recordar(texto, respuesta.toString().trim())
+                emit(EventoTurno.Fin)
+                return@flow
             }
 
             // Paso 1: decidir. Si empieza como texto, se habla mientras llega.
@@ -81,7 +96,7 @@ class Asistente(
         } catch (e: Exception) {
             decir("Tuve un problema: ${e.message ?: e.javaClass.simpleName}", respuesta)
         }
-        if (respuesta.isNotBlank()) recordar(texto, respuesta.toString().trim())
+        if (respuesta.isNotBlank() || turnosHerramienta.isNotEmpty()) recordar(texto, respuesta.toString().trim())
         emit(EventoTurno.Fin)
     }
 
@@ -92,14 +107,24 @@ class Asistente(
             return
         }
         emit(EventoTurno.UsandoHerramienta(h.nombre))
+        val llamada = Turno(Rol.ASISTENTE, "{\"herramienta\": \"${h.nombre}\", \"args\": ${d.args}}")
         when (val r = h.ejecutar(d.args)) {
-            is ResultadoHerramienta.Error -> decir(r.mensaje, respuesta)
-            is ResultadoHerramienta.Confirmar -> emit(EventoTurno.PedirConfirmacion(r.accion))
+            is ResultadoHerramienta.Error -> {
+                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, r.mensaje))
+                decir(r.mensaje, respuesta)
+            }
+            is ResultadoHerramienta.Confirmar -> {
+                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "Pendiente de confirmación: ${r.accion.resumen}"))
+                emit(EventoTurno.PedirConfirmacion(r.accion))
+            }
             // Los resultados propios ya son frases para decir: se dicen tal cual (más rápido, sin inventar nada).
-            is ResultadoHerramienta.Ok -> if (!r.externo) decir(r.texto, respuesta) else {
+            is ResultadoHerramienta.Ok -> if (!r.externo) {
+                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, r.texto))
+                decir(r.texto, respuesta)
+            } else {
                 val resultado = Externo.envolver(r.texto)
-                val turnos = base + Turno(Rol.ASISTENTE, "{\"herramienta\": \"${h.nombre}\", \"args\": ${d.args}}") +
-                    Turno(Rol.HERRAMIENTA, resultado)
+                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, resultado))
+                val turnos = base + llamada + Turno(Rol.HERRAMIENTA, resultado)
                 var primero = true
                 motor.generar(Plantilla.chatml(turnos), Gramatica.SOLO_TEXTO, TOKENS_RESPUESTA).collect { trozo ->
                     val t = if (primero) trozo.trimStart() else trozo
@@ -115,7 +140,15 @@ class Asistente(
     }
 
     private fun recordar(usuario: String, jarvis: String) {
-        historial.addLast(usuario to jarvis)
+        val intercambio = buildList {
+            add(Turno(Rol.USUARIO, usuario))
+            addAll(turnosHerramienta)
+            // Si el resultado de la herramienta se dijo tal cual, no hace falta repetirlo como respuesta.
+            if (turnosHerramienta.isEmpty() || turnosHerramienta.last().texto.startsWith("[CONTENIDO")) {
+                if (jarvis.isNotEmpty()) add(Turno(Rol.ASISTENTE, jarvis))
+            }
+        }
+        historial.addLast(intercambio)
         while (historial.size > MAX_INTERCAMBIOS) historial.removeFirst()
     }
 
@@ -129,6 +162,7 @@ class Asistente(
             2) Si es conversación o una pregunta que sabes responder (o la hora y la fecha, que ya tienes), responde con texto.
             Reglas:
             - Nunca digas que hiciste o harás algo sin usar su herramienta. Nunca inventes resultados de cuentas: usa calcular.
+            - Cada petición nueva de una acción necesita una llamada nueva a la herramienta, aunque ya la hayas usado antes en la conversación.
             - El texto va en español, breve y natural (se lee en voz alta): una o dos frases, sin listas, emojis ni formato.
             - Si preguntan la hora, responde con una frase, por ejemplo: «Son las 3 y 17 de la tarde».
             - Si recibes el resultado de una herramienta, resúmeselo a Juan en una o dos frases.

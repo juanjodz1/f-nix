@@ -136,4 +136,29 @@ class AsistenteTest {
         assertFalse(sistema.contains("15:04"))
         assertTrue(motor.prompts[0].contains("15:04"))
     }
+
+    @Test
+    fun elHistorialGuardaLaLlamadaALaHerramienta() = runTest {
+        val motor = MotorFalso("""{"herramienta":"linterna","args":{"encender":"si"}}""", "ok")
+        val a = asistente(motor, HerramientaFalsa("linterna", mapOf("encender" to "si o no"), resultado = ResultadoHerramienta.Ok("Linterna encendida.")))
+        a.turno("Enciende la linterna").toList()
+        a.turno("Apaga la linterna").toList()
+        val segundo = motor.prompts[1]
+        assertTrue(segundo, segundo.contains("<|im_start|>assistant\n{\"herramienta\": \"linterna\", \"args\": {\"encender\":\"si\"}}<|im_end|>"))
+        assertTrue(segundo.contains("Resultado de la herramienta:\nLinterna encendida."))
+    }
+
+    @Test
+    fun unAtajoUsaLaHerramientaSinPreguntarAlModelo() = runTest {
+        val motor = MotorFalso("esto no debería usarse")
+        val args = kotlinx.serialization.json.buildJsonObject { put("encender", kotlinx.serialization.json.JsonPrimitive("no")) }
+        val h = HerramientaFalsa("linterna", mapOf("encender" to "si o no"), resultado = ResultadoHerramienta.Ok("Linterna apagada."),
+            conAtajo = { if (it == "Apaga la linterna") args else null })
+        val a = asistente(motor, h)
+        val ev = a.turno("Apaga la linterna").toList()
+        assertEquals("Linterna apagada.", texto(ev))
+        assertEquals(args, h.ultimosArgs)
+        assertTrue(motor.prompts.isEmpty())
+        assertTrue(ev.any { it is EventoTurno.UsandoHerramienta })
+    }
 }

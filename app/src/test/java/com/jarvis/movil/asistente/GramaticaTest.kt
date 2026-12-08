@@ -14,7 +14,9 @@ class HerramientaFalsa(
     override val necesitaInternet: Boolean = false,
     private val resultado: ResultadoHerramienta = ResultadoHerramienta.Ok("ok"),
     override val ejemplos: List<Pair<String, String>> = emptyList(),
+    private val conAtajo: (String) -> JsonObject? = { null },
 ) : Herramienta {
+    override fun atajo(texto: String): JsonObject? = conAtajo(texto)
     override val descripcion = "herramienta $nombre"
     var llamadas = 0
     var ultimosArgs: JsonObject? = null
