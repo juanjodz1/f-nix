@@ -35,8 +35,9 @@ fun DialogoReporte(respuesta: String, alCerrar: () -> Unit) {
         text = {
             Column {
                 Text(
-                    "Se abrirá un reporte en GitHub con esta respuesta de Fénix, para que puedas revisarlo y enviarlo. " +
-                        "El reporte es público: no incluye lo que tú dijiste."
+                    "Se abrirá un reporte en GitHub con esta respuesta de Fénix para que lo revises antes de enviarlo. " +
+                        "El reporte es público. No incluye tu pregunta, pero la respuesta puede tener datos tuyos " +
+                        "(tu nombre, tus notas): bórralos antes de enviarlo."
                 )
                 MotivoReporte.entries.forEach { m ->
                     Row(

@@ -28,6 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.fenixasistente.app.bienvenida.AVISO_MICROFONO
+import com.fenixasistente.app.bienvenida.PasoActivar
+import com.fenixasistente.app.bienvenida.alCambiarDespertar
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,6 +64,8 @@ data class AccionesAjustes(
     val usar: (ModeloInfo) -> Unit,
     val probar: () -> Unit,
     val guardarCiudad: (String) -> Unit,
+    val guardarNombre: (String) -> Unit = {},
+    val faltaDetector: () -> Unit = {},
     val guardarVelocidad: (Float) -> Unit,
     val guardarConversacion: (Int) -> Unit,
     val descargarDetector: () -> Unit = {},
@@ -81,6 +88,7 @@ fun PantallaAjustes(
     ramMb: Long,
     prueba: String,
     ciudad: String,
+    nombre: String = "",
     velocidad: Float,
     segundos: Int,
     a: AccionesAjustes,
@@ -117,6 +125,13 @@ fun PantallaAjustes(
         SeccionDespertar(oye, a)
 
         SeccionColores(paleta, apoyador, a)
+
+        Titulo("Tu nombre")
+        var textoNombre by remember(nombre) { mutableStateOf(nombre) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(textoNombre, { textoNombre = it }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { a.guardarNombre(textoNombre) }) { Text("Guardar") }
+        }
 
         Titulo("Ciudad para el clima")
         var textoCiudad by remember(ciudad) { mutableStateOf(ciudad) }
@@ -197,10 +212,25 @@ private fun SeccionDespertar(o: EstadoDespertar, a: AccionesAjustes) {
         }
 
         // 2. Interruptor
+        var avisoMicrofono by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Despertar con la voz", color = c.onSurface, modifier = Modifier.weight(1f))
-            Switch(checked = o.activo, onCheckedChange = a.cambiarDespertar)
+            Switch(checked = o.activo, onCheckedChange = { encender ->
+                when (alCambiarDespertar(encender, o.detectorListo)) {
+                    PasoActivar.DESACTIVAR -> a.cambiarDespertar(false)
+                    PasoActivar.FALTA_DETECTOR -> a.faltaDetector()
+                    PasoActivar.MOSTRAR_AVISO -> avisoMicrofono = true
+                }
+            })
         }
+        // Aviso destacado antes de escuchar en segundo plano, siempre (política de Google Play).
+        if (avisoMicrofono) AlertDialog(
+            onDismissRequest = { avisoMicrofono = false },
+            title = { Text("Despertar con la voz") },
+            text = { Text(AVISO_MICROFONO) },
+            confirmButton = { TextButton(onClick = { avisoMicrofono = false; a.cambiarDespertar(true) }) { Text("Entiendo, activar") } },
+            dismissButton = { TextButton(onClick = { avisoMicrofono = false }) { Text("Cancelar") } },
+        )
         if (o.aviso.isNotEmpty()) Text(o.aviso, color = c.error, fontSize = 14.sp)
 
         // 3. Permiso para la bolita

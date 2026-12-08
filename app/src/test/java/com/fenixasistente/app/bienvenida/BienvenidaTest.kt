@@ -28,4 +28,12 @@ class BienvenidaTest {
         "Fénix escuchará el micrófono en segundo plano solo para reconocer “Fénix, despierta”. El audio no sale del teléfono.",
         AVISO_MICROFONO,
     )
+
+    @Test fun apagarNoPideNada() = assertEquals(PasoActivar.DESACTIVAR, alCambiarDespertar(encender = false, detectorListo = true))
+
+    @Test fun sinDetectorNoPidePermisos() =
+        assertEquals(PasoActivar.FALTA_DETECTOR, alCambiarDespertar(encender = true, detectorListo = false))
+
+    @Test fun encenderSiempreMuestraElAvisoAntes() =
+        assertEquals(PasoActivar.MOSTRAR_AVISO, alCambiarDespertar(encender = true, detectorListo = true))
 }

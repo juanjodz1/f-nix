@@ -126,7 +126,10 @@ adb uninstall com.jarvis.movil
 4. Llamada: pide que te llamen y di «Fénix, despierta» durante la llamada → **no** debe activarse.
 5. Notificación → **Detener** → deja de escuchar. Reinicia el celular → aparece «Toca para que Fénix vuelva a
    escuchar».
-6. Deja el celular una hora en silencio y otra cerca de la TV. Mira en Ajustes de Fénix cuántas veces se activó
+6. Ajustes → apaga y vuelve a encender **Despertar con la voz**. **Esperado:** antes de activarse sale el aviso del
+   micrófono con «Entiendo, activar» y «Cancelar». «Cancelar» lo deja apagado.
+7. Ajustes → **Tu nombre** → cámbialo y «Guardar». Pregúntale «¿Cómo me llamo?».
+8. Deja el celular una hora en silencio y otra cerca de la TV. Mira en Ajustes de Fénix cuántas veces se activó
    solo y en Ajustes de Android → Batería cuánto gastó.
 
 Si te cuesta que te oiga, prueba la sensibilidad **Alta**; si se activa solo, **Baja**.

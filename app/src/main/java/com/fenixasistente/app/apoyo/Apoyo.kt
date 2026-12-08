@@ -22,6 +22,13 @@ fun esApoyador(compras: List<CompraVista>): Boolean = compras.any { it.esDeApoyo
 fun porReconocer(compras: List<CompraVista>): List<CompraVista> =
     compras.filter { it.esDeApoyo() && it.estado == EstadoCompra.COMPRADA && !it.reconocida }
 
+/**
+ * Estado de apoyo tras consultar todas las compras. Si la consulta falló (Play desconectado, sin red), devuelve
+ * null: se mantiene el último estado conocido en vez de quitar los colores a quien sí apoyó.
+ */
+fun apoyoTrasConsulta(consultaOk: Boolean, compras: List<CompraVista>): Boolean? =
+    if (consultaOk) esApoyador(compras) else null
+
 /** En el orden de [PRODUCTOS_APOYO] (café, almuerzo, grande). */
 fun ordenarProductos(p: List<ProductoApoyo>): List<ProductoApoyo> = p.sortedBy { PRODUCTOS_APOYO.indexOf(it.id) }
 

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.fenixasistente.app.asistente.limpiarNombre
 import java.io.File
 
 /** Estado de un modelo en la lista de Ajustes. */
@@ -61,6 +62,7 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
 
     val estadoMotor: StateFlow<EstadoMotor> = j.motor.estado
     val ciudad: StateFlow<String> = j.ajustes.ciudad.stateIn(viewModelScope, SharingStarted.Eagerly, "Cali")
+    val nombre: StateFlow<String> = j.ajustes.nombre.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val velocidadVoz: StateFlow<Float> = j.velocidadVoz
     val segundosConversacion: StateFlow<Int> = j.segundosConversacion
 
@@ -181,6 +183,8 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun usar(m: ModeloInfo) = viewModelScope.launch { j.ajustes.guardar(modeloId = m.id) }
 
+    fun guardarNombre(n: String) = viewModelScope.launch { j.ajustes.guardar(nombre = limpiarNombre(n)) }
+    fun avisarFaltaDetector() = _oye.update { it.copy(aviso = "Falta descargar el detector.") }
     fun guardarCiudad(c: String) = viewModelScope.launch { if (c.isNotBlank()) j.ajustes.guardar(ciudad = c.trim()) }
     fun guardarVelocidad(v: Float) = viewModelScope.launch { j.ajustes.guardar(velocidadVoz = v) }
     fun guardarConversacion(s: Int) = viewModelScope.launch { j.ajustes.guardar(segundosConversacion = s) }

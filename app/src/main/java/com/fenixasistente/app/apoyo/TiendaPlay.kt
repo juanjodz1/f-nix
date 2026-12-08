@@ -64,10 +64,12 @@ class TiendaPlay(context: Context, private val cache: Ajustes, private val alcan
             _productos.value = ordenarProductos(detalles.values.map { d ->
                 ProductoApoyo(d.productId, d.name, d.oneTimePurchaseOfferDetails?.formattedPrice ?: "")
             })
-            val compras = cliente.queryPurchasesAsync(
+            val consulta = cliente.queryPurchasesAsync(
                 QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
-            ).purchasesList
-            procesar(compras, todas = true)
+            )
+            val ok = consulta.billingResult.responseCode == BillingClient.BillingResponseCode.OK
+            if (!ok) Log.i(TAG, "Consulta de compras falló: ${consulta.billingResult.debugMessage}")
+            procesar(consulta.purchasesList, todas = true, consultaOk = ok)
             _disponible.value = detalles.isNotEmpty()
         }.onFailure { Log.w(TAG, "No pude consultar Play", it); _disponible.value = false }
     }
@@ -80,17 +82,18 @@ class TiendaPlay(context: Context, private val cache: Ajustes, private val alcan
     }
 
     /** `todas` = la lista completa de Play (sirve para quitar el apoyo tras un reembolso); si no, solo compras nuevas. */
-    private suspend fun procesar(compras: List<Purchase>, todas: Boolean) {
+    private suspend fun procesar(compras: List<Purchase>, todas: Boolean, consultaOk: Boolean = true) {
         val vistas = compras.map { it.aVista() }
         porReconocer(vistas).forEach { c ->
             runCatching { cliente.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(c.token).build()) }
+                .onSuccess { r ->
+                    if (r.responseCode != BillingClient.BillingResponseCode.OK) Log.w(TAG, "No pude reconocer la compra: ${r.debugMessage}")
+                }
                 .onFailure { Log.w(TAG, "No pude reconocer la compra", it) }
         }
-        val apoya = esApoyador(vistas)
-        if (todas || apoya) {
-            _apoyador.value = apoya
-            cache.guardar(apoyadorCache = apoya)
-        }
+        val apoya = (if (todas) apoyoTrasConsulta(consultaOk, vistas) else esApoyador(vistas).takeIf { it }) ?: return
+        _apoyador.value = apoya
+        cache.guardar(apoyadorCache = apoya)
     }
 
     override fun comprar(activity: Activity, id: String) {

@@ -3,6 +3,7 @@ package com.fenixasistente.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -124,9 +125,7 @@ class MainActivity : ComponentActivity() {
                             importarModelo = { importando = CatalogoModelos.predeterminado; elegirArchivo.launch(arrayOf("*/*")) },
                             descargarDetector = ajustesVm::descargarDetector,
                             activarVoz = { cambiarDespertar(true) },
-                            pedirPermisoOverlay = {
-                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                            },
+                            pedirPermisoOverlay = ::abrirAjustesOverlay,
                             abrirBateria = ::abrirAjustesBateria,
                             terminar = { nombre ->
                                 lifecycleScope.launch {
@@ -155,6 +154,7 @@ class MainActivity : ComponentActivity() {
                         ramMb = ajustesVm.ramMb.collectAsStateWithLifecycle().value,
                         prueba = ajustesVm.prueba.collectAsStateWithLifecycle().value,
                         ciudad = ajustesVm.ciudad.collectAsStateWithLifecycle().value,
+                        nombre = ajustesVm.nombre.collectAsStateWithLifecycle().value,
                         velocidad = ajustesVm.velocidadVoz.collectAsStateWithLifecycle().value,
                         segundos = ajustesVm.segundosConversacion.collectAsStateWithLifecycle().value,
                         a = AccionesAjustes(
@@ -166,6 +166,8 @@ class MainActivity : ComponentActivity() {
                             usar = { ajustesVm.usar(it) },
                             probar = ajustesVm::probarModelo,
                             guardarCiudad = { ajustesVm.guardarCiudad(it) },
+                            guardarNombre = { ajustesVm.guardarNombre(it) },
+                            faltaDetector = ajustesVm::avisarFaltaDetector,
                             guardarVelocidad = { ajustesVm.guardarVelocidad(it) },
                             guardarConversacion = { ajustesVm.guardarConversacion(it) },
                             descargarDetector = ajustesVm::descargarDetector,
@@ -173,9 +175,7 @@ class MainActivity : ComponentActivity() {
                             cancelarDetector = ajustesVm::cancelarDetector,
                             borrarDetector = ajustesVm::borrarDetector,
                             cambiarDespertar = ::cambiarDespertar,
-                            pedirPermisoOverlay = {
-                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                            },
+                            pedirPermisoOverlay = ::abrirAjustesOverlay,
                             guardarSensibilidad = { ajustesVm.guardarSensibilidad(it) },
                             guardarPaleta = { p -> lifecycleScope.launch { app.ajustes.guardar(paleta = p) } },
                             abrirApoyo = { enApoyo = true },
@@ -205,6 +205,13 @@ class MainActivity : ComponentActivity() {
     private fun abrirAjustesBateria() {
         runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             .onFailure { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+    }
+
+    /** Algunos teléfonos (Android Go) no tienen esta pantalla: se abre la ficha de la app en su lugar. */
+    private fun abrirAjustesOverlay() {
+        runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+            .recoverCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+            .onFailure { Log.w("Fenix", "No hay pantalla para el permiso de superposición", it) }
     }
 
     private fun tocarMicrofono() {

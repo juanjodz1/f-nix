@@ -32,4 +32,15 @@ class ApoyoTest {
         val desordenados = listOf(ProductoApoyo("apoyo_grande", "G", "$10"), ProductoApoyo("apoyo_cafe", "C", "$2"))
         assertEquals(listOf("apoyo_cafe", "apoyo_grande"), ordenarProductos(desordenados).map { it.id })
     }
+
+    private fun pagada() = CompraVista(listOf("apoyo_cafe"), EstadoCompra.COMPRADA, true, "t")
+
+    @Test fun consultaFallidaNoCambiaElEstado() =
+        assertEquals(null, apoyoTrasConsulta(consultaOk = false, compras = emptyList()))
+
+    @Test fun consultaBuenaSinComprasQuitaElApoyo() =
+        assertEquals(false, apoyoTrasConsulta(consultaOk = true, compras = emptyList()))
+
+    @Test fun consultaBuenaConCompraDaElApoyo() =
+        assertEquals(true, apoyoTrasConsulta(consultaOk = true, compras = listOf(pagada())))
 }
