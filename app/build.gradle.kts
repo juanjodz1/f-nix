@@ -36,6 +36,14 @@ android {
         }
     }
 
+    buildTypes {
+        release {
+            // 1.0: sin R8 para no romper JNA (Vosk) ni JNI (llama.cpp). Sin firma: Juan firma el AAB en su PC.
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+    }
+
     buildFeatures {
         compose = true
     }
