@@ -23,6 +23,7 @@ class Ajustes(private val context: Context) {
         val CIUDAD = stringPreferencesKey("ciudad")
         val NOMBRE = stringPreferencesKey("nombre")
         val PALETA = stringPreferencesKey("paleta")
+        val APOYADOR = booleanPreferencesKey("apoyador_cache")
         val VELOCIDAD = floatPreferencesKey("velocidad_voz")
         val CONVERSACION = intPreferencesKey("segundos_conversacion")
         val DESPERTAR_VOZ = booleanPreferencesKey("despertar_voz")
@@ -35,6 +36,8 @@ class Ajustes(private val context: Context) {
     val nombre: Flow<String> = context.almacen.data.map { it[Claves.NOMBRE] ?: "" }
     /** Color elegido para la bolita (puede ser uno de apoyo; lo que se ve lo decide paletaVisible). */
     val paleta: Flow<PaletaBolita> = context.almacen.data.map { paletaPorNombre(it[Claves.PALETA]) }
+    /** Último estado de apoyador conocido (para cuando Google Play no responde). */
+    val apoyadorCache: Flow<Boolean> = context.almacen.data.map { it[Claves.APOYADOR] ?: false }
     val velocidadVoz: Flow<Float> = context.almacen.data.map { it[Claves.VELOCIDAD] ?: 1.0f }
     val segundosConversacion: Flow<Int> = context.almacen.data.map { it[Claves.CONVERSACION] ?: 7 }
     /** Interruptor «Escuchar “Fénix, despierta”». */
@@ -48,6 +51,7 @@ class Ajustes(private val context: Context) {
         ciudad: String? = null,
         nombre: String? = null,
         paleta: PaletaBolita? = null,
+        apoyadorCache: Boolean? = null,
         velocidadVoz: Float? = null,
         segundosConversacion: Int? = null,
         despertarVoz: Boolean? = null,
@@ -58,6 +62,7 @@ class Ajustes(private val context: Context) {
             ciudad?.let { p[Claves.CIUDAD] = it }
             nombre?.let { p[Claves.NOMBRE] = it }
             paleta?.let { p[Claves.PALETA] = it.name }
+            apoyadorCache?.let { p[Claves.APOYADOR] = it }
             velocidadVoz?.let { p[Claves.VELOCIDAD] = it }
             segundosConversacion?.let { p[Claves.CONVERSACION] = it }
             despertarVoz?.let { p[Claves.DESPERTAR_VOZ] = it }

@@ -78,6 +78,9 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.vosk.android)
+    implementation(libs.billing.ktx)
+    // Billing trae fragment 1.1.0; registerForActivityResult necesita 1.3.0 o más.
+    implementation(libs.androidx.fragment)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

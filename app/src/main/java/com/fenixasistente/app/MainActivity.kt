@@ -29,6 +29,7 @@ import android.provider.Settings
 import com.fenixasistente.app.ui.AccionesAjustes
 import com.fenixasistente.app.ui.AjustesViewModel
 import com.fenixasistente.app.ui.PantallaAjustes
+import com.fenixasistente.app.ui.PantallaApoyo
 import com.fenixasistente.app.bolita.PaletaBolita
 import com.fenixasistente.app.ui.PantallaChat
 import com.fenixasistente.app.ui.TemaFenix
@@ -100,7 +101,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             TemaFenix {
                 var enAjustes by rememberSaveable { mutableStateOf(false) }
-                if (enAjustes) {
+                var enApoyo by rememberSaveable { mutableStateOf(false) }
+                if (enApoyo) {
+                    PantallaApoyo(
+                        disponible = app.tienda.disponible.collectAsStateWithLifecycle().value,
+                        apoyador = app.apoyador.collectAsStateWithLifecycle().value,
+                        productos = app.tienda.productos.collectAsStateWithLifecycle().value,
+                        comprar = { id -> app.tienda.comprar(this, id) },
+                        volver = { enApoyo = false },
+                    )
+                } else if (enAjustes) {
                     val volver = { enAjustes = false; vm.revisarModelo() }
                     BackHandler(onBack = volver)
                     PantallaAjustes(
@@ -132,10 +142,12 @@ class MainActivity : ComponentActivity() {
                             },
                             guardarSensibilidad = { ajustesVm.guardarSensibilidad(it) },
                             guardarPaleta = { p -> lifecycleScope.launch { app.ajustes.guardar(paleta = p) } },
+                            abrirApoyo = { enApoyo = true },
                         ),
                         oye = ajustesVm.oye.collectAsStateWithLifecycle().value,
                         paleta = app.ajustes.paleta.collectAsStateWithLifecycle(PaletaBolita.FUEGO).value,
                         apoyador = app.apoyador.collectAsStateWithLifecycle().value,
+                        apoyoDisponible = app.tienda.disponible.collectAsStateWithLifecycle().value,
                     )
                 } else {
                     val estado by vm.estado.collectAsStateWithLifecycle()

@@ -86,6 +86,8 @@ fun PantallaAjustes(
     oye: EstadoDespertar = EstadoDespertar(),
     paleta: PaletaBolita = PaletaBolita.FUEGO,
     apoyador: Boolean = false,
+    /** Sin Google Play (APK de GitHub) no se muestra el botón «Apoya el proyecto». */
+    apoyoDisponible: Boolean = false,
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -96,6 +98,11 @@ fun PantallaAjustes(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = a.volver) { Text("← Volver") }
             Text("Ajustes", fontSize = 20.sp, color = c.onBackground)
+        }
+        if (apoyoDisponible) {
+            OutlinedButton(onClick = a.abrirApoyo, modifier = Modifier.fillMaxWidth()) {
+                Text(if (apoyador) "Gracias por apoyar a Fénix 🔥" else "Apoya el proyecto")
+            }
         }
 
         Titulo("Modelo")

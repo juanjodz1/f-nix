@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import com.fenixasistente.app.bolita.PaletaBolita
+import com.fenixasistente.app.apoyo.TiendaApoyo
+import com.fenixasistente.app.apoyo.TiendaPlay
 import com.fenixasistente.app.bolita.paletaVisible
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -127,8 +129,11 @@ class FenixApp : Application() {
     /** Modelo elegido en Ajustes (se actualiza solo). */
     val modeloActual = MutableStateFlow(CatalogoModelos.predeterminado)
 
-    /** ¿Apoyó el proyecto? Provisional (siempre false) hasta conectar Google Play Billing. */
-    val apoyador = MutableStateFlow(false)
+    /** «Apoya el proyecto» (Google Play Billing). */
+    lateinit var tienda: TiendaApoyo
+
+    /** ¿Apoyó el proyecto? Desbloquea los colores de la bolita. */
+    val apoyador: StateFlow<Boolean> get() = tienda.apoyador
 
     /** El color con que se dibuja la bolita: el elegido si está desbloqueado, si no Fuego. */
     lateinit var paleta: StateFlow<PaletaBolita>
@@ -136,6 +141,8 @@ class FenixApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ajustes = Ajustes(this)
+        tienda = TiendaPlay(this, ajustes, alcance)
+        alcance.launch(Dispatchers.Main) { tienda.conectar() }
         val cliente = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
