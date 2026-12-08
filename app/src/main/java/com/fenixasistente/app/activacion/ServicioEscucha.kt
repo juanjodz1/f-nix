@@ -97,7 +97,7 @@ class ServicioEscucha : Service() {
      * a la vista y hay permiso; se va 4 s después de terminar.
      */
     private fun vigilarBolita() {
-        val b = OverlayBolita(this, app.conversador).also { bolita = it }
+        val b = OverlayBolita(this, app.conversador, app.paleta).also { bolita = it }
         alcance.launch {
             app.conversador.ocupado.collectLatest { ocupado ->
                 if (ocupado) {

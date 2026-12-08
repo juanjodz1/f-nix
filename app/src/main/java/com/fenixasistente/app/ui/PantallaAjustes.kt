@@ -38,6 +38,16 @@ import androidx.compose.ui.unit.sp
 import com.fenixasistente.app.llm.EstadoMotor
 import com.fenixasistente.app.llm.ModeloInfo
 import com.fenixasistente.app.llm.Progreso
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import com.fenixasistente.app.bolita.EstadoBolita
+import com.fenixasistente.app.bolita.Orbe
+import com.fenixasistente.app.bolita.PaletaBolita
+import com.fenixasistente.app.bolita.paletaVisible
 import kotlin.math.roundToInt
 
 data class AccionesAjustes(
@@ -58,6 +68,9 @@ data class AccionesAjustes(
     val cambiarDespertar: (Boolean) -> Unit = {},
     val pedirPermisoOverlay: () -> Unit = {},
     val guardarSensibilidad: (Sensibilidad) -> Unit = {},
+    val guardarPaleta: (PaletaBolita) -> Unit = {},
+    /** Abre «Apoya el proyecto» (al tocar un color con candado). */
+    val abrirApoyo: () -> Unit = {},
 )
 
 @Composable
@@ -71,6 +84,8 @@ fun PantallaAjustes(
     segundos: Int,
     a: AccionesAjustes,
     oye: EstadoDespertar = EstadoDespertar(),
+    paleta: PaletaBolita = PaletaBolita.FUEGO,
+    apoyador: Boolean = false,
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -93,6 +108,8 @@ fun PantallaAjustes(
 
         SeccionDespertar(oye, a)
 
+        SeccionColores(paleta, apoyador, a)
+
         Titulo("Ciudad para el clima")
         var textoCiudad by remember(ciudad) { mutableStateOf(ciudad) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,6 +127,34 @@ fun PantallaAjustes(
         )
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** Color de la bolita: Fuego para todos; los demás, con candado hasta apoyar el proyecto. */
+@Composable
+private fun SeccionColores(elegida: PaletaBolita, apoyador: Boolean, a: AccionesAjustes) {
+    val c = MaterialTheme.colorScheme
+    Titulo("Color de la bolita")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PaletaBolita.entries.forEach { p ->
+            val bloqueada = p.deApoyo && !apoyador
+            Column(
+                Modifier.weight(1f).clickable { if (bloqueada) a.abrirApoyo() else a.guardarPaleta(p) }
+                    .semantics { contentDescription = p.nombre + if (bloqueada) ", bloqueado" else "" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Orbe(EstadoBolita.REPOSO, p, Modifier.size(64.dp).alpha(if (bloqueada) 0.45f else 1f))
+                    if (bloqueada) Text("🔒", fontSize = 18.sp)
+                }
+                Text(
+                    p.nombre, fontSize = 13.sp,
+                    color = if (p == paletaVisible(elegida, apoyador)) c.primary else c.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    if (!apoyador) Text("Los colores con candado son un agradecimiento para quien apoya el proyecto.",
+        fontSize = 13.sp, color = c.onSurfaceVariant)
 }
 
 @Composable

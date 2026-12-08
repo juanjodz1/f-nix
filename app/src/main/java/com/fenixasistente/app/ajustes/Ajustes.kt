@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.fenixasistente.app.activacion.Sensibilidad
+import com.fenixasistente.app.bolita.PaletaBolita
+import com.fenixasistente.app.bolita.paletaPorNombre
 import com.fenixasistente.app.llm.CatalogoModelos
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -20,6 +22,7 @@ class Ajustes(private val context: Context) {
         val MODELO = stringPreferencesKey("modelo")
         val CIUDAD = stringPreferencesKey("ciudad")
         val NOMBRE = stringPreferencesKey("nombre")
+        val PALETA = stringPreferencesKey("paleta")
         val VELOCIDAD = floatPreferencesKey("velocidad_voz")
         val CONVERSACION = intPreferencesKey("segundos_conversacion")
         val DESPERTAR_VOZ = booleanPreferencesKey("despertar_voz")
@@ -30,6 +33,8 @@ class Ajustes(private val context: Context) {
     val ciudad: Flow<String> = context.almacen.data.map { it[Claves.CIUDAD] ?: "" }
     /** Cómo se llama el usuario (lo escribe en la bienvenida); vacío si no lo dio. */
     val nombre: Flow<String> = context.almacen.data.map { it[Claves.NOMBRE] ?: "" }
+    /** Color elegido para la bolita (puede ser uno de apoyo; lo que se ve lo decide paletaVisible). */
+    val paleta: Flow<PaletaBolita> = context.almacen.data.map { paletaPorNombre(it[Claves.PALETA]) }
     val velocidadVoz: Flow<Float> = context.almacen.data.map { it[Claves.VELOCIDAD] ?: 1.0f }
     val segundosConversacion: Flow<Int> = context.almacen.data.map { it[Claves.CONVERSACION] ?: 7 }
     /** Interruptor «Escuchar “Fénix, despierta”». */
@@ -42,6 +47,7 @@ class Ajustes(private val context: Context) {
         modeloId: String? = null,
         ciudad: String? = null,
         nombre: String? = null,
+        paleta: PaletaBolita? = null,
         velocidadVoz: Float? = null,
         segundosConversacion: Int? = null,
         despertarVoz: Boolean? = null,
@@ -51,6 +57,7 @@ class Ajustes(private val context: Context) {
             modeloId?.let { p[Claves.MODELO] = it }
             ciudad?.let { p[Claves.CIUDAD] = it }
             nombre?.let { p[Claves.NOMBRE] = it }
+            paleta?.let { p[Claves.PALETA] = it.name }
             velocidadVoz?.let { p[Claves.VELOCIDAD] = it }
             segundosConversacion?.let { p[Claves.CONVERSACION] = it }
             despertarVoz?.let { p[Claves.DESPERTAR_VOZ] = it }

@@ -29,6 +29,7 @@ import android.provider.Settings
 import com.fenixasistente.app.ui.AccionesAjustes
 import com.fenixasistente.app.ui.AjustesViewModel
 import com.fenixasistente.app.ui.PantallaAjustes
+import com.fenixasistente.app.bolita.PaletaBolita
 import com.fenixasistente.app.ui.PantallaChat
 import com.fenixasistente.app.ui.TemaFenix
 import kotlinx.coroutines.launch
@@ -130,8 +131,11 @@ class MainActivity : ComponentActivity() {
                                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                             },
                             guardarSensibilidad = { ajustesVm.guardarSensibilidad(it) },
+                            guardarPaleta = { p -> lifecycleScope.launch { app.ajustes.guardar(paleta = p) } },
                         ),
                         oye = ajustesVm.oye.collectAsStateWithLifecycle().value,
+                        paleta = app.ajustes.paleta.collectAsStateWithLifecycle(PaletaBolita.FUEGO).value,
+                        apoyador = app.apoyador.collectAsStateWithLifecycle().value,
                     )
                 } else {
                     val estado by vm.estado.collectAsStateWithLifecycle()

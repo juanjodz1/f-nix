@@ -35,6 +35,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import com.fenixasistente.app.bolita.PaletaBolita
+import com.fenixasistente.app.bolita.paletaVisible
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
@@ -124,6 +127,12 @@ class FenixApp : Application() {
     /** Modelo elegido en Ajustes (se actualiza solo). */
     val modeloActual = MutableStateFlow(CatalogoModelos.predeterminado)
 
+    /** ¿Apoyó el proyecto? Provisional (siempre false) hasta conectar Google Play Billing. */
+    val apoyador = MutableStateFlow(false)
+
+    /** El color con que se dibuja la bolita: el elegido si está desbloqueado, si no Fuego. */
+    lateinit var paleta: StateFlow<PaletaBolita>
+
     override fun onCreate() {
         super.onCreate()
         ajustes = Ajustes(this)
@@ -139,6 +148,8 @@ class FenixApp : Application() {
             alcance = alcance,
         )
         segundosConversacion = ajustes.segundosConversacion.stateIn(alcance, SharingStarted.Eagerly, 7)
+        paleta = combine(ajustes.paleta, apoyador) { elegida, apoya -> paletaVisible(elegida, apoya) }
+            .stateIn(alcance, SharingStarted.Eagerly, PaletaBolita.FUEGO)
         velocidadVoz = ajustes.velocidadVoz.stateIn(alcance, SharingStarted.Eagerly, 1f)
         alcance.launch { velocidadVoz.collect { voz.velocidad = it } }
         alcance.launch {

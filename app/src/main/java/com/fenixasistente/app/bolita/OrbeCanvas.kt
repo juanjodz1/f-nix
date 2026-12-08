@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -59,7 +60,7 @@ private const val GRADOS = (180 / PI).toFloat()
 
 /** La bolita animada. Solo anima mientras está en pantalla (Compose deja de pedir cuadros al quitarla). */
 @Composable
-fun Orbe(estado: EstadoBolita, modifier: Modifier = Modifier) {
+fun Orbe(estado: EstadoBolita, paleta: PaletaBolita, modifier: Modifier = Modifier) {
     val p = params(estado)
     val giro by animateFloatAsState(p.giro, tween(600), label = "giro")
     val brillo by animateFloatAsState(p.brillo, tween(600), label = "brillo")
@@ -71,10 +72,10 @@ fun Orbe(estado: EstadoBolita, modifier: Modifier = Modifier) {
         val inicio = withFrameNanos { it }
         while (true) withFrameNanos { tiempo.floatValue = (it - inicio) / 1e9f }
     }
-    Canvas(modifier) { dibujar(tiempo.floatValue, Params(giro, brillo, pulso, onda, chispa)) }
+    Canvas(modifier) { dibujar(tiempo.floatValue, Params(giro, brillo, pulso, onda, chispa), paleta) }
 }
 
-private fun DrawScope.dibujar(t: Float, p: Params) {
+private fun DrawScope.dibujar(t: Float, p: Params, k: PaletaBolita) {
     val c = center
     val w = size.minDimension
     val base = w * 0.46f
@@ -86,24 +87,24 @@ private fun DrawScope.dibujar(t: Float, p: Params) {
     drawCircle(Brush.radialGradient(0.55f to Color(0xD9020810), 1f to Color.Transparent, center = c, radius = w / 2), w / 2, c)
     drawCircle(
         Brush.radialGradient(
-            0f to Color(190, 245, 255).copy(alpha = 0.95f * p.brillo),
-            0.12f to Color(60, 180, 255).copy(alpha = 0.6f * p.brillo),
-            0.45f to Color(15, 90, 190).copy(alpha = 0.25f * p.brillo),
+            0f to k.nucleo.copy(alpha = 0.95f * p.brillo),
+            0.12f to k.halo.copy(alpha = 0.6f * p.brillo),
+            0.45f to k.fondoHalo.copy(alpha = 0.25f * p.brillo),
             1f to Color.Transparent, center = c, radius = base * respiro,
         ), base * respiro, c, blendMode = BlendMode.Plus,
     )
 
     // Remolino del núcleo
-    repeat(3) { k ->
+    repeat(3) { brazo ->
         val camino = Path()
-        val a0 = t * p.giro * 1.8f + k * 2.09f
+        val a0 = t * p.giro * 1.8f + brazo * 2.09f
         for (s in 0..40) {
             val a = a0 + s * 0.11f
             val r = base * (0.05f + s * 0.0045f) * respiro
             val pt = Offset(c.x + cos(a) * r, c.y + sin(a) * r)
             if (s == 0) camino.moveTo(pt.x, pt.y) else camino.lineTo(pt.x, pt.y)
         }
-        drawPath(camino, Color(190, 245, 255).copy(alpha = 0.85f * p.brillo), style = Stroke(w * 0.009f, cap = StrokeCap.Round),
+        drawPath(camino, k.nucleo.copy(alpha = 0.85f * p.brillo), style = Stroke(w * 0.009f, cap = StrokeCap.Round),
             blendMode = BlendMode.Plus)
     }
 
@@ -115,7 +116,7 @@ private fun DrawScope.dibujar(t: Float, p: Params) {
         val esquina = Offset(c.x - r, c.y - r)
         an.tramos.forEachIndexed { j, (a, l) ->
             val parpadeo = 0.75f + 0.25f * sin(t * 3 + i * 1.3f + j)
-            val color = Color((70 + i * 15).coerceAtMost(255), (170 + i * 10).coerceAtMost(255), 255)
+            val color = lerp(k.anilloDesde, k.anilloHasta, i / (Forma.anillos.size - 1).coerceAtLeast(1).toFloat())
             val inicio = (a + rot) * GRADOS
             drawArc(color.copy(alpha = 0.18f * an.brillo * p.brillo), inicio, l * GRADOS, false, esquina, caja,
                 style = Stroke(an.grosor * escala * 3.5f), blendMode = BlendMode.Plus)
@@ -129,7 +130,7 @@ private fun DrawScope.dibujar(t: Float, p: Params) {
     for (i in 0 until 72) {
         val a = i / 72f * 6.283f - t * 0.12f * p.giro
         val l = if (i % 6 == 0) base * 0.06f else base * 0.025f
-        drawLine(Color(110, 200, 255).copy(alpha = 0.4f * p.brillo), Offset(c.x + cos(a) * rm, c.y + sin(a) * rm),
+        drawLine(k.marcas.copy(alpha = 0.4f * p.brillo), Offset(c.x + cos(a) * rm, c.y + sin(a) * rm),
             Offset(c.x + cos(a) * (rm - l), c.y + sin(a) * (rm - l)), escala)
     }
 
@@ -139,10 +140,10 @@ private fun DrawScope.dibujar(t: Float, p: Params) {
         val r = base * s.r * respiro * (1 + p.onda * voz * 0.6f * s.r)
         val al = ((0.3f + 0.7f * abs(sin(t * 2 * p.chispa + s.t))) * p.brillo).coerceIn(0f, 1f)
         if (s.largo > 0f) {
-            drawArc(Color(120, 210, 255).copy(alpha = al), a * GRADOS, s.largo * GRADOS, false, Offset(c.x - r, c.y - r),
+            drawArc(k.chispa.copy(alpha = al), a * GRADOS, s.largo * GRADOS, false, Offset(c.x - r, c.y - r),
                 Size(r * 2, r * 2), style = Stroke(s.tam * w / 500f), blendMode = BlendMode.Plus)
         } else {
-            drawRect(Color(170, 235, 255).copy(alpha = al), Offset(c.x + cos(a) * r, c.y + sin(a) * r),
+            drawRect(k.fragmento.copy(alpha = al), Offset(c.x + cos(a) * r, c.y + sin(a) * r),
                 Size(s.tam * escala, s.tam * escala), blendMode = BlendMode.Plus)
         }
     }

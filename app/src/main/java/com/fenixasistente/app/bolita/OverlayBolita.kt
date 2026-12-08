@@ -36,6 +36,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.fenixasistente.app.MainActivity
 import com.fenixasistente.app.conversacion.Conversador
+import kotlinx.coroutines.flow.StateFlow
 
 /** Compose necesita un «dueño» de ciclo de vida para dibujar fuera de una Activity. */
 private class DuenoVentana : LifecycleOwner, SavedStateRegistryOwner {
@@ -56,7 +57,11 @@ private class DuenoVentana : LifecycleOwner, SavedStateRegistryOwner {
  * La bolita encima de otras apps (necesita el permiso «Mostrar sobre otras apps»).
  * Tocarla abre el chat; arrastrarla hacia abajo calla a Fénix y la cierra. Nunca toma el teclado.
  */
-class OverlayBolita(private val context: Context, private val conversador: Conversador) {
+class OverlayBolita(
+    private val context: Context,
+    private val conversador: Conversador,
+    private val paleta: StateFlow<PaletaBolita>,
+) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private var vista: ComposeView? = null
     private var dueno: DuenoVentana? = null
@@ -98,10 +103,12 @@ class OverlayBolita(private val context: Context, private val conversador: Conve
     @androidx.compose.runtime.Composable
     private fun Contenido() {
         val estado by conversador.estado.collectAsStateWithLifecycle()
+        val colores by paleta.collectAsStateWithLifecycle()
         val umbralPx = 48 * context.resources.displayMetrics.density
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Orbe(
                 estadoBolita(estado),
+                colores,
                 Modifier.size(96.dp)
                     .semantics { contentDescription = "Fénix. Toca para abrir el chat; desliza hacia abajo para cerrar." }
                     .pointerInput(Unit) { detectTapGestures(onTap = { abrirChat() }) }
