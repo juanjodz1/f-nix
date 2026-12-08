@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1024px;height:500px;overflow:hidden;
+  background:radial-gradient(circle at 30% 50%,#2a1508 0%,#0F1620 55%);font-family:Inter,sans-serif;color:#FFF1E0}
+canvas{position:absolute;left:52px;top:20px}
+.texto{position:absolute;left:530px;top:150px;width:470px}
+h1{margin:0;font-size:96px;font-weight:700;letter-spacing:-2px;color:#FFB45A}
+p{margin:10px 0 0;font-size:30px;line-height:1.3;color:#FFE2C4}
+small{display:block;margin-top:22px;font-size:18px;color:#C9A98C}
+</style></head><body>
+<canvas id="o" width="460" height="460"></canvas>
+<div class="texto"><h1>Fénix</h1><p>Tu asistente de voz que funciona sin internet.</p><small>Gratis · sin anuncios · tus datos no salen del teléfono</small></div>
+<script>
+// Cuadro fijo de la bolita (paleta Fuego), mismo dibujo que el boceto de la app.
+function azar(s){return()=>(s=(s*16807)%2147483647)/2147483647}
+const c=document.getElementById('o'),ctx=c.getContext('2d'),W=c.width,m=W/2,base=W*0.46,R=azar(7),t=1.3;
+const a=[0.24,0.31,0.38,0.45,0.52,0.59,0.66,0.73,0.80,0.87].map((r,i)=>{const tr=[];let x=R()*6.28;
+ while(x<7.28){const l=0.15+R()*0.9;tr.push([x,l]);x+=l+0.08+R()*0.5}
+ return{r,g:1+R()*(i%2?2.5:5),v:(R()*0.5+0.15)*(i%2?-1:1),tr,b:0.6+R()*0.4}});
+const ch=Array.from({length:700},()=>({a:R()*6.28,r:0.2+Math.pow(R(),0.7)*0.72,l:R()<0.35?0.02+R()*0.08:0,t:R()*3,s:0.6+R()*2.2}));
+const mix=(p,q,k)=>p.map((v,i)=>Math.round(v+(q[i]-v)*k));
+ctx.globalCompositeOperation='lighter';
+let g=ctx.createRadialGradient(m,m,0,m,m,base*0.95);
+g.addColorStop(0,'rgba(255,240,200,0.95)');g.addColorStop(0.12,'rgba(255,150,40,0.6)');
+g.addColorStop(0.45,'rgba(190,60,10,0.25)');g.addColorStop(1,'rgba(0,0,0,0)');
+ctx.fillStyle=g;ctx.beginPath();ctx.arc(m,m,base,0,6.29);ctx.fill();
+ctx.lineCap='round';
+for(let k=0;k<3;k++){ctx.strokeStyle='rgba(255,240,200,0.85)';ctx.lineWidth=W*0.009;ctx.beginPath();
+ const a0=t*1.8+k*2.09;for(let s=0;s<=40;s++){const q=a0+s*0.11,r=base*(0.05+s*0.0045);
+ s?ctx.lineTo(m+Math.cos(q)*r,m+Math.sin(q)*r):ctx.moveTo(m+Math.cos(q)*r,m+Math.sin(q)*r)}ctx.stroke()}
+a.forEach((an,i)=>{const r=base*an.r,rot=t*an.v;ctx.lineWidth=an.g*W/340;
+ ctx.shadowColor='rgba(255,150,40,0.9)';ctx.shadowBlur=W/40;const col=mix([255,120,30],[255,220,120],i/9);
+ an.tr.forEach(([x,l])=>{ctx.strokeStyle=`rgba(${col},${an.b*0.9})`;ctx.beginPath();ctx.arc(m,m,r,x+rot,x+rot+l);ctx.stroke()})});
+ctx.shadowBlur=0;
+const rm=base*0.96;ctx.strokeStyle='rgba(255,170,80,0.4)';ctx.lineWidth=W/340;
+for(let i=0;i<72;i++){const q=i/72*6.283,l=i%6?base*0.025:base*0.06;ctx.beginPath();
+ ctx.moveTo(m+Math.cos(q)*rm,m+Math.sin(q)*rm);ctx.lineTo(m+Math.cos(q)*(rm-l),m+Math.sin(q)*(rm-l));ctx.stroke()}
+ch.forEach(s=>{const r=base*s.r,al=0.3+0.7*Math.abs(Math.sin(t*2+s.t));
+ if(s.l){ctx.strokeStyle=`rgba(255,230,160,${al})`;ctx.lineWidth=s.s*W/500;ctx.beginPath();ctx.arc(m,m,r,s.a,s.a+s.l);ctx.stroke()}
+ else{ctx.fillStyle=`rgba(255,190,90,${al})`;ctx.fillRect(m+Math.cos(s.a)*r,m+Math.sin(s.a)*r,s.s*W/340,s.s*W/340)}});
+</script></body></html>
