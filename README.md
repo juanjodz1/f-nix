@@ -115,6 +115,22 @@ Alternativa sin descargar desde el teléfono: baja el `.gguf` en el PC, cópialo
 
 **Sin probar por mí:** la descarga real en el teléfono y la velocidad en el Snapdragon. Sí probé llama.cpp en el PC con el mismo modelo (ver «Probar el modelo en el PC»).
 
+### Paso 4 — Jarvis piensa y usa herramientas (pasos 5 y 6 del plan)
+
+Todo en **modo avión**. Para cada frase, anota si eligió bien (en el estado aparece «usando …» cuando usa una herramienta) y cuánto tardó en empezar a hablar.
+
+1. «¿Quién eres?» → responde con su propio texto, y empieza a hablar antes de terminar de pensar.
+2. «¿Qué hora es?» → «Son las … » (sin herramienta: la hora ya la sabe).
+3. «¿Cuánto es 15 por 23?» → «usando calcular…» y «15 por 23 es 345.»
+4. «¿Cuánto es el 20 por ciento de 150?» → «… es 30.»
+5. «Enciende la linterna» / «Apaga la linterna» → se enciende y se apaga.
+6. «Abre la cámara» / «Abre WhatsApp» → abre la app.
+7. Una pregunta de seguimiento: «¿y cuánto es eso por 2?» justo después del punto 3 (recuerda la conversación).
+
+**Ojo con la primera pregunta tras abrir la app**: carga el modelo y lee las instrucciones, así que tarda más (anota cuánto). Las siguientes deberían ir más rápido.
+
+**Sin probar por mí en el teléfono.** En el PC, con el mismo modelo, las 10 frases de prueba eligieron bien la herramienta.
+
 ---
 
 ## Probar el modelo en el PC (opcional)

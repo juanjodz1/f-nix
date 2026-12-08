@@ -16,18 +16,24 @@ import java.io.File
  * Comprueba que la gramática es válida para llama.cpp y que el modelo elige la herramienta correcta.
  */
 class AsistenteIntegracionTest {
-    private val modelo = System.getenv("JARVIS_MODELO")
+    companion object {
+        private val modelo = System.getenv("JARVIS_MODELO")
+        // Un solo motor para todas las pruebas: cargar el modelo varias veces agota la memoria.
+        private val motor by lazy {
+            MotorLlama(LlamaNativo, { File(modelo!!) }, { ModeloInfo("m", "m", "m", "", 0, "") }, kotlinx.coroutines.GlobalScope)
+        }
+    }
 
-    private fun asistente(vararg h: HerramientaFalsa): Asistente {
+    private fun asistente(vararg h: com.jarvis.movil.herramientas.Herramienta): Asistente {
         assumeTrue(!modelo.isNullOrEmpty() && System.getProperty("jarvis.libHost") != null)
-        val motor = MotorLlama(LlamaNativo, { File(modelo!!) }, { ModeloInfo("m", "m", "m", "", 0, "") }, kotlinx.coroutines.GlobalScope)
         return Asistente(motor, h.toList(), memoria = { emptyList() }, hayInternet = { true })
     }
 
-    private val herramientas = arrayOf(
-        HerramientaFalsa("calcular", mapOf("expresion" to "operación matemática"),
-            resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("15 por 23 es 345."),
-            ejemplos = listOf("¿Cuánto es 12 por 7?" to """{"expresion": "12*7"}""")),
+    private val herramientas = arrayOf<com.jarvis.movil.herramientas.Herramienta>(
+        com.jarvis.movil.herramientas.HerramientaCalcular(),
+        HerramientaFalsa("abrir_app", mapOf("nombre" to "nombre de la app"),
+            resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("Abriendo WhatsApp."),
+            ejemplos = listOf("Abre YouTube" to """{"nombre": "YouTube"}""")),
         HerramientaFalsa("linterna", mapOf("encender" to "si o no"),
             resultado = com.jarvis.movil.herramientas.ResultadoHerramienta.Ok("Linterna encendida."),
             ejemplos = listOf("Apaga la linterna" to """{"encender": "no"}""")),
@@ -49,6 +55,8 @@ class AsistenteIntegracionTest {
 
     @Test fun preguntaLibreRespondeConTexto() { val (h, t) = usada("¿Quién eres?"); assertEquals(null, h); assertTrue(t.isNotBlank()) }
     @Test fun horaSeRespondeSinHerramienta() { val (h, t) = usada("¿Qué hora es?"); assertEquals(null, h); assertTrue(t.isNotBlank()) }
+    @Test fun porcentajeUsaCalcularYAcierta() { assertTrue(usada("¿Cuánto es el 20 por ciento de 150?").second.contains("30")) }
+    @Test fun abrirUsaAbrirApp() { assertEquals("abrir_app", usada("Abre WhatsApp").first) }
     @Test fun anotarUsaAnotar() { assertEquals("anotar", usada("Anota que mañana tengo médico").first) }
     @Test fun linternaNoRepiteMarcas() { assertTrue(!usada("Prende la linterna").second.contains("CONTENIDO")) }
     @Test fun cuentaUsaCalcular() { assertEquals("calcular", usada("¿Cuánto es 15 por 23?").first) }

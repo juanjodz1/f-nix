@@ -3,6 +3,9 @@ package com.jarvis.movil
 import android.app.Application
 import com.jarvis.movil.ajustes.Ajustes
 import com.jarvis.movil.herramientas.Herramienta
+import com.jarvis.movil.herramientas.HerramientaAbrirApp
+import com.jarvis.movil.herramientas.HerramientaCalcular
+import com.jarvis.movil.herramientas.HerramientaLinterna
 import com.jarvis.movil.llm.CatalogoModelos
 import com.jarvis.movil.llm.Descargador
 import com.jarvis.movil.llm.LlamaNativo
@@ -36,7 +39,13 @@ class JarvisApp : Application() {
         private set
 
     /** Herramientas que Jarvis puede usar (se van añadiendo en los pasos 6 a 10). */
-    val herramientas: List<Herramienta> by lazy { emptyList() }
+    val herramientas: List<Herramienta> by lazy {
+        listOf(
+            HerramientaCalcular(),
+            HerramientaLinterna(this),
+            HerramientaAbrirApp(this),
+        )
+    }
 
     /** Modelo elegido en Ajustes (se actualiza solo). */
     val modeloActual = MutableStateFlow(CatalogoModelos.predeterminado)
