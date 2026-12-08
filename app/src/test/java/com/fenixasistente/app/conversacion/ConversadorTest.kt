@@ -297,3 +297,48 @@ class ConversadorActivacionTest {
         assertEquals(1, cargas)
     }
 }
+
+/** Widget y atajo «Hablar con Fénix»: escuchar en el acto mientras el modelo carga en paralelo. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConversadorInicioRapidoTest {
+    @Test
+    fun empiezaAEscucharSinEsperarLaCarga() = runTest(UnconfinedTestDispatcher()) {
+        val carga = CompletableDeferred<Unit>()
+        var cargas = 0
+        val oido = OidoFalso()
+        val c = Conversador(oido, VozFalsa(), { flowOf(EventoTurno.Fin) }, { 10 }, alcance = backgroundScope,
+            precargarModelo = { cargas++; carga.await() })
+        c.inicioRapido()
+        assertEquals(1, cargas)
+        assertEquals(listOf(8_000L), oido.llamadas)   // ya escuchó aunque la carga no termine
+        assertFalse(c.contadores.value.activaciones > 0) // no cuenta como «Fénix, despierta»
+    }
+
+    @Test
+    fun siTerminaDeHablarAntesDeCargarMuestraCargando() = runTest(UnconfinedTestDispatcher()) {
+        val carga = CompletableDeferred<Unit>()
+        var listo = false
+        val voz = VozFalsa()
+        val oido = OidoFalso(ResultadoOido.Texto("¿Qué hora es?"))
+        val c = Conversador(oido, voz,
+            responder = { flow { carga.await(); emit(EventoTurno.Fragmento("Son las 3.")); emit(EventoTurno.Fin) } },
+            segundosConversacion = { 10 }, alcance = backgroundScope,
+            precargarModelo = { carga.await(); listo = true }, modeloListo = { listo })
+        c.inicioRapido()
+        assertEquals("cargando el modelo…", c.estado.value.estado)
+        carga.complete(Unit); advanceUntilIdle()
+        assertEquals(listOf("Son las 3."), voz.dicho)
+        assertEquals(listOf(8_000L, 10_000L), oido.llamadas)  // luego sigue escuchando 10 s (modo conversación)
+    }
+
+    @Test
+    fun conElModeloYaCargadoDicePensando() = runTest(UnconfinedTestDispatcher()) {
+        val espera = CompletableDeferred<Unit>()
+        val c = Conversador(OidoFalso(ResultadoOido.Texto("hola")), VozFalsa(),
+            responder = { flow { espera.await(); emit(EventoTurno.Fin) } },
+            segundosConversacion = { 7 }, alcance = backgroundScope, modeloListo = { true })
+        c.inicioRapido()
+        assertEquals("pensando…", c.estado.value.estado)
+        espera.complete(Unit)
+    }
+}

@@ -20,6 +20,12 @@ Fénix usa estos componentes de código abierto. Gracias a sus autores.
 6. Google Play Billing Library — Términos del SDK de Android de Google
    https://developer.android.com/studio/terms
 
+7. Datos del clima: Open-Meteo.com — Creative Commons Attribution 4.0 (CC BY 4.0)
+   https://open-meteo.com — Weather data by Open-Meteo.com
+
+8. Titulares de noticias: Google Noticias (RSS) — los titulares pertenecen a cada medio
+   https://news.google.com
+
 
 ==========================================================================
 Texto de la licencia MIT (llama.cpp)

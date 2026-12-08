@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_descripcion">Toca para hablar con Fénix al instante</string>
+    <string name="atajo_hablar_corto">Hablar</string>
+    <string name="atajo_hablar_largo">Hablar con Fénix</string>
+</resources>

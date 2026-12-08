@@ -23,6 +23,7 @@ import com.fenixasistente.app.llm.ModeloInfo
 import com.fenixasistente.app.activacion.ModeloVosk
 import com.fenixasistente.app.activacion.ServicioEscucha
 import kotlinx.coroutines.flow.first
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -49,8 +50,16 @@ class MainActivity : ComponentActivity() {
     private val vm get() = app.conversador
     private val ajustesVm: AjustesViewModel by viewModels()
 
+    /** true si el permiso de micrófono se pidió desde el widget o el atajo (al concederlo, inicio rápido). */
+    private var micParaInicioRapido = false
+
     private val pedirMicrofono = registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
-        if (concedido) vm.microfono() else vm.permisoDenegado()
+        when {
+            !concedido -> vm.permisoDenegado()
+            micParaInicioRapido -> vm.inicioRapido()
+            else -> vm.microfono()
+        }
+        micParaInicioRapido = false
     }
 
     private var importando: ModeloInfo? = null
@@ -110,6 +119,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Al girar la pantalla se recrea la actividad con el mismo intent: solo se atiende la primera vez.
+        if (savedInstanceState == null) atenderIntent(intent)
         setContent {
             TemaFenix {
                 var enAjustes by rememberSaveable { mutableStateOf(false) }
@@ -222,9 +233,35 @@ class MainActivity : ComponentActivity() {
             .onFailure { Log.w("Fenix", "No hay pantalla para el permiso de superposición", it) }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        atenderIntent(intent)
+    }
+
+    /** Widget o atajo «Hablar con Fénix»: escuchar en el acto (el modelo carga mientras hablas). */
+    private fun atenderIntent(i: Intent?) {
+        if (i?.action != ACCION_HABLAR) return
+        i.action = null
+        if (tienePermiso(Manifest.permission.RECORD_AUDIO)) vm.inicioRapido()
+        else {
+            micParaInicioRapido = true
+            pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     private fun tocarMicrofono() {
         val tiene = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (tiene) vm.microfono() else pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    companion object {
+        /** Acción del widget y del atajo estático (res/xml/atajos.xml). */
+        const val ACCION_HABLAR = "com.fenixasistente.app.HABLAR"
+
+        fun intentHablar(c: Context): Intent = Intent(c, MainActivity::class.java)
+            .setAction(ACCION_HABLAR)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

@@ -71,7 +71,9 @@ Llena cada tarjeta:
    - Tipo: **Micrófono**.
    - Tarea: «Otro» o «Asistente de voz / activación por voz», la que aparezca.
    - Descripción y video: los de `tienda/guion-video-microfono.md` (video «No listado» en YouTube).
-10. **Mostrar sobre otras apps** (si la consola lo pregunta): «Muestra una bolita animada del asistente encima de
+10. **Alarmas exactas** (si la consola lo pregunta): «Los recordatorios que el usuario pide por voz deben sonar a la
+    hora exacta. Usamos SCHEDULE_EXACT_ALARM, que el usuario concede en Ajustes; no usamos USE_EXACT_ALARM».
+11. **Mostrar sobre otras apps** (si la consola lo pregunta): «Muestra una bolita animada del asistente encima de
     otras apps mientras el usuario habla con él; el usuario da el permiso desde la bienvenida o Ajustes».
 
 ## 5. Ficha de la tienda («Hacer crecer» → «Presencia en Play Store» → «Ficha principal»)
@@ -146,6 +148,16 @@ Google exige que una cuenta personal nueva tenga **al menos 12 probadores** con 
 - Si quieres el APK en GitHub: crea un «Release» en `juanjodz1/fenix-web` con el APK firmado y activa el segundo
   botón igual.
 - Cada versión nueva: sube `versionCode` y `versionName` en `app/build.gradle.kts`, compila, firma y sube.
+
+### Versión 1.1.0 (recordatorios, contactos, clima y noticias, widget)
+
+1. **Antes de subirla**, en «Contenido de la app» → **Seguridad de los datos**, vuelve a copiar las respuestas de
+   `tienda/seguridad-datos.md`: ahora Fénix sí usa internet (envía el nombre de la ciudad a Open-Meteo y pide
+   titulares a Google Noticias). Si no lo actualizas, Google puede rechazar la versión.
+2. Ficha principal: copia otra vez la descripción completa de `tienda/ficha.md` (tiene las funciones nuevas).
+3. Firma `fenix-1.1.0.aab` como en el punto 6 y súbelo como **versión nueva** en la misma pista.
+4. Notas de la versión (es-419):
+   `Recordatorios y alarmas, llamar y escribir a tus contactos, clima y noticias, y un widget para hablar con Fénix.`
 
 ## Si algo sale mal
 

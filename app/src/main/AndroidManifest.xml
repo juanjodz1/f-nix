@@ -4,6 +4,7 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- «Fénix, despierta»: servicio en primer plano que usa el micrófono, aviso tras reiniciar, vibración y la bolita. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -45,12 +46,20 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atajos" />
         </activity>
+        <receiver android:name=".widget.WidgetFenix" android:exported="false" android:label="Hablar con Fénix">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_fenix" />
+        </receiver>
         <service
             android:name=".activacion.ServicioEscucha"
             android:exported="false"

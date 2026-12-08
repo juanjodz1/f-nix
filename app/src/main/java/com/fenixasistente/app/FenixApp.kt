@@ -34,6 +34,7 @@ import com.fenixasistente.app.herramientas.HerramientaVerRecordatorios
 import com.fenixasistente.app.herramientas.ProgramadorAndroid
 import com.fenixasistente.app.llm.CatalogoModelos
 import com.fenixasistente.app.llm.Descargador
+import com.fenixasistente.app.llm.EstadoMotor
 import com.fenixasistente.app.llm.LlamaNativo
 import com.fenixasistente.app.llm.ModeloInfo
 import com.fenixasistente.app.llm.MotorLlama
@@ -80,6 +81,7 @@ class FenixApp : Application() {
     val memoria: Memoria by lazy { Memoria(baseDatos.datos()) }
 
     private val contactos by lazy { com.fenixasistente.app.herramientas.LectorContactosAndroid(this) }
+    private val red by lazy { com.fenixasistente.app.herramientas.ClienteRed() }
     private val comunicacion by lazy { com.fenixasistente.app.herramientas.AccionesAndroid(this) }
 
     /** Herramientas que Fénix puede usar (se van añadiendo en los pasos 6 a 10). */
@@ -99,6 +101,8 @@ class FenixApp : Application() {
             HerramientaLlamar(contactos, comunicacion, bloqueado = ::pantallaBloqueada),
             HerramientaSms(contactos, comunicacion, bloqueado = ::pantallaBloqueada),
             HerramientaWhatsapp(contactos, comunicacion, bloqueado = ::pantallaBloqueada),
+            com.fenixasistente.app.herramientas.HerramientaClima(red, ciudadPorDefecto = { ajustes.ciudad.first() }),
+            com.fenixasistente.app.herramientas.HerramientaNoticias(red),
         )
     }
 
@@ -117,6 +121,13 @@ class FenixApp : Application() {
     /** true mientras la pantalla de Fénix está a la vista (entonces no hace falta la bolita). */
     val appVisible = MutableStateFlow(false)
 
+    /** Hay una red con internet comprobado (no basta con estar conectado a un WiFi sin salida). */
+    fun hayInternet(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     /** Pantalla apagada o con el bloqueo puesto: solo voz (no se abren apps ni sale la bolita). */
     fun pantallaBloqueada(): Boolean =
         getSystemService(KeyguardManager::class.java).isKeyguardLocked || !getSystemService(PowerManager::class.java).isInteractive
@@ -127,7 +138,7 @@ class FenixApp : Application() {
             motor = motor,
             herramientas = herramientas,
             memoria = { memoria.recientes() },
-            hayInternet = { false },     // paso 10: herramientas con internet
+            hayInternet = ::hayInternet,
             nombreUsuario = { ajustes.nombre.first() },
             ciudad = { ajustes.ciudad.first() },
         )
@@ -139,6 +150,7 @@ class FenixApp : Application() {
             faltaModelo = { !hayModelo() },
             alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             precargarModelo = { motor.asegurarCargado() },
+            modeloListo = { motor.estado.value is EstadoMotor.Listo },
         )
     }
 

@@ -73,10 +73,10 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-O instala directamente el APK que te entrego (`fenix-1.0.0-prueba.apk`):
+O instala directamente el APK que te entrego (`fenix-1.1.0-prueba.apk`):
 
 ```fish
-adb install -r ~/Descargas/fenix-1.0.0-prueba.apk
+adb install -r ~/Descargas/fenix-1.1.0-prueba.apk
 ```
 
 Para Google Play: `./gradlew bundleRelease` genera `app/build/outputs/bundle/release/app-release.aab` (sin firmar;
@@ -149,7 +149,7 @@ En el APK de prueba no hay Google Play Billing conectado (la app no viene de la 
 
 ### Paso 5 — Acerca de y licencias
 
-1. Ajustes → **Acerca de Fénix**. **Esperado:** bolita, «Fénix 1.0.0» y los botones.
+1. Ajustes → **Acerca de Fénix**. **Esperado:** bolita, «Fénix 1.1.0» y los botones.
 2. **Política de privacidad** y **Página de Fénix** abren el navegador. (Darán error 404 hasta que actives
    GitHub Pages: paso 0 de `publicar/GUIA-PLAY.md`.)
 3. **Licencias de terceros** → el texto de llama.cpp (MIT), Vosk y Qwen (Apache 2.0). «← Volver» regresa.
@@ -200,6 +200,28 @@ la app esté subida a la prueba cerrada (ver la guía).
 7. Quita el permiso de contactos (Ajustes de Android → Apps → Fénix → Permisos) → «Llama a …» → te dice que lo des en
    Ajustes.
 
+### Paso 10 — Clima y noticias
+
+1. Ajustes → **Ciudad para el clima** → escribe tu ciudad → Guardar.
+2. Con datos o WiFi: «¿Qué clima hace?» → «En ‹tu ciudad›: …, N grados (sensación N), viento N km/h.».
+3. «¿Qué clima hace en Bogotá?» y «¿Va a llover?».
+4. «Dame las noticias» → lee algunos titulares. «Noticias de fútbol» → solo las que hablen de eso.
+5. En **modo avión**: «¿Qué clima hace?» → «No tengo internet para eso.» (sin quedarse pensando).
+6. Anota cuánto tarda en responder la **primera** pregunta después de abrir la app (las instrucciones de Fénix
+   crecieron con las funciones nuevas).
+
+### Paso 11 — Widget y atajo «Hablar con Fénix»
+
+1. Mantén pulsado un espacio vacío del escritorio → **Widgets** → **Fénix** → arrastra la llama (1×1).
+2. Cierra Fénix (deslízala fuera de las apps recientes) y espera 5 minutos para que suelte el modelo.
+3. Pon el **modo avión**, toca el widget y di enseguida «¿Qué hora es?». Debe escuchar al instante; mientras el modelo
+   carga, el estado dice **«cargando el modelo…»** y luego responde. Anota los **segundos en frío** (desde que tocas
+   hasta que habla).
+4. Vuelve a tocar el widget y pregunta otra cosa: anota los **segundos en caliente**.
+5. Mantén pulsado el icono de Fénix → **Hablar con Fénix**: hace lo mismo que el widget.
+6. Con el permiso de micrófono quitado (Ajustes de Android → Apps → Fénix → Permisos), toca el widget: debe pedir
+   el permiso y, al darlo, empezar a escuchar.
+
 ---
 
 ## Probar el modelo en el PC (opcional)
@@ -230,5 +252,12 @@ set -x FENIX_MODELO ~/Descargas/qwen2.5-1.5b-instruct-q4_k_m.gguf
 - **`Java heap space` al compilar**: `gradle.properties` ya pide 4 GB; cierra otros programas pesados.
 - **`SDK location not found`**: falta `local.properties`; ejecuta la línea `echo "sdk.dir=…"` de arriba.
 - **`adb: no devices`**: revisa que el cable sea de datos y que la depuración USB esté activa.
+- **Motorola cierra Fénix o «Fénix, despierta» deja de oír**: *Ajustes → Batería → Uso de batería de apps → Fénix →
+  **Sin restricciones***.
+- **Los recordatorios llegan con unos minutos de retraso**: falta el permiso de alarmas exactas:
+  *Ajustes de Android → Apps → Fénix → Alarmas y recordatorios* → actívalo.
+- **El widget no aparece en la lista**: reinicia el lanzador (o el teléfono) después de instalar una versión nueva.
+- **Ver qué falló** (con el teléfono conectado por USB): `adb logcat -s Fenix` mientras repites lo que falló;
+  copia aquí el texto exacto del error.
 - **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`**: había una versión firmada con otra clave (por ejemplo, la de Play):
   `adb uninstall com.fenixasistente.app` y vuelve a instalar.

@@ -62,6 +62,8 @@ class Conversador(
     private val alcance: CoroutineScope,
     private val precargarModelo: suspend () -> Unit = {},
     private val hoy: () -> LocalDate = { LocalDate.now() },
+    /** true si el modelo ya está en memoria; si no, mientras se responde se muestra «cargando el modelo…». */
+    private val modeloListo: () -> Boolean = { true },
 ) {
     private val _estado = MutableStateFlow(EstadoChat())
     val estado: StateFlow<EstadoChat> = _estado.asStateFlow()
@@ -98,6 +100,16 @@ class Conversador(
         detener()
         contar(activacion = true)
         lanzar { conversar(porVoz = true) }
+    }
+
+    /**
+     * Widget o atajo «Hablar con Fénix»: escucha en el acto y, a la vez, empieza a cargar el modelo
+     * (así la carga en frío ocurre mientras el usuario habla). No cuenta como activación por voz.
+     */
+    fun inicioRapido() {
+        detener()
+        precargar()
+        lanzar { conversar(porVoz = false) }
     }
 
     /** El gesto de deslizar la bolita: corta todo sin decir nada. */
@@ -226,7 +238,7 @@ class Conversador(
 
     /** Pide la respuesta y la va hablando por frases mientras llega; al final la muestra completa. */
     private suspend fun responderYHablar(texto: String) {
-        ponerEstado("pensando…")
+        ponerEstado(if (modeloListo()) "pensando…" else "cargando el modelo…")
         val divisor = DivisorFrases()
         val completa = StringBuilder()
         var pendiente: AccionPendiente? = null

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atajo estático: mantener pulsado el icono de Fénix → «Hablar con Fénix». -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="hablar"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/atajo_hablar_corto"
+        android:shortcutLongLabel="@string/atajo_hablar_largo">
+        <intent
+            android:action="com.fenixasistente.app.HABLAR"
+            android:targetPackage="com.fenixasistente.app"
+            android:targetClass="com.fenixasistente.app.MainActivity" />
+    </shortcut>
+</shortcuts>

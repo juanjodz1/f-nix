@@ -15,8 +15,8 @@ android {
         applicationId = "com.fenixasistente.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         // El Motorola Edge 50 Fusion es arm64; no compilamos otras arquitecturas.
         ndk { abiFilters += "arm64-v8a" }

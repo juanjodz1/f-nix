@@ -30,6 +30,22 @@ class AsistenteIntegracionTest {
             nombreUsuario = { System.getenv("FENIX_NOMBRE").orEmpty() })
     }
 
+    /** La herramienta real (nombre, descripción, ejemplos, atajo) sin efectos: devuelve [r]. */
+    private class ComoFalsa(real: com.fenixasistente.app.herramientas.Herramienta, private val r: com.fenixasistente.app.herramientas.ResultadoHerramienta) :
+        com.fenixasistente.app.herramientas.Herramienta by real {
+        override suspend fun ejecutar(args: kotlinx.serialization.json.JsonObject) = r
+    }
+
+    private val lectorFalso = com.fenixasistente.app.herramientas.LectorContactos {
+        listOf(com.fenixasistente.app.herramientas.Contacto("Pedro Gómez", "3001112233"),
+            com.fenixasistente.app.herramientas.Contacto("Mamá", "3004445566"))
+    }
+    private val accionesFalsas = object : com.fenixasistente.app.herramientas.AccionesComunicacion {
+        override fun llamar(numero: String) = "Llamando."
+        override fun abrirSms(numero: String, mensaje: String) = "sms"
+        override fun abrirWhatsapp(numero: String, mensaje: String) = "wa"
+    }
+
     private val herramientas = arrayOf<com.fenixasistente.app.herramientas.Herramienta>(
         com.fenixasistente.app.herramientas.HerramientaCalcular(),
         HerramientaFalsa("abrir_app", mapOf("nombre" to "nombre de la app"),
@@ -40,9 +56,17 @@ class AsistenteIntegracionTest {
             resultado = com.fenixasistente.app.herramientas.ResultadoHerramienta.Ok("Linterna encendida."),
             ejemplos = listOf("Apaga la linterna" to """{"encender": "no"}"""),
             conAtajo = { t -> com.fenixasistente.app.herramientas.HerramientaLinterna.argsAtajo(t) }),
-        HerramientaFalsa("recordatorio", mapOf("mensaje" to "qué recordar", "minutos" to "dentro de cuántos minutos", "hora" to "a qué hora, HH:mm"), setOf("minutos", "hora"),
-            resultado = com.fenixasistente.app.herramientas.ResultadoHerramienta.Ok("Te lo recuerdo a las 15:25."),
-            ejemplos = listOf("Recuérdame a las 5 de la tarde llamar a mamá" to """{"mensaje": "llamar a mamá", "hora": "17:00"}""")),
+        com.fenixasistente.app.herramientas.HerramientaRecordatorio(com.fenixasistente.app.herramientas.RecordatorioDaoFalso(), { true }),
+        com.fenixasistente.app.herramientas.HerramientaVerRecordatorios(com.fenixasistente.app.herramientas.RecordatorioDaoFalso()),
+        ComoFalsa(com.fenixasistente.app.herramientas.HerramientaAlarma(android.content.ContextWrapper(null)),
+            com.fenixasistente.app.herramientas.ResultadoHerramienta.Ok("Alarma puesta.")),
+        com.fenixasistente.app.herramientas.HerramientaLlamar(lectorFalso, accionesFalsas),
+        com.fenixasistente.app.herramientas.HerramientaSms(lectorFalso, accionesFalsas),
+        com.fenixasistente.app.herramientas.HerramientaWhatsapp(lectorFalso, accionesFalsas),
+        ComoFalsa(com.fenixasistente.app.herramientas.HerramientaClima(com.fenixasistente.app.herramientas.ClienteRed(), { "Cali" }),
+            com.fenixasistente.app.herramientas.ResultadoHerramienta.Ok("En Cali: nublado, 24 grados.")),
+        ComoFalsa(com.fenixasistente.app.herramientas.HerramientaNoticias(com.fenixasistente.app.herramientas.ClienteRed()),
+            com.fenixasistente.app.herramientas.ResultadoHerramienta.Ok("Titular uno\nTitular dos", externo = true)),
         HerramientaFalsa("anotar", mapOf("texto" to "lo que hay que anotar"),
             resultado = com.fenixasistente.app.herramientas.ResultadoHerramienta.Ok("Anotado."),
             ejemplos = listOf("Anota que debo comprar pan" to """{"texto": "comprar pan"}""")),
@@ -68,6 +92,14 @@ class AsistenteIntegracionTest {
     @Test fun linternaNoRepiteMarcas() { assertTrue(!usada("Prende la linterna").second.contains("CONTENIDO")) }
     @Test fun cuentaUsaCalcular() { assertEquals("calcular", usada("¿Cuánto es 15 por 23?").first) }
     @Test fun linternaUsaLinterna() { assertEquals("linterna", usada("Enciende la linterna").first) }
+    @Test fun alarmaUsaAlarma() { assertEquals("alarma", usada("Pon una alarma a las 6 y media de la mañana").first) }
+    @Test fun verRecordatoriosConAtajo() { assertEquals("ver_recordatorios", usada("¿Qué recordatorios tengo?").first) }
+    @Test fun llamarConAtajo() { assertEquals("llamar", usada("Llama a Pedro").first) }
+    @Test fun whatsappUsaWhatsapp() { assertEquals("whatsapp", usada("Escríbele por WhatsApp a Pedro que ya voy").first) }
+    @Test fun smsUsaSms() { assertEquals("enviar_sms", usada("Mándale un mensaje de texto a Pedro que diga hola").first) }
+    @Test fun climaUsaClima() { assertEquals("clima", usada("¿Qué clima hace en Bogotá?").first) }
+    @Test fun noticiasUsaNoticias() { assertEquals("noticias", usada("Dame las noticias de hoy").first) }
+
     @Test fun recordatorioUsaRecordatorio() { assertEquals("recordatorio", usada("Recuérdame en 10 minutos sacar la ropa").first) }
 
     @Test

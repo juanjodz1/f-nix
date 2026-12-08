@@ -165,7 +165,7 @@ class Asistente(
             """
             Cada mensaje del usuario empieza con la fecha y hora actuales entre corchetes.
             Tienes dos formas de responder:
-            1) Si el usuario pide HACER algo o un dato que da una herramienta (cuentas, recordatorios, alarmas, notas, linterna, abrir apps, llamar, mensajes, clima, buscar, noticias), responde SOLO con el JSON de la herramienta, sin nada más.
+            1) Si el usuario pide HACER algo o un dato que da una herramienta (cuentas, recordatorios, alarmas, notas, linterna, abrir apps, llamar, mensajes, clima, noticias), responde SOLO con el JSON de la herramienta, sin nada más.
             2) Si es conversación o una pregunta que sabes responder (o la hora y la fecha, que ya tienes), responde con texto.
             Reglas:
             - Nunca digas que hiciste o harás algo sin usar su herramienta. Nunca inventes resultados de cuentas: usa calcular.

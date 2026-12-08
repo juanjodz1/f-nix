@@ -35,6 +35,15 @@ class ContactosTest {
         assertEquals(null, atajoLlamar("¿Me llamó alguien?"))
         assertEquals(null, atajoLlamar("llama a mamá y dile que ya voy"))
     }
+
+    @Test fun atajoWhatsapp() {
+        assertEquals("Pedro" to "ya voy", atajoWhatsapp("Escríbele por WhatsApp a Pedro que ya voy"))
+        assertEquals("Ana López" to "llego tarde", atajoWhatsapp("Fénix, mándale un whatsapp a Ana López que diga llego tarde."))
+        assertEquals("mamá" to "te quiero", atajoWhatsapp("Envíale a mamá por WhatsApp: te quiero"))
+        assertEquals(null, atajoWhatsapp("Mándale un mensaje a Pedro que ya voy"))
+        assertEquals(null, atajoWhatsapp("¿Me escribió Pedro por WhatsApp?"))
+        assertEquals(null, atajoWhatsapp("Abre WhatsApp"))
+    }
 }
 
 class ComunicacionTest {

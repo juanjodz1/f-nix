@@ -23,11 +23,11 @@ tu PC: nunca la subas a GitHub, nunca la mandes por chat y nunca escribas su con
 
 ## Cada versión
 
-1. Descarga el `.aab` que te entrego (por ejemplo, `fenix-1.0.0.aab`).
+1. Descarga el `.aab` que te entrego (por ejemplo, `fenix-1.1.0.aab`).
 2. Fírmalo:
 
    ```fish
-   fish publicar/firmar.fish ~/Descargas/fenix-1.0.0.aab
+   fish publicar/firmar.fish ~/Descargas/fenix-1.1.0.aab
    ```
 
    Te pide la contraseña y al final debe decir `jar verified.` y «Firmado».

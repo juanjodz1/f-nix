@@ -24,10 +24,14 @@ Fénix usa un modelo de lenguaje que se descarga una sola vez (1,1 GB) y corre e
 • Abrir apps («abre WhatsApp», «abre la cámara»)
 • Tomar notas y leerlas («anota comprar leche»)
 • Recordar datos sobre ti («recuerda que mi perro se llama Toby»)
+• Recordatorios y alarmas («recuérdame en 20 minutos sacar la ropa», «pon una alarma a las 6»)
+• Llamar y preparar mensajes o WhatsApp a tus contactos («llama a mamá», «escríbele a Pedro que ya voy»)
+• Clima y noticias, cuando tienes internet («¿qué clima hace en Bogotá?», «dame las noticias»)
+• Widget en el escritorio y atajo «Hablar con Fénix» para preguntarle con un toque
 • Pide confirmación antes de cualquier acción que no se pueda deshacer
 
 🔒 Privado de verdad
-Tus conversaciones, notas y datos se quedan en tu celular. Sin cuentas, sin anuncios, sin rastreadores. Fénix solo usa internet para descargar sus modelos. Para entender lo que dices usa el reconocimiento de voz de tu teléfono y le pide que funcione sin conexión.
+Tus conversaciones, notas y datos se quedan en tu celular. Sin cuentas, sin anuncios, sin rastreadores. Fénix usa internet solo para descargar sus modelos y cuando le pides el clima o las noticias. Tus contactos se leen dentro del teléfono y nunca salen de él. Para entender lo que dices usa el reconocimiento de voz de tu teléfono y le pide que funcione sin conexión.
 
 💛 Gratis para siempre
 Fénix es gratis y completo para todos. Si quieres apoyar el proyecto, puedes hacer un aporte opcional y, como agradecimiento, desbloquear colores extra para la bolita. Nada más cambia.

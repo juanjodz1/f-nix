@@ -26,6 +26,24 @@ fun atajoLlamar(t: String): String? {
     return limpio.substring(m.groups[1]!!.range.first, m.groups[1]!!.range.last + 1).trim().trimEnd('.')
 }
 
+private val WHATSAPP = Regex(
+    """^(?:f[eé]nix,?\s+)?(?:escr[ií]bele|m[aá]ndale|env[ií]ale|dile)\s+(?:(?:un\s+)?(?:mensaje\s+)?(?:por\s+)?whatsapp\s+)?""" +
+        """a\s+(.+?)\s*(?:\s+por\s+whatsapp\s*)?(?:\s+que\s+diga\s+|\s+que\s+|:\s*|\s+diciendo\s+)(.+?)\.?$""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * «Escríbele por WhatsApp a Pedro que ya voy» → (Pedro, ya voy). Solo si la frase nombra WhatsApp:
+ * con 16 herramientas el modelo a veces la confunde con un SMS.
+ */
+fun atajoWhatsapp(t: String): Pair<String, String>? {
+    if ('?' in t || !t.contains("whatsapp", ignoreCase = true)) return null
+    val m = WHATSAPP.matchEntire(t.trim()) ?: return null
+    val contacto = m.groupValues[1].trim()
+    if (contacto.contains("whatsapp", ignoreCase = true)) return null
+    return contacto to m.groupValues[2].trim()
+}
+
 /** Enlace que abre un chat de WhatsApp con el texto escrito. [numero] ya en formato internacional. */
 fun enlaceWhatsapp(numero: String, mensaje: String): String =
     "https://wa.me/${numero.filter { it.isDigit() }}?text=" + URLEncoder.encode(mensaje, "UTF-8").replace("+", "%20")
@@ -95,6 +113,9 @@ class HerramientaWhatsapp(lector: LectorContactos, private val acciones: Accione
         override val descripcion = "Abre WhatsApp con un mensaje escrito para un contacto; el usuario toca enviar."
         override val parametros = mapOf("contacto" to "nombre del contacto", "mensaje" to "texto del mensaje")
         override val ejemplos = listOf("Escríbele por WhatsApp a Pedro que ya voy" to """{"contacto": "Pedro", "mensaje": "ya voy"}""")
+        override fun atajo(texto: String) = atajoWhatsapp(texto)?.let { (c, m) ->
+            JsonObject(mapOf("contacto" to JsonPrimitive(c), "mensaje" to JsonPrimitive(m)))
+        }
         override fun accion(c: Contacto, args: JsonObject): ResultadoHerramienta {
             val m = args.texto("mensaje") ?: return ResultadoHerramienta.Error("¿Qué mensaje le escribo?")
             return confirmar(

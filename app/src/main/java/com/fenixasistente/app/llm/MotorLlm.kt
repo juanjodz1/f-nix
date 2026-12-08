@@ -38,7 +38,7 @@ interface MotorLlm {
 }
 
 private const val HILOS = 4                 // los 4 núcleos grandes (Cortex-A78) del Snapdragon 7s Gen 2
-private const val CONTEXTO = 2048
+private const val CONTEXTO = 4096
 private const val INACTIVIDAD_MS = 5 * 60 * 1000L
 
 /**
