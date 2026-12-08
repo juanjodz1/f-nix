@@ -52,4 +52,8 @@ class TelefonoTest {
         assertEquals(true, esCamara("camera"))
         assertEquals(false, esCamara("Google Maps"))
     }
+
+    @Test
+    fun abrirConPantallaBloqueada() =
+        assertEquals("Desbloquea el celular para abrir WhatsApp.", mensajeBloqueado("WhatsApp"))
 }

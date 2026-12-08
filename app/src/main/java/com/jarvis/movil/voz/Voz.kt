@@ -76,3 +76,34 @@ class VozAndroid(context: Context) : Voz {
         pendientes.set(0)
     }
 }
+
+/**
+ * Si el volumen multimedia está en 0, en vez de hablar vibra (una vez por respuesta) para avisar que Jarvis contestó;
+ * la respuesta queda escrita en el chat.
+ */
+class VozConAviso(
+    private val base: Voz,
+    private val volumenMultimedia: () -> Int,
+    private val vibrar: () -> Unit,
+) : Voz {
+    private var avisado = false
+
+    override fun decir(frase: String) {
+        if (volumenMultimedia() > 0) { base.decir(frase); return }
+        if (!avisado) { avisado = true; vibrar() }
+    }
+
+    override suspend fun esperarFin() {
+        base.esperarFin()
+        avisado = false
+    }
+
+    override fun callar() {
+        base.callar()
+        avisado = false
+    }
+
+    override var velocidad: Float
+        get() = base.velocidad
+        set(v) { base.velocidad = v }
+}

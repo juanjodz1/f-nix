@@ -88,7 +88,10 @@ fun atajoAbrirApp(t: String): String? {
 fun esCamara(nombre: String): Boolean =
     simplificar(nombre).removePrefix("la ").removePrefix("el ").trim() in setOf("camara", "camera", "camara de fotos")
 
-class HerramientaAbrirApp(private val context: Context) : Herramienta {
+/** Con la pantalla bloqueada no se abre nada (Android lo taparía con el bloqueo); se le pide a Juan que desbloquee. */
+fun mensajeBloqueado(app: String) = "Desbloquea el celular para abrir $app."
+
+class HerramientaAbrirApp(private val context: Context, private val bloqueado: () -> Boolean = { false }) : Herramienta {
     override val nombre = "abrir_app"
     override val descripcion = "Abre una aplicación instalada en el teléfono."
     override val parametros = mapOf("nombre" to "nombre de la app, p. ej. WhatsApp o Cámara")
@@ -97,6 +100,7 @@ class HerramientaAbrirApp(private val context: Context) : Herramienta {
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val nombre = args.texto("nombre") ?: return ResultadoHerramienta.Error("¿Qué aplicación abro?")
+        if (bloqueado()) return ResultadoHerramienta.Error(mensajeBloqueado(if (esCamara(nombre)) "la cámara" else nombre))
         val pm = context.packageManager
         if (esCamara(nombre)) {
             val camara = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

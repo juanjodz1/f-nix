@@ -8,6 +8,14 @@ import com.jarvis.movil.conversacion.Conversador
 import com.jarvis.movil.datos.BaseDatos
 import com.jarvis.movil.voz.OidoAndroid
 import com.jarvis.movil.voz.VozAndroid
+import com.jarvis.movil.voz.VozConAviso
+import android.app.KeyguardManager
+import android.media.AudioManager
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.os.Vibrator
+import android.os.Build
 import com.jarvis.movil.herramientas.HerramientaAbrirApp
 import com.jarvis.movil.herramientas.HerramientaAnotar
 import com.jarvis.movil.herramientas.HerramientaBorrarNota
@@ -63,7 +71,7 @@ class JarvisApp : Application() {
         listOf(
             HerramientaCalcular(),
             HerramientaLinterna(this),
-            HerramientaAbrirApp(this),
+            HerramientaAbrirApp(this, bloqueado = ::pantallaBloqueada),
             HerramientaAnotar(baseDatos.notas()),
             HerramientaLeerNotas(baseDatos.notas()),
             HerramientaBorrarNota(baseDatos.notas()),
@@ -72,7 +80,21 @@ class JarvisApp : Application() {
         )
     }
 
-    val voz by lazy { VozAndroid(this) }
+    /** La voz de Jarvis; con el volumen multimedia en 0, vibra en vez de hablar. */
+    val voz by lazy {
+        val audio = getSystemService(AudioManager::class.java)
+        val vibrador: Vibrator? = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
+        else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
+        VozConAviso(
+            VozAndroid(this),
+            volumenMultimedia = { audio.getStreamVolume(AudioManager.STREAM_MUSIC) },
+            vibrar = { vibrador?.vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE)) },
+        )
+    }
+
+    /** Pantalla apagada o con el bloqueo puesto: solo voz (no se abren apps ni sale la bolita). */
+    fun pantallaBloqueada(): Boolean =
+        getSystemService(KeyguardManager::class.java).isKeyguardLocked || !getSystemService(PowerManager::class.java).isInteractive
 
     /** La conversación única: la usan la pantalla de chat y «Oye Jarvis». Corre en el hilo principal (el reconocedor de voz lo exige). */
     val conversador: Conversador by lazy {

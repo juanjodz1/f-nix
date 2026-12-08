@@ -149,7 +149,33 @@ Todo en **modo avión**.
 
 **Cómo funciona:** las frases típicas («anota…», «léeme mis notas», «borra la nota N», «recuerda que…», «¿qué sabes de…?», «¿te acuerdas de…?», «¿cuál es mi…?») van directas a la herramienta, sin pasar por el modelo, así que responden casi al instante. Si lo dices de otra forma, decide el modelo; dime qué frases no entendió.
 
-**Sin probar por mí en el teléfono.** En el PC: 119 pruebas en verde, incluida la base de datos real (Room) y varias frases con el modelo real.
+**Probado por Juan en el teléfono:** notas, memoria y confirmación funcionan.
+
+### Paso 6 — «Oye Jarvis» con la pantalla apagada (solo voz)
+
+**Preparar (una vez):**
+1. Ajustes de Jarvis (⚙) → sección **Oye Jarvis** → **Descargar** el detector (40 MB, necesita internet esta vez).
+2. Activa **Escuchar «Oye Jarvis»**. Acepta los permisos de micrófono y notificaciones. Debe aparecer la notificación fija «Jarvis escucha “Oye Jarvis”».
+3. Para que Motorola no lo cierre: Ajustes de Android → **Apps** → **Jarvis** → **Batería** → **Sin restricciones**.
+
+**Probar (en modo avión, con la pantalla apagada y el celular en la mesa):**
+1. «Oye Jarvis» → suena un **pitido** → «¿Qué hora es?» → te contesta.
+2. «Oye Jarvis» y te quedas callado → no dice nada y vuelve a esperar. En Ajustes, «sin pregunta» sube en 1.
+3. «Oye Javier», «Oye Carlos», «hoy hace calor» → **no** debe activarse.
+4. «Oye Jarvis» → «Abre WhatsApp» con la pantalla bloqueada → «Desbloquea el celular para abrir WhatsApp.»
+5. «Oye Jarvis» → «Enciende la linterna» → se enciende aunque la pantalla esté apagada.
+6. Baja el **volumen multimedia a 0** → «Oye Jarvis, ¿qué hora es?» → **vibra** en vez de hablar (la respuesta queda en el chat).
+7. Pide a alguien que te llame y di «Oye Jarvis» durante la llamada → **no** debe activarse.
+8. Toca **Detener** en la notificación → deja de escuchar (el interruptor de Ajustes se apaga).
+9. **Reinicia el celular** → aparece «Toca para que Jarvis vuelva a escuchar». Tócala → vuelve la notificación fija.
+10. **Batería:** deja el celular una hora en una mesa en silencio, y otra hora cerca de la TV. Mira en Ajustes de Android → Batería cuánto gastó Jarvis, y en Ajustes de Jarvis los contadores de hoy.
+
+**Lo que más necesito saber:**
+- Si en el punto 1, con la pantalla apagada, **suena el pitido pero no entiende la pregunta** (se queda callado o da error). Es el riesgo que dejamos anotado; tiene arreglo.
+- Cuántas veces se activó solo sin que lo llamaras (contadores) y el gasto de batería.
+- Si te cuesta que te oiga: prueba la sensibilidad **Alta**. Si se activa solo: **Baja**.
+
+**Sin probar por mí en el teléfono.** En el PC: el detector con voz sintética acepta «oye jarvis» (también «oye yarvis») y rechaza «oye Javier», «oye Travis», «oye Carlos» y «hoy hace calor»; la lógica (puerta de sonido, reglas de escucha, conversación, vibración) tiene pruebas en verde. Pruebas del detector en el PC: `pruebas-pc/vosk/probar_gramatica.py`.
 
 ---
 

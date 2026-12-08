@@ -20,6 +20,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.jarvis.movil.llm.ModeloInfo
 import com.jarvis.movil.activacion.ModeloVosk
+import com.jarvis.movil.activacion.ServicioEscucha
+import kotlinx.coroutines.flow.first
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -68,6 +70,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ajustesVm.refrescar()
+        reanudarOyeJarvis()
+    }
+
+    /**
+     * Si «Oye Jarvis» está activo pero el servicio no corre (reinicio, `adb install`, Motorola lo cerró),
+     * se vuelve a arrancar ahora: con la app a la vista Android sí lo permite.
+     */
+    private fun reanudarOyeJarvis() = lifecycleScope.launch {
+        if (app.ajustes.oyeJarvis.first() && !ServicioEscucha.vivo.value && tienePermiso(Manifest.permission.RECORD_AUDIO) &&
+            ModeloVosk.listo(app.dirVosk)
+        ) ServicioEscucha.iniciar(this@MainActivity)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
