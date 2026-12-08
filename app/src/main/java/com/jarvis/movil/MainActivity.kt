@@ -19,6 +19,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.jarvis.movil.llm.ModeloInfo
+import com.jarvis.movil.activacion.ModeloVosk
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import com.jarvis.movil.ui.AccionesAjustes
 import com.jarvis.movil.ui.AjustesViewModel
 import com.jarvis.movil.ui.PantallaAjustes
@@ -39,7 +44,30 @@ class MainActivity : ComponentActivity() {
     private var importando: ModeloInfo? = null
     private val elegirArchivo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val m = importando
-        if (uri != null && m != null) ajustesVm.importar(m, uri)
+        if (uri != null && m != null) {
+            if (m == ModeloVosk.ES_PEQUENO) ajustesVm.importarDetector(uri) else ajustesVm.importar(m, uri)
+        }
+    }
+
+    /** «Oye Jarvis» necesita el micrófono y (Android 13+) poder mostrar su notificación fija. */
+    private val pedirPermisosOye = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        ajustesVm.activarOyeJarvis(microfonoConcedido = r[Manifest.permission.RECORD_AUDIO] ?: tienePermiso(Manifest.permission.RECORD_AUDIO))
+    }
+
+    private fun tienePermiso(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    private fun cambiarOyeJarvis(encender: Boolean) {
+        if (!encender) { ajustesVm.desactivarOyeJarvis(); return }
+        val faltan = buildList {
+            if (!tienePermiso(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33 && !tienePermiso(Manifest.permission.POST_NOTIFICATIONS)) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (faltan.isEmpty()) ajustesVm.activarOyeJarvis(microfonoConcedido = true) else pedirPermisosOye.launch(faltan.toTypedArray())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ajustesVm.refrescar()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +98,17 @@ class MainActivity : ComponentActivity() {
                             guardarCiudad = { ajustesVm.guardarCiudad(it) },
                             guardarVelocidad = { ajustesVm.guardarVelocidad(it) },
                             guardarConversacion = { ajustesVm.guardarConversacion(it) },
+                            descargarDetector = ajustesVm::descargarDetector,
+                            importarDetector = { importando = ModeloVosk.ES_PEQUENO; elegirArchivo.launch(arrayOf("*/*")) },
+                            cancelarDetector = ajustesVm::cancelarDetector,
+                            borrarDetector = ajustesVm::borrarDetector,
+                            cambiarOyeJarvis = ::cambiarOyeJarvis,
+                            pedirPermisoOverlay = {
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                            },
+                            guardarSensibilidad = { ajustesVm.guardarSensibilidad(it) },
                         ),
+                        oye = ajustesVm.oye.collectAsStateWithLifecycle().value,
                     )
                 } else {
                     val estado by vm.estado.collectAsStateWithLifecycle()

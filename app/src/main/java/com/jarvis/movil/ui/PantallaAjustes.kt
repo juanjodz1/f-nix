@@ -1,5 +1,9 @@
 package com.jarvis.movil.ui
 
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import com.jarvis.movil.activacion.Sensibilidad
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +51,13 @@ data class AccionesAjustes(
     val guardarCiudad: (String) -> Unit,
     val guardarVelocidad: (Float) -> Unit,
     val guardarConversacion: (Int) -> Unit,
+    val descargarDetector: () -> Unit = {},
+    val importarDetector: () -> Unit = {},
+    val cancelarDetector: () -> Unit = {},
+    val borrarDetector: () -> Unit = {},
+    val cambiarOyeJarvis: (Boolean) -> Unit = {},
+    val pedirPermisoOverlay: () -> Unit = {},
+    val guardarSensibilidad: (Sensibilidad) -> Unit = {},
 )
 
 @Composable
@@ -59,6 +70,7 @@ fun PantallaAjustes(
     velocidad: Float,
     segundos: Int,
     a: AccionesAjustes,
+    oye: EstadoOyeJarvis = EstadoOyeJarvis(),
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -79,6 +91,8 @@ fun PantallaAjustes(
         }
         if (prueba.isNotEmpty()) Text(prueba, color = c.onBackground)
 
+        SeccionOyeJarvis(oye, a)
+
         Titulo("Ciudad para el clima")
         var textoCiudad by remember(ciudad) { mutableStateOf(ciudad) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,6 +109,72 @@ fun PantallaAjustes(
             valueRange = 0f..15f, steps = 14,
         )
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SeccionOyeJarvis(o: EstadoOyeJarvis, a: AccionesAjustes) {
+    val c = MaterialTheme.colorScheme
+    Titulo("Oye Jarvis")
+    Column(
+        Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // 1. Modelo del detector
+        Text("Detector sin internet (Vosk, español) · 40 MB", color = c.onSurface)
+        when (val p = o.progreso) {
+            is Progreso.Bajando -> {
+                LinearProgressIndicator(progress = { (p.bytes.toFloat() / p.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                Text("%d de %d MB".format(p.bytes / 1_000_000, p.total / 1_000_000), fontSize = 13.sp, color = c.onSurfaceVariant)
+                OutlinedButton(onClick = a.cancelarDetector) { Text("Cancelar") }
+            }
+            Progreso.Verificando -> Text("Comprobando y descomprimiendo…", color = c.onSurfaceVariant)
+            is Progreso.Fallo -> Text("Error: ${p.mensaje}", color = c.error)
+            else -> {}
+        }
+        if (o.progreso !is Progreso.Bajando && o.progreso != Progreso.Verificando) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (o.detectorListo) OutlinedButton(onClick = a.borrarDetector) { Text("Borrar detector") }
+                else {
+                    Button(onClick = a.descargarDetector) { Text("Descargar") }
+                    OutlinedButton(onClick = a.importarDetector) { Text("Importar archivo") }
+                }
+            }
+        }
+
+        // 2. Interruptor
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Escuchar «Oye Jarvis»", color = c.onSurface, modifier = Modifier.weight(1f))
+            Switch(checked = o.activo, onCheckedChange = a.cambiarOyeJarvis)
+        }
+        if (o.aviso.isNotEmpty()) Text(o.aviso, color = c.error, fontSize = 14.sp)
+
+        // 3. Permiso para la bolita
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (o.permisoOverlay) "Bolita sobre otras apps: permitida" else "Bolita sobre otras apps: falta el permiso",
+                color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f),
+            )
+            if (!o.permisoOverlay) OutlinedButton(onClick = a.pedirPermisoOverlay) { Text("Permitir") }
+        }
+
+        // 4. Sensibilidad
+        Text("Sensibilidad", color = c.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Sensibilidad.entries.forEach { s ->
+                FilterChip(
+                    selected = o.sensibilidad == s, onClick = { a.guardarSensibilidad(s) },
+                    label = { Text(when (s) { Sensibilidad.BAJA -> "Baja"; Sensibilidad.MEDIA -> "Media"; Sensibilidad.ALTA -> "Alta" }) },
+                )
+            }
+        }
+        Text("Baja: casi no se activa sola. Alta: te oye mejor de lejos, pero puede activarse sin querer.",
+            fontSize = 13.sp, color = c.onSurfaceVariant)
+
+        // 5. Contadores
+        o.contadores?.let {
+            Text("Hoy: ${it.activaciones} activaciones, ${it.canceladas} sin pregunta", fontSize = 14.sp, color = c.onSurfaceVariant)
+        }
     }
 }
 

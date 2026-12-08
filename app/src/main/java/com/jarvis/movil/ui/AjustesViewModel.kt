@@ -1,5 +1,13 @@
 package com.jarvis.movil.ui
 
+import android.provider.Settings
+import com.jarvis.movil.activacion.ModeloVosk
+import com.jarvis.movil.activacion.Sensibilidad
+import com.jarvis.movil.activacion.ServicioEscucha
+import com.jarvis.movil.conversacion.Contadores
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -24,6 +32,17 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /** Estado de un modelo en la lista de Ajustes. */
+/** Lo que muestra la sección «Oye Jarvis» de Ajustes. */
+data class EstadoOyeJarvis(
+    val detectorListo: Boolean = false,
+    val progreso: Progreso? = null,
+    val activo: Boolean = false,
+    val permisoOverlay: Boolean = false,
+    val sensibilidad: Sensibilidad = Sensibilidad.MEDIA,
+    val contadores: Contadores? = null,
+    val aviso: String = "",
+)
+
 data class FilaModelo(
     val modelo: ModeloInfo,
     val descargado: Boolean,
@@ -50,17 +69,83 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
     private val _ramMb = MutableStateFlow(ramUsadaMb())
     val ramMb: StateFlow<Long> = _ramMb.asStateFlow()
 
+    private val _oye = MutableStateFlow(EstadoOyeJarvis())
+    val oye: StateFlow<EstadoOyeJarvis> = _oye.asStateFlow()
+    private var trabajoDetector: Job? = null
+
     init {
         viewModelScope.launch { j.modeloActual.collect { refrescar() } }
+        viewModelScope.launch { j.ajustes.oyeJarvis.collect { a -> _oye.update { it.copy(activo = a) } } }
+        viewModelScope.launch { j.ajustes.sensibilidad.collect { s -> _oye.update { it.copy(sensibilidad = s) } } }
+        viewModelScope.launch { j.conversador.contadores.collect { c -> _oye.update { it.copy(contadores = c) } } }
     }
+
+    // ---- «Oye Jarvis» ----
+
+    fun descargarDetector() = seguirDetector(j.descargador.descargar(ModeloVosk.ES_PEQUENO))
+
+    fun importarDetector(uri: Uri) {
+        val entrada = getApplication<Application>().contentResolver.openInputStream(uri) ?: return
+        seguirDetector(j.descargador.importar(entrada, ModeloVosk.ES_PEQUENO))
+    }
+
+    /** Baja (o copia) el zip, comprueba el SHA-256 y lo descomprime; el zip se borra al final para no ocupar el doble. */
+    private fun seguirDetector(flujo: Flow<Progreso>) {
+        if (trabajoDetector?.isActive == true) return
+        trabajoDetector = viewModelScope.launch {
+            flujo.collect { p -> _oye.update { it.copy(progreso = p, aviso = "") } }
+            if (_oye.value.progreso == Progreso.Listo) {
+                _oye.update { it.copy(progreso = Progreso.Verificando) }
+                val zip = j.descargador.ruta(ModeloVosk.ES_PEQUENO)
+                val ok = withContext(Dispatchers.IO) { ModeloVosk.descomprimir(zip, j.dirVosk).also { zip.delete() } }
+                _oye.update { it.copy(progreso = if (ok) null else Progreso.Fallo("el archivo no trae el modelo")) }
+            }
+            refrescar()
+        }
+    }
+
+    fun cancelarDetector() {
+        trabajoDetector?.cancel()
+        _oye.update { it.copy(progreso = null) }
+    }
+
+    fun borrarDetector() {
+        desactivarOyeJarvis()
+        j.dirVosk.deleteRecursively()
+        refrescar()
+    }
+
+    /** Se llama con los permisos ya pedidos. Sin el modelo no se activa. */
+    fun activarOyeJarvis(microfonoConcedido: Boolean) {
+        when {
+            !ModeloVosk.listo(j.dirVosk) -> _oye.update { it.copy(aviso = "Falta descargar el detector.") }
+            !microfonoConcedido -> _oye.update { it.copy(aviso = "Sin permiso de micrófono no puedo escuchar.") }
+            else -> viewModelScope.launch {
+                j.ajustes.guardar(oyeJarvis = true)
+                _oye.update { it.copy(aviso = "") }
+                ServicioEscucha.iniciar(getApplication())
+            }
+        }
+    }
+
+    fun desactivarOyeJarvis() = viewModelScope.launch {
+        j.ajustes.guardar(oyeJarvis = false)
+        ServicioEscucha.detener(getApplication())
+    }
+
+    fun guardarSensibilidad(s: Sensibilidad) = viewModelScope.launch { j.ajustes.guardar(sensibilidad = s) }
 
     private fun calcularFilas() = CatalogoModelos.todos.map { m ->
         FilaModelo(m, j.descargador.estaDescargado(m), m == j.modeloActual.value, progresos.value[m.id])
     }
 
-    private fun refrescar() {
+    /** También al volver a la app (p. ej. desde la pantalla del permiso «Mostrar sobre otras apps»). */
+    fun refrescar() {
         _filas.value = calcularFilas()
         _ramMb.value = ramUsadaMb()
+        _oye.update {
+            it.copy(detectorListo = ModeloVosk.listo(j.dirVosk), permisoOverlay = Settings.canDrawOverlays(getApplication()))
+        }
     }
 
     fun descargar(m: ModeloInfo) = seguir(m, j.descargador.descargar(m))

@@ -49,6 +49,9 @@ class JarvisApp : Application() {
     lateinit var velocidadVoz: StateFlow<Float>
         private set
 
+    /** Carpeta del modelo de Vosk (detector de «Oye Jarvis»). */
+    val dirVosk: File by lazy { File(filesDir, "vosk") }
+
     /** Notas, memoria y recordatorios (Room; se abre la primera vez que se usa). */
     val baseDatos: BaseDatos by lazy { BaseDatos.abrir(this) }
 
