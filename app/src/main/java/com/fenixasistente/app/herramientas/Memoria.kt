@@ -50,6 +50,8 @@ fun atajoQueSabes(t: String): String? {
     }
     // «¿Cuándo es mi próximo recordatorio?» es de ver_recordatorios, no de la memoria.
     if (Regex("\\b(?:recordatorios?|alarmas?)\\b").containsMatchIn(plano)) return null
+    // «¿Cómo está el clima en mi ciudad?», «¿Cuáles son las noticias de mi país?» son de clima y noticias.
+    if (PIDE_CLIMA.containsMatchIn(plano) || PIDE_NOTICIAS.containsMatchIn(plano)) return null
     if ('?' in t && PREGUNTA_MIA.matches(plano)) return original
     return null
 }

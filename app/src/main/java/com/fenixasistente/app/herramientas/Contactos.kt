@@ -22,6 +22,13 @@ private fun soloDigitos(n: String) = n.filter { it.isDigit() }
  */
 fun buscarContacto(consulta: String, todos: List<Contacto>): BusquedaContacto {
     val q = simplificar(consulta).trim('.', ',', '?', '!').removePrefix("a ").trim()
+    val r = buscarExacto(q, todos)
+    // «mi mamá» → «mamá» (salvo que haya un contacto que se llame así, como «Mi Amor»).
+    val sinMi = q.removePrefix("mis ").removePrefix("mi ").trim()
+    return if (r == BusquedaContacto.Ninguno && sinMi != q) buscarExacto(sinMi, todos) else r
+}
+
+private fun buscarExacto(q: String, todos: List<Contacto>): BusquedaContacto {
     if (q.isEmpty()) return BusquedaContacto.Ninguno
     // El mismo contacto con el mismo número escrito distinto cuenta una vez.
     val unicos = todos.distinctBy { simplificar(it.nombre) to soloDigitos(it.numero).takeLast(10) }

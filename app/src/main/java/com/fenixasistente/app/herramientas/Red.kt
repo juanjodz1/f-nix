@@ -87,19 +87,28 @@ class ClienteRed(private val base: String? = null, timeoutSeg: Long = 8) {
             .addQueryParameter("latitude", l.lat.toString()).addQueryParameter("longitude", l.lon.toString()).build(),
     ))
 
-    suspend fun titulares(): List<String> = parsearRss(get(
-        url("https://news.google.com", "/rss").addQueryParameter("hl", "es-419").addQueryParameter("gl", "CO")
+    /** Titulares principales o, con [tema], la búsqueda de Google Noticias sobre ese tema. */
+    suspend fun titulares(tema: String? = null): List<String> = parsearRss(get(
+        url("https://news.google.com", if (tema == null) "/rss" else "/rss/search")
+            .apply { if (tema != null) addQueryParameter("q", tema) }
+            .addQueryParameter("hl", "es-419").addQueryParameter("gl", "CO")
             .addQueryParameter("ceid", "CO:es-419").build(),
     ), 50)
 }
 
 /** Frases que piden otra cosa aunque nombren el clima o las noticias («Anota que mañana veo las noticias»). */
-private val OTRA_ORDEN = Regex("""\b(anota|apunta|recuerd\w*|alarma|mensaje|whatsapp|escrib\w*)\b""")
-private val PIDE_CLIMA = Regex("""\b(clima|temperatura|pronostico|va a llover|llovera|que tiempo hace)\b""")
-private val CIUDAD = Regex("""\ben\s+(\p{Lu}[\p{L} ]*?)[.?!¡¿]*$""")
-private val PIDE_NOTICIAS = Regex("""\b(noticias?|titulares)\b""")
+private val OTRA_ORDEN = Regex("""\b(anota|apunta|recuerd\w*|alarma|mensaje|whatsapp|escrib\w*|llam\w*|dile|marca\w*)\b""")
+internal val PIDE_CLIMA = Regex("""\b(clima|temperatura|pronostico|va a llover|llovera|que tiempo hace)\b""")
+/** «¿A qué temperatura hierve el agua?», «pronóstico del partido»: no es el clima. */
+private val NO_ES_CLIMA = Regex("""\b(agua|hierve|cuerpo|corporal|horno|nevera|motor|fiebre|partido)\b""")
+/** «en Bogotá», «en Santa Marta», «en San José del Guaviare»: palabras con mayúscula tras «en» (corta en «hoy», «,»…). */
+private val CIUDAD = Regex("""\b[Ee]n\s+(\p{Lu}\p{L}*(?:\s+(?:(?:de|del|la|las|los)\s+)?\p{Lu}\p{L}*)*)""")
+internal val PIDE_NOTICIAS = Regex("""\b(noticias?|titulares)\b""")
 private val TEMA = Regex("""\b(?:noticias?|titulares)\s+(?:sobre|de|del|acerca\s+de)\s+(.+?)[.?!]*$""", RegexOption.IGNORE_CASE)
-private val SIN_TEMA = setOf("hoy", "ahora", "ultima hora", "el dia", "la manana", "esta semana", "la semana")
+private val SIN_TEMA = setOf(
+    "hoy", "ahora", "ultima hora", "el dia", "dia", "la manana", "esta manana", "la tarde", "esta tarde", "la noche",
+    "esta noche", "ayer", "esta semana", "la semana",
+)
 
 /**
  * «¿Qué clima hace en Bogotá?» → {ciudad: Bogotá}; «¿Va a llover?» → {} (ciudad de Ajustes).
@@ -107,7 +116,7 @@ private val SIN_TEMA = setOf("hoy", "ahora", "ultima hora", "el dia", "la manana
  */
 fun atajoClima(t: String): JsonObject? {
     val p = simplificar(t)
-    if (!PIDE_CLIMA.containsMatchIn(p) || OTRA_ORDEN.containsMatchIn(p)) return null
+    if (!PIDE_CLIMA.containsMatchIn(p) || OTRA_ORDEN.containsMatchIn(p) || NO_ES_CLIMA.containsMatchIn(p)) return null
     val ciudad = CIUDAD.find(t.trim())?.groupValues?.get(1)?.trim()
     return JsonObject(if (ciudad != null) mapOf("ciudad" to JsonPrimitive(ciudad)) else emptyMap())
 }
@@ -152,10 +161,9 @@ class HerramientaNoticias(private val red: ClienteRed) : Herramienta {
     override fun atajo(texto: String) = atajoNoticias(texto)
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
-        val tema = args.texto("tema")?.let(::simplificar)
+        val tema = args.texto("tema")?.trim()?.ifEmpty { null }
         return try {
-            val todos = red.titulares()
-            val elegidos = (if (tema == null) todos else todos.filter { tema in simplificar(it) }).take(6)
+            val elegidos = red.titulares(tema).take(6)
             if (elegidos.isEmpty()) ResultadoHerramienta.Ok("No encontré noticias${if (tema != null) " sobre eso" else ""}.")
             else ResultadoHerramienta.Ok(elegidos.joinToString("\n"), externo = true)
         } catch (e: Exception) {

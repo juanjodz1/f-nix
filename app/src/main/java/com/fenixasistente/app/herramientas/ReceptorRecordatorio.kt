@@ -18,7 +18,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Suena un recordatorio: notificación «Fénix: ‹mensaje›» y lo dice en voz alta (si no hay una llamada). */
+/**
+ * Decir el recordatorio en voz alta solo con el timbre normal, sin «No molestar» y fuera de llamadas: en silencio
+ * o de noche basta la notificación (y no se lee en voz alta un texto privado).
+ */
+fun debeHablarRecordatorio(modoAudio: Int, modoTimbre: Int, filtro: Int): Boolean =
+    !esLlamada(modoAudio) && modoTimbre == AudioManager.RINGER_MODE_NORMAL &&
+        (filtro == NotificationManager.INTERRUPTION_FILTER_ALL || filtro == NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+
+/** Suena un recordatorio: notificación «Fénix: ‹mensaje›» y lo dice en voz alta (con el timbre normal, sin «No molestar» ni llamada). */
 class ReceptorRecordatorio : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(EXTRA_ID, -1)
@@ -30,7 +38,8 @@ class ReceptorRecordatorio : BroadcastReceiver() {
                 if (id >= 0) app.baseDatos.recordatorios().marcarHecho(id)
                 avisar(context, id, mensaje)
                 val audio = context.getSystemService(AudioManager::class.java)
-                if (!esLlamada(audio.mode)) withContext(Dispatchers.Main) {
+                val filtro = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter
+                if (debeHablarRecordatorio(audio.mode, audio.ringerMode, filtro)) withContext(Dispatchers.Main) {
                     app.voz.decir("Recordatorio: $mensaje")
                     withTimeoutOrNull(8_000) { app.voz.esperarFin() }
                 }

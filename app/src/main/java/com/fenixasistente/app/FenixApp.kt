@@ -95,7 +95,7 @@ class FenixApp : Application() {
             HerramientaBorrarNota(baseDatos.notas()),
             HerramientaRecordarDato(baseDatos.datos()),
             HerramientaQueSabes(baseDatos.datos()),
-            HerramientaRecordatorio(baseDatos.recordatorios(), ProgramadorAndroid(this)),
+            HerramientaRecordatorio(baseDatos.recordatorios(), ProgramadorAndroid(this) { appVisible.value && !pantallaBloqueada() }),
             HerramientaVerRecordatorios(baseDatos.recordatorios()),
             HerramientaAlarma(this),
             HerramientaLlamar(contactos, comunicacion, bloqueado = ::pantallaBloqueada),

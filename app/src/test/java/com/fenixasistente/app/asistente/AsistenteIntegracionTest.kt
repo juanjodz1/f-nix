@@ -100,6 +100,11 @@ class AsistenteIntegracionTest {
     @Test fun climaUsaClima() { assertEquals("clima", usada("¿Qué clima hace en Bogotá?").first) }
     @Test fun noticiasUsaNoticias() { assertEquals("noticias", usada("Dame las noticias de hoy").first) }
 
+    @Test fun recordatorioOtroDia() {
+        val (h, r) = usada("Recuérdame pasado mañana a las 9 de la mañana pagar el agua")
+        assertEquals("recordatorio", h)
+        assertTrue(r, r.startsWith("Te lo recuerdo el ") && r.contains("9:00 de la mañana"))
+    }
     @Test fun recordatorioUsaRecordatorio() { assertEquals("recordatorio", usada("Recuérdame en 10 minutos sacar la ropa").first) }
 
     @Test

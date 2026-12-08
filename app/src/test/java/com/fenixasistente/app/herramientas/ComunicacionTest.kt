@@ -13,6 +13,12 @@ class ContactosTest {
     private val juana = Contacto("Juana", "302 777 8899")
     private val todos = listOf(anaL, anaR, juana)
 
+    private val mama = Contacto("Mamá", "300 000 0001")
+    private val miAmor = Contacto("Mi Amor", "300 000 0002")
+    @Test fun miMamaEncuentraMama() = assertEquals(BusquedaContacto.Uno(mama), buscarContacto("mi mamá", todos + mama))
+    @Test fun aMiMama() = assertEquals(BusquedaContacto.Uno(mama), buscarContacto("a mi mamá", todos + mama))
+    @Test fun contactoQueEmpiezaPorMi() = assertEquals(BusquedaContacto.Uno(miAmor), buscarContacto("mi amor", todos + miAmor))
+
     @Test fun ambiguoDaVarios() = assertEquals(BusquedaContacto.Varios(listOf(anaL, anaR)), buscarContacto("ana", todos))
     @Test fun nombreCompletoGana() = assertEquals(BusquedaContacto.Uno(anaL), buscarContacto("ana lopez", todos))
     @Test fun sinTildesNiMayusculas() = assertEquals(BusquedaContacto.Uno(anaL), buscarContacto("ANA LÓPEZ", todos))

@@ -81,10 +81,15 @@ class RedTest {
         assertEquals(6, r.texto.lines().size)
     }
 
-    @Test fun noticiasPorTema() = runTest {
+    @Test fun noticiasPorTemaUsaLaBusquedaDeGoogleNoticias() = runTest {
         servidor.enqueue(MockResponse().setBody(rss))
-        val r = HerramientaNoticias(red()).ejecutar(args("tema" to "titular 3")) as ResultadoHerramienta.Ok
-        assertEquals("Titular 3 - Medio", r.texto)
+        val r = HerramientaNoticias(red()).ejecutar(args("tema" to "fútbol colombiano")) as ResultadoHerramienta.Ok
+        val pedido = servidor.takeRequest().requestUrl!!
+        assertEquals("/rss/search", pedido.encodedPath)
+        assertEquals("fútbol colombiano", pedido.queryParameter("q"))
+        assertEquals("CO", pedido.queryParameter("gl"))
+        assertEquals(6, r.texto.lines().size)
+        assertTrue(r.externo)
     }
 
     @Test fun noticiasError500() = runTest {
@@ -105,6 +110,8 @@ class AtajosRedTest {
         assertEquals(json("tema" to "Colombia"), atajoNoticias("Fénix, dame las noticias de Colombia"))
         assertEquals(null, atajoNoticias("Anota que mañana veo las noticias"))
         assertEquals(null, atajoNoticias("Abre la cámara"))
+        assertEquals(json(), atajoNoticias("Dame las noticias del día"))
+        assertEquals(json(), atajoNoticias("¿Cuáles son las noticias de esta mañana?"))
     }
 
     @Test fun clima() {
@@ -115,5 +122,11 @@ class AtajosRedTest {
         assertEquals(json(), atajoClima("¿Cómo está el clima?"))
         assertEquals(null, atajoClima("¿Cuánto tiempo falta para las 5?"))
         assertEquals(null, atajoClima("Recuérdame llevar paraguas si va a llover"))
+        assertEquals(json("ciudad" to "Bogotá"), atajoClima("¿Qué clima hace en Bogotá hoy?"))
+        assertEquals(json("ciudad" to "Medellín"), atajoClima("¿Va a llover mañana en Medellín?"))
+        assertEquals(json("ciudad" to "Cali"), atajoClima("¿Cómo está el clima en Cali, Colombia?"))
+        assertEquals(json("ciudad" to "Pasto"), atajoClima("¿Qué temperatura hace en Pasto ahora?"))
+        assertEquals(null, atajoClima("¿A qué temperatura hierve el agua?"))
+        assertEquals(null, atajoClima("Llama a mamá y dile que va a llover"))
     }
 }

@@ -34,17 +34,33 @@ fun leerHora(hora: String): LocalTime? {
     return LocalTime.of(h, min)
 }
 
+private val DIAS_SEMANA = listOf("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+
+/** «mañana» → 1, «pasado mañana» → 2, «viernes» → días hasta el próximo viernes (0 si es hoy), «hoy» → 0; otra cosa → null. */
+private fun diasHasta(dia: String, ahora: LocalDateTime): Int? {
+    val d = simplificar(dia).removePrefix("el ").removePrefix("este ").trim()
+    return when (d) {
+        "hoy" -> 0
+        "manana" -> 1
+        "pasado manana" -> 2
+        else -> DIAS_SEMANA.indexOf(d).takeIf { it >= 0 }?.let { (it - (ahora.dayOfWeek.value - 1) + 7) % 7 }
+    }
+}
+
 /**
- * Cuándo debe sonar: dentro de [minutos] (decimal positivo) o a la [hora] indicada. Si esa hora ya pasó hoy (o es
- * justo ahora), es mañana. Sin datos válidos → null.
+ * Cuándo debe sonar: dentro de [minutos] (decimal positivo) o a la [hora] indicada, opcionalmente en otro [dia]
+ * («mañana», «pasado mañana», «viernes»). Si el momento ya pasó (o es justo ahora): sin día o «hoy» → mañana; con
+ * día de la semana → la semana siguiente. Sin datos válidos → null.
  */
-fun calcularMomento(minutos: String?, hora: String?, ahora: LocalDateTime): LocalDateTime? {
+fun calcularMomento(minutos: String?, hora: String?, ahora: LocalDateTime, dia: String? = null): LocalDateTime? {
     minutos?.trim()?.replace(',', '.')?.toDoubleOrNull()?.let { m ->
         return if (m > 0 && m <= 60 * 24 * 7) ahora.plusSeconds((m * 60).roundToLong()) else null
     }
     val h = hora?.let(::leerHora) ?: return null
-    val hoy = ahora.toLocalDate().atTime(h)
-    return if (hoy.isAfter(ahora)) hoy else hoy.plusDays(1)
+    val sumar = if (dia.isNullOrBlank()) 0 else diasHasta(dia, ahora) ?: return null
+    val momento = ahora.toLocalDate().plusDays(sumar.toLong()).atTime(h)
+    if (momento.isAfter(ahora)) return momento
+    return if (sumar == 0 && dia != null && simplificar(dia) != "hoy") momento.plusDays(7) else momento.plusDays(1)
 }
 
 /** «las 3:10 de la tarde», «mañana a las 9:00 de la mañana», «la 1:30 de la tarde». */
@@ -96,23 +112,26 @@ class HerramientaRecordatorio(
 ) : Herramienta {
     override val nombre = "recordatorio"
     override val descripcion = "Crea un recordatorio: Fénix avisa con una notificación y en voz alta. Usa minutos " +
-        "(dentro de cuánto) u hora (a qué hora, HH:mm de 24 horas)."
-    override val parametros = mapOf("mensaje" to "qué recordar", "minutos" to "dentro de cuántos minutos", "hora" to "a qué hora, HH:mm")
-    override val opcionales = setOf("minutos", "hora")
+        "(dentro de cuánto) u hora (a qué hora, HH:mm de 24 horas) y, si no es hoy, dia (mañana o el día de la semana)."
+    override val parametros = mapOf(
+        "mensaje" to "qué recordar", "minutos" to "dentro de cuántos minutos", "hora" to "a qué hora, HH:mm",
+        "dia" to "mañana, pasado mañana o día de la semana",
+    )
+    override val opcionales = setOf("minutos", "hora", "dia")
     override val ejemplos = listOf(
         "Recuérdame en 10 minutos sacar la ropa" to """{"mensaje": "sacar la ropa", "minutos": "10"}""",
-        "Recuérdame a las 5 de la tarde llamar a mamá" to """{"mensaje": "llamar a mamá", "hora": "17:00"}""",
+        "Recuérdame mañana a las 5 de la tarde llamar a mamá" to """{"mensaje": "llamar a mamá", "hora": "17:00", "dia": "mañana"}""",
     )
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val mensaje = args.texto("mensaje")?.trimEnd('.') ?: return ResultadoHerramienta.Error("¿Qué quieres que te recuerde?")
         val ya = ahora()
-        val cuando = calcularMomento(args.texto("minutos"), args.texto("hora"), ya)
-            ?: return ResultadoHerramienta.Error("¿Para cuándo? Dime en cuántos minutos o a qué hora.")
+        val cuando = calcularMomento(args.texto("minutos"), args.texto("hora"), ya, args.texto("dia"))
+            ?: return ResultadoHerramienta.Error("¿Para cuándo? Dime en cuántos minutos, o qué día y a qué hora.")
         val r = Recordatorio(mensaje = mensaje, cuando = cuando.millis())
         val guardado = r.copy(id = dao.insertar(r))
         val exacto = programador.programar(guardado)
-        val aviso = if (exacto) "" else " Puede sonar unos minutos tarde: para que sea exacto, permite las alarmas de Fénix en la pantalla que te abrí."
+        val aviso = if (exacto) "" else " Puede sonar unos minutos tarde. Para que sea exacto: Ajustes de Android, Apps, Fénix, Alarmas y recordatorios."
         return ResultadoHerramienta.Ok("Te lo recuerdo ${cuandoEnVoz(cuando, ya)}.$aviso")
     }
 }
@@ -168,12 +187,20 @@ class HerramientaAlarma(private val context: Context, private val ahora: () -> L
 }
 
 /** Programa los recordatorios con AlarmManager; sin permiso de alarmas exactas usa una ventana de 10 minutos. */
-class ProgramadorAndroid(private val context: Context) : Programador {
+/**
+ * @param puedeAbrirPantalla true si Fénix está a la vista y desbloqueado: solo entonces Android deja abrir la
+ * pantalla del permiso de alarmas exactas (y se abre una sola vez por sesión, para no interrumpir cada recordatorio).
+ */
+class ProgramadorAndroid(
+    private val context: Context,
+    private val puedeAbrirPantalla: () -> Boolean = { false },
+) : Programador {
     private val alarmas = context.getSystemService(AlarmManager::class.java)
 
     override fun programar(r: Recordatorio): Boolean {
         val exacto = programarSinPedir(r)
-        if (!exacto && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching {
+        if (!exacto && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && puedeAbrirPantalla() && !yaPedido) runCatching {
+            yaPedido = true
             context.startActivity(
                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:${context.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -198,7 +225,12 @@ class ProgramadorAndroid(private val context: Context) : Programador {
         return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmas.canScheduleExactAlarms()) {
             alarmas.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.cuando, pi); true
         } else {
-            alarmas.setWindow(AlarmManager.RTC_WAKEUP, r.cuando, 10 * 60_000L, pi); false
+            // Inexacta pero también en reposo (Doze): setWindow podía esperar más de una hora con la pantalla apagada.
+            alarmas.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.cuando, pi); false
         }
+    }
+
+    private companion object {
+        @Volatile var yaPedido = false
     }
 }
