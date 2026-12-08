@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(jarvis_llama LANGUAGES C CXX)
+project(fenix_llama LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,6 @@ set(GGML_LLAMAFILE    ON  CACHE BOOL "" FORCE)
 
 add_subdirectory(llama.cpp build-llama)
 
-add_library(jarvis_llama SHARED jarvis_llama.cpp)
-target_link_libraries(jarvis_llama llama android log)
-target_compile_options(jarvis_llama PRIVATE -O3)
+add_library(fenix_llama SHARED fenix_llama.cpp)
+target_link_libraries(fenix_llama llama android log)
+target_compile_options(fenix_llama PRIVATE -O3)

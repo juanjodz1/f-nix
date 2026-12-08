@@ -5,18 +5,18 @@ plugins {
 }
 
 android {
-    namespace = "com.jarvis.movil"
+    namespace = "com.fenixasistente.app"
     // Compose actual exige compilar contra la API 37; el objetivo sigue siendo Android 16 (36).
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "com.jarvis.movil"
+        applicationId = "com.fenixasistente.app"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1"
+        versionName = "1.0.0"
 
         // El Motorola Edge 50 Fusion es arm64; no compilamos otras arquitecturas.
         ndk { abiFilters += "arm64-v8a" }
@@ -51,11 +51,11 @@ android {
         unitTests.isIncludeAndroidResources = true
         // Prueba opcional de llama.cpp en el PC (ver LlamaNativoIntegracionTest).
         unitTests.all { prueba ->
-            System.getenv("JARVIS_LIB_HOST")?.let {
+            System.getenv("FENIX_LIB_HOST")?.let {
                 prueba.systemProperty("java.library.path", it)
-                prueba.systemProperty("jarvis.libHost", it)
+                prueba.systemProperty("fenix.libHost", it)
             }
-            prueba.environment("JARVIS_MODELO", System.getenv("JARVIS_MODELO") ?: "")
+            prueba.environment("FENIX_MODELO", System.getenv("FENIX_MODELO") ?: "")
             prueba.testLogging { showStandardStreams = true }
         }
     }

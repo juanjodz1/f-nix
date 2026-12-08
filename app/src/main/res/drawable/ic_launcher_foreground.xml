@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icono de Jarvis: anillo + punto, igual que el panel del PC. Lienzo 108x108, zona segura 66x66. -->
+<!-- Icono de Fénix: anillo + llama naranja. Lienzo 108x108, zona segura 66x66. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#00000000" android:strokeColor="#5CC8D0" android:strokeWidth="4.6"
-        android:pathData="M54,36.2 a17.8,17.8 0 1,1 0,35.6 a17.8,17.8 0 1,1 0,-35.6 z" />
-    <path android:fillColor="#5CC8D0"
-        android:pathData="M54,46.2 a7.8,7.8 0 1,1 0,15.6 a7.8,7.8 0 1,1 0,-15.6 z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF7A1A" android:strokeWidth="3.6"
+        android:pathData="M54,32.6 a21.4,21.4 0 1,1 0,42.8 a21.4,21.4 0 1,1 0,-42.8 z" />
+    <path android:pathData="M54,39 C58.5,45.5 63,49 63,56.5 C63,62.3 59,66.5 54,66.5 C49,66.5 45,62.3 45,56.5 C45,52 47.8,49.5 49.6,46.6 C50.2,50 51.4,51.8 53,52.6 C52.4,48 52.8,43.6 54,39 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="66.5" android:endX="54" android:endY="39"
+                android:startColor="#FFFFD27A" android:endColor="#FFFF6A10" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFF1C8"
+        android:pathData="M54,51.5 C56.8,55 58.6,57.2 58.6,60 C58.6,62.6 56.5,64.2 54,64.2 C51.5,64.2 49.4,62.6 49.4,60 C49.4,57.8 51.4,55.6 54,51.5 Z" />
 </vector>
