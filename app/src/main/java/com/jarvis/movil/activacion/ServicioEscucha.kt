@@ -62,15 +62,18 @@ class ServicioEscucha : Service() {
         val audio = getSystemService(AudioManager::class.java)
         val enLlamada = flow {
             while (true) {
-                emit(audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION)
+                emit(esLlamada(audio.mode))
                 delay(1000)
             }
         }.distinctUntilChanged()
 
         // Decide en todo momento si el detector debe tener el micrófono.
+        var llamadaAntes = false
         alcance.launch {
             combine(app.ajustes.oyeJarvis, app.conversador.ocupado, enLlamada) { activo, ocupado, llamada ->
-                if (llamada && ocupado) app.conversador.callar()   // entra una llamada: Jarvis se calla
+                // Entra (o suena) una llamada: Jarvis se calla. Durante la llamada el chat sigue funcionando.
+                if (debeCallar(llamadaAntes, llamada, ocupado)) app.conversador.callar()
+                llamadaAntes = llamada
                 if (!activo) stopSelf()
                 debeEscuchar(Situacion(activo, ModeloVosk.listo(app.dirVosk), llamada, ocupado))
             }.distinctUntilChanged().collect { escuchar -> if (escuchar) d.empezar() else d.parar() }
@@ -82,7 +85,7 @@ class ServicioEscucha : Service() {
         alcance.launch {
             d.detecciones.collect {
                 app.conversador.precargar()
-                tono().startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+                tono()?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
                 delay(250)   // que el reconocedor no oiga el pitido
                 app.conversador.activadoPorVoz()
             }
@@ -110,7 +113,7 @@ class ServicioEscucha : Service() {
         alcance.launch { app.appVisible.collect { if (it) b.ocultar() } }
     }
 
-    private fun tono() = tono ?: ToneGenerator(AudioManager.STREAM_MUSIC, 80).also { tono = it }
+    private fun tono(): ToneGenerator? = tono ?: crearSeguro { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }?.also { tono = it }
 
     override fun onDestroy() {
         bolita?.ocultar()

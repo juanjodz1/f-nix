@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.vosk.Model
@@ -38,7 +39,17 @@ class DetectorVosk(
 
     override fun empezar() {
         if (trabajo?.isActive == true) return
-        trabajo = alcance.launch(Dispatchers.IO) { escuchar() }
+        trabajo = alcance.launch(Dispatchers.IO) {
+            // Si el micrófono o el modelo fallan, se reintenta con esperas crecientes en vez de quedarse sordo.
+            var intento = 0
+            while (isActive) {
+                when (escuchar()) {
+                    Fin.DETECTADO -> { _detecciones.tryEmit(Unit); return@launch }
+                    Fin.CANCELADO -> return@launch
+                    Fin.FALLO -> { delay(esperaReintento(intento)); intento++ }
+                }
+            }
+        }
     }
 
     override fun parar() {
@@ -52,25 +63,32 @@ class DetectorVosk(
         modelo = null
     }
 
+    private enum class Fin { DETECTADO, CANCELADO, FALLO }
+
     @SuppressLint("MissingPermission")   // el servicio solo arranca con el permiso concedido
-    private suspend fun escuchar() {
+    private suspend fun escuchar(): Fin {
         val m = modelo ?: runCatching { Model(carpetaModelo.absolutePath) }
-            .onFailure { Log.e(TAG, "no pude cargar el modelo", it) }.getOrNull()?.also { modelo = it } ?: return
+            .onFailure { Log.e(TAG, "no pude cargar el modelo", it) }.getOrNull()?.also { modelo = it } ?: return Fin.FALLO
         val minimo = AudioRecord.getMinBufferSize(HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, HZ, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(minimo, MUESTRAS_POR_TROZO * 2 * 4))
-        if (mic.state != AudioRecord.STATE_INITIALIZED) { mic.release(); Log.e(TAG, "micrófono ocupado"); return }
+        if (mic.state != AudioRecord.STATE_INITIALIZED) { mic.release(); Log.e(TAG, "micrófono ocupado"); return Fin.FALLO }
         val rec = Recognizer(m, HZ.toFloat(), GRAMATICA).apply { setWords(true) }
         val aceptador = AceptadorFrase(listOf("oye", "jarvis"), sensibilidad().umbral)
         val puerta = PuertaSonido(muestrasPorTrozo = MUESTRAS_POR_TROZO)
         var detectado = false
+        var fallo = false
         try {
             mic.startRecording()
             val buf = ShortArray(MUESTRAS_POR_TROZO)
             var estabaAbierta = false
             while (kotlin.coroutines.coroutineContext.isActive && !detectado) {
                 val n = mic.read(buf, 0, buf.size)
-                if (n <= 0) continue
+                when (clasificarLectura(n)) {
+                    Lectura.DATOS -> Unit
+                    Lectura.NADA -> continue
+                    Lectura.FALLO -> { Log.e(TAG, "error del micrófono: $n"); fallo = true; break }
+                }
                 for (t in puerta.procesar(buf.copyOf(n))) {
                     if (rec.acceptWaveForm(t, t.size) && aceptador.acepta(rec.result)) { detectado = true; break }
                 }
@@ -86,6 +104,6 @@ class DetectorVosk(
             mic.release()
             rec.close()
         }
-        if (detectado) _detecciones.tryEmit(Unit)
+        return when { detectado -> Fin.DETECTADO; fallo -> Fin.FALLO; else -> Fin.CANCELADO }
     }
 }
