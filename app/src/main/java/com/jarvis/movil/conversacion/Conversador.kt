@@ -1,7 +1,5 @@
-package com.jarvis.movil.ui
+package com.jarvis.movil.conversacion
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.jarvis.movil.asistente.EventoTurno
 import com.jarvis.movil.herramientas.AccionPendiente
 import com.jarvis.movil.herramientas.Confirmaciones
@@ -11,6 +9,7 @@ import com.jarvis.movil.voz.ResultadoOido
 import com.jarvis.movil.voz.Voz
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -40,6 +40,9 @@ private const val MAX_MENSAJES = 60
 private const val ESPERA_PRIMERA_ESCUCHA_MS = 8_000L
 private const val ESPERA_CONFIRMACION_MS = 10_000L
 
+/** Cuántas veces se activó «Oye Jarvis» hoy y cuántas terminaron sin pregunta (para medir falsas activaciones). */
+data class Contadores(val dia: LocalDate, val activaciones: Int = 0, val canceladas: Int = 0)
+
 /** Devuelve una copia con el mensaje añadido al final, conservando solo los últimos 60. */
 fun EstadoChat.conMensaje(m: Mensaje): EstadoChat = copy(mensajes = (mensajes + m).takeLast(MAX_MENSAJES))
 
@@ -48,20 +51,28 @@ fun EstadoChat.conMensaje(m: Mensaje): EstadoChat = copy(mensajes = (mensajes + 
  * unos segundos (modo conversación) por si Juan quiere seguir hablando.
  *
  * @param responder recibe lo que dijo Juan y devuelve los eventos del turno (trozos de respuesta, herramienta en uso…).
- * @param alcance solo para pruebas; en la app se usa el `viewModelScope`.
+ * Hay una sola instancia, en `JarvisApp`: la usan la pantalla de chat y la activación por «Oye Jarvis».
  */
-class ChatViewModel(
+class Conversador(
     private val oido: Oido,
     private val voz: Voz,
     private val responder: (String) -> Flow<EventoTurno>,
     private val segundosConversacion: () -> Int,
     private val faltaModelo: () -> Boolean = { false },
-    alcance: CoroutineScope? = null,
-) : ViewModel() {
-    private val alcance: CoroutineScope = alcance ?: viewModelScope
+    private val alcance: CoroutineScope,
+    private val precargarModelo: suspend () -> Unit = {},
+    private val hoy: () -> LocalDate = { LocalDate.now() },
+) {
     private val _estado = MutableStateFlow(EstadoChat())
     val estado: StateFlow<EstadoChat> = _estado.asStateFlow()
     private var trabajo: Job? = null
+
+    private val _ocupado = MutableStateFlow(false)
+    /** true desde que empieza un turno hasta que termina el modo conversación: mientras, nadie más usa el micrófono. */
+    val ocupado: StateFlow<Boolean> = _ocupado.asStateFlow()
+
+    private val _contadores = MutableStateFlow(Contadores(hoy()))
+    val contadores: StateFlow<Contadores> = _contadores.asStateFlow()
 
     init {
         revisarModelo()
@@ -79,12 +90,27 @@ class ChatViewModel(
             detener()
             return
         }
-        trabajo = alcance.launch { conversar() }
+        lanzar { conversar(porVoz = false) }
+    }
+
+    /** «Oye Jarvis»: escucha la pregunta en el acto (el tono ya sonó). Con silencio no dice nada. */
+    fun activadoPorVoz() {
+        detener()
+        contar(activacion = true)
+        lanzar { conversar(porVoz = true) }
+    }
+
+    /** El gesto de deslizar la bolita: corta todo sin decir nada. */
+    fun callar() = detener()
+
+    /** Empieza a cargar el modelo sin esperar (se llama al oír «Oye Jarvis»). */
+    fun precargar() {
+        alcance.launch { precargarModelo() }
     }
 
     fun enviarTexto(t: String) {
         detener()
-        trabajo = alcance.launch {
+        lanzar {
             agregar(true, t)
             responderYHablar(t)
             ponerEstado("listo")
@@ -97,14 +123,34 @@ class ChatViewModel(
     fun confirmar() {
         val a = tomarConfirmacion() ?: return
         detener()
-        trabajo = alcance.launch { ejecutar(a); ponerEstado("listo") }
+        lanzar { ejecutar(a); ponerEstado("listo") }
     }
 
     /** Botón «Cancelar» de la tarjeta. */
     fun cancelar() {
         tomarConfirmacion() ?: return
         detener()
-        trabajo = alcance.launch { decirYMostrar("Cancelado."); ponerEstado("listo") }
+        lanzar { decirYMostrar("Cancelado."); ponerEstado("listo") }
+    }
+
+    /**
+     * Lanza un turno y marca [ocupado] mientras dure. Se crea sin arrancar para que [trabajo] ya apunte a él
+     * cuando termine (en las pruebas puede terminar en el acto).
+     */
+    private fun lanzar(bloque: suspend () -> Unit) {
+        val j = alcance.launch(start = CoroutineStart.LAZY) { bloque() }
+        trabajo = j
+        _ocupado.value = true
+        j.invokeOnCompletion { if (trabajo === j) _ocupado.value = false }
+        j.start()
+    }
+
+    private fun contar(activacion: Boolean = false, cancelada: Boolean = false) = _contadores.update { c ->
+        val base = if (c.dia == hoy()) c else Contadores(hoy())
+        base.copy(
+            activaciones = base.activaciones + if (activacion) 1 else 0,
+            canceladas = base.canceladas + if (cancelada) 1 else 0,
+        )
     }
 
     private fun detener() {
@@ -152,7 +198,7 @@ class ChatViewModel(
         voz.esperarFin()
     }
 
-    private suspend fun conversar() {
+    private suspend fun conversar(porVoz: Boolean) {
         var primera = true
         while (true) {
             _estado.update { it.copy(escuchando = true, estado = "escuchando…") }
@@ -166,7 +212,8 @@ class ChatViewModel(
                     primera = false
                 }
                 ResultadoOido.Silencio -> {
-                    ponerEstado(if (primera) "no te escuché" else "listo")
+                    if (primera && porVoz) contar(cancelada = true)
+                    ponerEstado(if (primera && !porVoz) "no te escuché" else "listo")
                     return
                 }
                 is ResultadoOido.Error -> {

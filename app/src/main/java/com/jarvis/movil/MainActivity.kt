@@ -21,41 +21,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.jarvis.movil.llm.ModeloInfo
 import com.jarvis.movil.ui.AccionesAjustes
 import com.jarvis.movil.ui.AjustesViewModel
-import com.jarvis.movil.ui.ChatViewModel
 import com.jarvis.movil.ui.PantallaAjustes
 import com.jarvis.movil.ui.PantallaChat
 import com.jarvis.movil.ui.TemaJarvis
-import com.jarvis.movil.voz.OidoAndroid
-import com.jarvis.movil.voz.VozAndroid
-import com.jarvis.movil.asistente.Asistente
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as JarvisApp
-    private val voz by lazy { VozAndroid(applicationContext) }
-    private val asistente by lazy {
-        Asistente(
-            motor = app.motor,
-            herramientas = app.herramientas,
-            memoria = { app.memoria.recientes() },
-            hayInternet = { false },     // paso 10: herramientas con internet
-        )
-    }
-
-    // El ViewModel sobrevive a giros de pantalla; se crea una sola vez.
-    private val vm: ChatViewModel by viewModels {
-        viewModelFactory {
-            initializer {
-                ChatViewModel(
-                    oido = OidoAndroid(applicationContext),
-                    voz = voz,
-                    responder = asistente::turno,
-                    segundosConversacion = { app.segundosConversacion.value },
-                    faltaModelo = { !app.hayModelo() },
-                )
-            }
-        }
-    }
+    /** La conversación es una sola para toda la app (la comparte la activación por «Oye Jarvis»). */
+    private val vm get() = app.conversador
     private val ajustesVm: AjustesViewModel by viewModels()
 
     private val pedirMicrofono = registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
@@ -71,7 +45,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        lifecycleScope.launch { app.velocidadVoz.collect { voz.velocidad = it } }
         setContent {
             TemaJarvis {
                 var enAjustes by rememberSaveable { mutableStateOf(false) }

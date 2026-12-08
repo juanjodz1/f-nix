@@ -1,6 +1,8 @@
 package com.jarvis.movil.ui
 
 import androidx.compose.animation.core.RepeatMode
+import com.jarvis.movil.conversacion.EstadoChat
+import com.jarvis.movil.conversacion.Mensaje
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition

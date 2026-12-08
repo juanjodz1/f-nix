@@ -3,7 +3,11 @@ package com.jarvis.movil
 import android.app.Application
 import com.jarvis.movil.ajustes.Ajustes
 import com.jarvis.movil.herramientas.Herramienta
+import com.jarvis.movil.asistente.Asistente
+import com.jarvis.movil.conversacion.Conversador
 import com.jarvis.movil.datos.BaseDatos
+import com.jarvis.movil.voz.OidoAndroid
+import com.jarvis.movil.voz.VozAndroid
 import com.jarvis.movil.herramientas.HerramientaAbrirApp
 import com.jarvis.movil.herramientas.HerramientaAnotar
 import com.jarvis.movil.herramientas.HerramientaBorrarNota
@@ -65,6 +69,27 @@ class JarvisApp : Application() {
         )
     }
 
+    val voz by lazy { VozAndroid(this) }
+
+    /** La conversación única: la usan la pantalla de chat y «Oye Jarvis». Corre en el hilo principal (el reconocedor de voz lo exige). */
+    val conversador: Conversador by lazy {
+        val asistente = Asistente(
+            motor = motor,
+            herramientas = herramientas,
+            memoria = { memoria.recientes() },
+            hayInternet = { false },     // paso 10: herramientas con internet
+        )
+        Conversador(
+            oido = OidoAndroid(this),
+            voz = voz,
+            responder = asistente::turno,
+            segundosConversacion = { segundosConversacion.value },
+            faltaModelo = { !hayModelo() },
+            alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            precargarModelo = { motor.asegurarCargado() },
+        )
+    }
+
     /** Modelo elegido en Ajustes (se actualiza solo). */
     val modeloActual = MutableStateFlow(CatalogoModelos.predeterminado)
 
@@ -84,6 +109,7 @@ class JarvisApp : Application() {
         )
         segundosConversacion = ajustes.segundosConversacion.stateIn(alcance, SharingStarted.Eagerly, 7)
         velocidadVoz = ajustes.velocidadVoz.stateIn(alcance, SharingStarted.Eagerly, 1f)
+        alcance.launch { velocidadVoz.collect { voz.velocidad = it } }
         alcance.launch {
             ajustes.modeloId.collect { id ->
                 val m: ModeloInfo = CatalogoModelos.porId(id) ?: CatalogoModelos.predeterminado

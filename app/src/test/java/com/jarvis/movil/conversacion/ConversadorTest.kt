@@ -1,4 +1,4 @@
-package com.jarvis.movil.ui
+package com.jarvis.movil.conversacion
 
 import com.jarvis.movil.asistente.EventoTurno
 import com.jarvis.movil.voz.Oido
@@ -37,8 +37,8 @@ class VozFalsa : Voz {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChatViewModelTest {
-    private fun crear(oido: Oido, voz: Voz, alcance: TestScope) = ChatViewModel(
+class ConversadorTest {
+    private fun crear(oido: Oido, voz: Voz, alcance: TestScope) = Conversador(
         oido = oido, voz = voz,
         responder = { t -> flowOf(EventoTurno.Fragmento("Dijiste: "), EventoTurno.Fragmento("$t."), EventoTurno.Fin) },
         segundosConversacion = { 7 },
@@ -94,7 +94,7 @@ class ChatViewModelTest {
     @Test
     fun muestraLaHerramientaQueEstaUsando() = runTest(UnconfinedTestDispatcher()) {
         val seguir = CompletableDeferred<Unit>()
-        val vm = ChatViewModel(
+        val vm = Conversador(
             oido = OidoFalso(), voz = VozFalsa(),
             responder = {
                 flow {
@@ -121,10 +121,10 @@ class ChatViewModelTest {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChatViewModelSinModeloTest {
+class ConversadorSinModeloTest {
     @Test
     fun sinModeloAvisaQueFaltaDescargarlo() = runTest(UnconfinedTestDispatcher()) {
-        val vm = ChatViewModel(
+        val vm = Conversador(
             oido = OidoFalso(), voz = VozFalsa(), responder = { flowOf() }, segundosConversacion = { 7 },
             faltaModelo = { true }, alcance = backgroundScope,
         )
@@ -134,7 +134,7 @@ class ChatViewModelSinModeloTest {
     @Test
     fun alVolverConElModeloYaDescargadoQuitaElAviso() = runTest(UnconfinedTestDispatcher()) {
         var falta = true
-        val vm = ChatViewModel(
+        val vm = Conversador(
             oido = OidoFalso(), voz = VozFalsa(), responder = { flowOf() }, segundosConversacion = { 7 },
             faltaModelo = { falta }, alcance = backgroundScope,
         )
@@ -145,7 +145,7 @@ class ChatViewModelSinModeloTest {
 
     private class Contador { var veces = 0 }
 
-    private fun conConfirmacion(oido: Oido, voz: Voz, alcance: TestScope, c: Contador) = ChatViewModel(
+    private fun conConfirmacion(oido: Oido, voz: Voz, alcance: TestScope, c: Contador) = Conversador(
         oido = oido, voz = voz,
         responder = { _ ->
             flowOf(EventoTurno.UsandoHerramienta("borrar_nota"),
@@ -217,5 +217,83 @@ class ChatViewModelSinModeloTest {
         assertEquals(0, c.veces)
         assertEquals("Cancelado.", voz.dicho.last())
         assertEquals(null, vm.estado.value.confirmacion)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConversadorActivacionTest {
+    private var hoy = java.time.LocalDate.of(2026, 12, 8)
+
+    private fun crear(oido: Oido, voz: Voz, alcance: TestScope,
+                      responder: (String) -> kotlinx.coroutines.flow.Flow<EventoTurno> = { t -> flowOf(EventoTurno.Fragmento("Dijiste: $t."), EventoTurno.Fin) }) =
+        Conversador(oido = oido, voz = voz, responder = responder, segundosConversacion = { 7 },
+            alcance = alcance.backgroundScope, hoy = { hoy })
+
+    @Test
+    fun activadoPorVozConSilencioNoHablaYCuentaCancelada() = runTest(UnconfinedTestDispatcher()) {
+        val voz = VozFalsa(); val oido = OidoFalso(ResultadoOido.Silencio)
+        val c = crear(oido, voz, this)
+        c.activadoPorVoz(); advanceUntilIdle()
+        assertTrue(voz.dicho.isEmpty())
+        assertEquals(1, c.contadores.value.activaciones)
+        assertEquals(1, c.contadores.value.canceladas)
+        assertFalse(c.ocupado.value)
+        assertEquals("listo", c.estado.value.estado)
+    }
+
+    @Test
+    fun activadoPorVozConPreguntaResponde() = runTest(UnconfinedTestDispatcher()) {
+        val voz = VozFalsa(); val oido = OidoFalso(ResultadoOido.Texto("hola"), ResultadoOido.Silencio)
+        val c = crear(oido, voz, this)
+        c.activadoPorVoz(); advanceUntilIdle()
+        assertEquals(listOf("Dijiste: hola."), voz.dicho)
+        assertEquals(8000L, oido.llamadas.first())
+        assertEquals(1, c.contadores.value.activaciones)
+        assertEquals(0, c.contadores.value.canceladas)
+    }
+
+    @Test
+    fun ocupadoDuranteElTurno() = runTest(UnconfinedTestDispatcher()) {
+        val espera = CompletableDeferred<Unit>()
+        val c = crear(OidoFalso(ResultadoOido.Texto("hola"), ResultadoOido.Silencio), VozFalsa(), this,
+            responder = { flow { espera.await(); emit(EventoTurno.Fragmento("ya.")); emit(EventoTurno.Fin) } })
+        assertFalse(c.ocupado.value)
+        c.microfono(); advanceUntilIdle()
+        assertTrue(c.ocupado.value)
+        espera.complete(Unit); advanceUntilIdle()
+        assertFalse(c.ocupado.value)
+    }
+
+    @Test
+    fun callarCortaSinDecirNada() = runTest(UnconfinedTestDispatcher()) {
+        val espera = CompletableDeferred<Unit>()
+        val voz = VozFalsa()
+        val c = crear(OidoFalso(ResultadoOido.Texto("hola")), voz, this,
+            responder = { flow { emit(EventoTurno.Fragmento("Primera frase. ")); espera.await(); emit(EventoTurno.Fragmento("Segunda.")); emit(EventoTurno.Fin) } })
+        c.activadoPorVoz(); advanceUntilIdle()
+        assertTrue(c.ocupado.value)
+        c.callar(); advanceUntilIdle()
+        espera.complete(Unit); advanceUntilIdle()
+        assertEquals(listOf("Primera frase."), voz.dicho)
+        assertFalse(c.ocupado.value)
+    }
+
+    @Test
+    fun contadoresSeReinicianAlCambiarDeDia() = runTest(UnconfinedTestDispatcher()) {
+        val c = crear(OidoFalso(ResultadoOido.Silencio, ResultadoOido.Silencio), VozFalsa(), this)
+        c.activadoPorVoz(); advanceUntilIdle()
+        hoy = hoy.plusDays(1)
+        c.activadoPorVoz(); advanceUntilIdle()
+        assertEquals(1, c.contadores.value.activaciones)
+        assertEquals(hoy, c.contadores.value.dia)
+    }
+
+    @Test
+    fun precargarLlamaAlModeloSinBloquear() = runTest(UnconfinedTestDispatcher()) {
+        var cargas = 0
+        val c = Conversador(OidoFalso(), VozFalsa(), { flowOf(EventoTurno.Fin) }, { 7 }, alcance = backgroundScope,
+            precargarModelo = { cargas++ })
+        c.precargar(); advanceUntilIdle()
+        assertEquals(1, cargas)
     }
 }

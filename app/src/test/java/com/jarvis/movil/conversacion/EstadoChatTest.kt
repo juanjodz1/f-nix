@@ -1,4 +1,4 @@
-package com.jarvis.movil.ui
+package com.jarvis.movil.conversacion
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
