@@ -32,4 +32,24 @@ class TelefonoTest {
         assertEquals(null, atajoLinterna("Abre la cámara"))
         assertEquals(null, atajoLinterna("Apaga la linterna y abre WhatsApp y luego llama a mamá por favor ya"))
     }
+
+    @Test
+    fun atajoDeAbrirApp() {
+        assertEquals("camara", atajoAbrirApp("Abre la cámara"))
+        assertEquals("whatsapp", atajoAbrirApp("Jarvis, abre WhatsApp."))
+        assertEquals("google maps", atajoAbrirApp("ábreme la app de Google Maps"))
+        assertEquals("youtube", atajoAbrirApp("abrir youtube por favor"))
+        assertNull(atajoAbrirApp("¿Puedes abrir la cámara?"))
+        assertNull(atajoAbrirApp("Recuérdame abrir la tienda a las 8"))
+        assertNull(atajoAbrirApp("Abre"))
+        assertNull(atajoAbrirApp("abre whatsapp y mándale un mensaje a mi mamá que llego tarde"))
+    }
+
+    @Test
+    fun reconoceLaCamara() {
+        assertEquals(true, esCamara("Cámara"))
+        assertEquals(true, esCamara("la camara"))
+        assertEquals(true, esCamara("camera"))
+        assertEquals(false, esCamara("Google Maps"))
+    }
 }

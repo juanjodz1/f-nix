@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.provider.MediaStore
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.text.Normalizer
@@ -72,23 +73,48 @@ class HerramientaLinterna(private val context: Context) : Herramienta {
     }
 }
 
+private val ORDEN_ABRIR = Regex("^(?:jarvis )?(?:abre|abreme|abrir|abri|abra|lanza|inicia) (?:(?:la|el) )?(?:(?:app|aplicacion) (?:de )?)?(.+?)(?: por favor)?$")
+
+/** «Abre la cámara» → «camara». Preguntas, frases largas o con varias órdenes → null (decide el modelo). */
+fun atajoAbrirApp(t: String): String? {
+    if ('?' in t) return null
+    val s = simplificar(t).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+    val app = ORDEN_ABRIR.matchEntire(s)?.groupValues?.get(1)?.trim() ?: return null
+    val palabras = app.split(" ")
+    return if (app.isEmpty() || palabras.size > 3 || "y" in palabras) null else app
+}
+
+/** La cámara se abre con su intent propio: el nombre de la app cambia según la marca (Cámara, Camera, Moto Camera…). */
+fun esCamara(nombre: String): Boolean =
+    simplificar(nombre).removePrefix("la ").removePrefix("el ").trim() in setOf("camara", "camera", "camara de fotos")
+
 class HerramientaAbrirApp(private val context: Context) : Herramienta {
     override val nombre = "abrir_app"
     override val descripcion = "Abre una aplicación instalada en el teléfono."
     override val parametros = mapOf("nombre" to "nombre de la app, p. ej. WhatsApp o Cámara")
     override val ejemplos = listOf("Abre YouTube" to """{"nombre": "YouTube"}""")
+    override fun atajo(texto: String) = atajoAbrirApp(texto)?.let { JsonObject(mapOf("nombre" to JsonPrimitive(it))) }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val nombre = args.texto("nombre") ?: return ResultadoHerramienta.Error("¿Qué aplicación abro?")
         val pm = context.packageManager
+        if (esCamara(nombre)) {
+            val camara = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (camara.resolveActivity(pm) != null) return lanzar(camara, "la cámara")
+        }
         val lanzables = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
         val paquete = mejorCoincidencia(nombre, lanzables)
             ?: return ResultadoHerramienta.Error("No encontré la aplicación $nombre.")
         val intent = pm.getLaunchIntentForPackage(paquete)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?: return ResultadoHerramienta.Error("No pude abrir $nombre.")
+        return lanzar(intent, lanzables.first { it.second == paquete }.first)
+    }
+
+    private fun lanzar(intent: Intent, etiqueta: String): ResultadoHerramienta = try {
         context.startActivity(intent)
-        val etiqueta = lanzables.first { it.second == paquete }.first
-        return ResultadoHerramienta.Ok("Abriendo $etiqueta.")
+        ResultadoHerramienta.Ok("Abriendo $etiqueta.")
+    } catch (e: Exception) {
+        ResultadoHerramienta.Error("No pude abrir $etiqueta: ${e.message ?: e.javaClass.simpleName}")
     }
 }
