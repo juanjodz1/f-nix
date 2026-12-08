@@ -75,6 +75,11 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
     val oye: StateFlow<EstadoDespertar> = _oye.asStateFlow()
     private var trabajoDetector: Job? = null
 
+    // Antes del init: el init llama a refrescar(), que lo usa (declarado después era null → la app se cerraba).
+    private val _permisoContactos = MutableStateFlow(false)
+    /** Fénix puede leer los contactos (para llamar, SMS y WhatsApp por voz). */
+    val permisoContactos: StateFlow<Boolean> = _permisoContactos.asStateFlow()
+
     init {
         viewModelScope.launch { j.modeloActual.collect { refrescar() } }
         viewModelScope.launch { j.ajustes.despertarVoz.collect { a -> _oye.update { it.copy(activo = a) } } }
@@ -142,10 +147,6 @@ class AjustesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** También al volver a la app (p. ej. desde la pantalla del permiso «Mostrar sobre otras apps»). */
-    private val _permisoContactos = MutableStateFlow(false)
-    /** Fénix puede leer los contactos (para llamar, SMS y WhatsApp por voz). */
-    val permisoContactos: StateFlow<Boolean> = _permisoContactos.asStateFlow()
-
     fun refrescar() {
         _permisoContactos.value = androidx.core.content.ContextCompat.checkSelfPermission(
             getApplication(), android.Manifest.permission.READ_CONTACTS,
