@@ -15,7 +15,9 @@ import com.fenixasistente.app.llm.Descargador
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
+import com.fenixasistente.pc.herramientas.HerramientaVolumen
 import com.fenixasistente.pc.motor.GestorModelo
+import com.fenixasistente.pc.sistema.ComandosReales
 import com.fenixasistente.pc.motor.LanzadorReal
 import com.fenixasistente.pc.motor.MotorServidor
 import com.fenixasistente.pc.sistema.Rutas
@@ -63,7 +65,11 @@ fun main() {
     motor = MotorServidor(gestor::binario, gestor::modelo, { gestor.info }, LanzadorReal(Rutas.registroServidor), cliente, alcance)
     // Carga el modelo de una vez, para que la primera pregunta no espere.
     alcance.launch { motor.asegurarCargado() }
-    val asistente = Asistente(motor, herramientas = emptyList(), memoria = { emptyList() }, hayInternet = { true })
+    val comandos = ComandosReales()
+    val herramientas = listOf(
+        HerramientaVolumen(comandos),
+    )
+    val asistente = Asistente(motor, herramientas = herramientas, memoria = { emptyList() }, hayInternet = { true })
     val conversador = Conversador(
         oido = OidoNinguno, voz = VozMuda, responder = asistente::turno, segundosConversacion = { 0 }, alcance = alcance,
         precargarModelo = { motor.asegurarCargado() },

@@ -1,0 +1,93 @@
+package com.fenixasistente.pc.herramientas
+
+import com.fenixasistente.app.herramientas.Herramienta
+import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.simplificar
+import com.fenixasistente.app.herramientas.texto
+import com.fenixasistente.pc.sistema.Comandos
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.util.Locale
+
+private const val SALIDA = "@DEFAULT_AUDIO_SINK@"
+private const val PASO = 10
+
+/** «Volume: 0.45 [MUTED]» → (45, true). */
+fun parsearVolumen(salida: String): Pair<Int, Boolean>? {
+    val m = Regex("""Volume:\s*([0-9.]+)""").find(salida) ?: return null
+    val v = m.groupValues[1].toDoubleOrNull() ?: return null
+    return Math.round(v * 100).toInt() to salida.contains("[MUTED]")
+}
+
+private fun args(accion: String, nivel: Int? = null) = JsonObject(
+    buildMap { put("accion", JsonPrimitive(accion)); nivel?.let { put("nivel", JsonPrimitive(it.toString())) } },
+)
+
+/** Órdenes claras de volumen sin pasar por el modelo; preguntas o frases largas → null. */
+fun atajoVolumen(t: String): JsonObject? {
+    if ('?' in t) return null
+    val s = simplificar(t).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim().removePrefix("fenix ")
+    val p = s.split(" ")
+    if (p.size > 7) return null
+    val hablaDeVolumen = "volumen" in p
+    if (hablaDeVolumen) Regex("""\b(\d{1,3})\b""").find(s)?.let { return args("fijar", it.groupValues[1].toInt()) }
+    if (Regex("^(silencia\\w*|silencio|mutea\\w*|quita(le)? el (sonido|audio))( todo)?( por favor)?$").matches(s)) return args("silenciar")
+    if (Regex("^(activa|devuelve|pon|quita) (el )?(sonido|audio|silencio)( por favor)?$").matches(s) || s.startsWith("desmutea")) {
+        return args("activar")
+    }
+    if (!hablaDeVolumen) return null
+    return when {
+        p.any { it.startsWith("sub") } || "mas" in p -> args("subir")
+        p.any { it.startsWith("baj") } || "menos" in p -> args("bajar")
+        else -> null
+    }
+}
+
+/** Volumen del PC con PipeWire (`wpctl`). Nunca pasa de 100 %. */
+class HerramientaVolumen(private val comandos: Comandos) : Herramienta {
+    override val nombre = "volumen"
+    override val descripcion = "Sube, baja, silencia o fija el volumen del computador, o dice en cuánto está."
+    override val parametros = mapOf(
+        "accion" to "subir, bajar, silenciar, activar, fijar o consultar",
+        "nivel" to "solo con fijar: de 0 a 100",
+    )
+    override val opcionales = setOf("nivel")
+    override val ejemplos = listOf(
+        "Súbele al volumen" to """{"accion": "subir"}""",
+        "Pon el volumen en 40" to """{"accion": "fijar", "nivel": "40"}""",
+    )
+    override fun atajo(texto: String) = atajoVolumen(texto)
+
+    override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
+        val accion = args.texto("accion")?.lowercase() ?: return ResultadoHerramienta.Error("¿Subo o bajo el volumen?")
+        val pasos: List<Array<String>> = when (accion) {
+            "subir" -> listOf(fijarCon("$PASO%+"), mute(false))
+            "bajar" -> listOf(fijarCon("$PASO%-"))
+            "silenciar" -> listOf(mute(true))
+            "activar" -> listOf(mute(false))
+            "fijar" -> {
+                val n = args.texto("nivel")?.filter { it.isDigit() }?.toIntOrNull()
+                    ?: return ResultadoHerramienta.Error("¿A qué nivel pongo el volumen? Dime un número de 0 a 100.")
+                listOf(fijarCon(String.format(Locale.ROOT, "%.2f", n.coerceIn(0, 100) / 100.0)), mute(false))
+            }
+            "consultar" -> emptyList()
+            else -> return ResultadoHerramienta.Error("No entendí qué hacer con el volumen.")
+        }
+        for (p in pasos) {
+            val r = comandos.correr(*p)
+            if (r.codigo == 127) return ResultadoHerramienta.Error("No encontré wpctl: el volumen necesita PipeWire.")
+            if (r.codigo != 0) return ResultadoHerramienta.Error("No pude cambiar el volumen.")
+        }
+        if (accion == "silenciar") return ResultadoHerramienta.Ok("Silenciado.")
+        val leido = comandos.correr("wpctl", "get-volume", SALIDA)
+        if (leido.codigo == 127) return ResultadoHerramienta.Error("No encontré wpctl: el volumen necesita PipeWire.")
+        val (nivel, mudo) = parsearVolumen(leido.texto) ?: return ResultadoHerramienta.Ok("Listo.")
+        return ResultadoHerramienta.Ok(
+            if (accion == "consultar") "El volumen está al $nivel %${if (mudo) ", silenciado" else ""}."
+            else "Volumen al $nivel %.",
+        )
+    }
+
+    private fun fijarCon(valor: String) = arrayOf("wpctl", "set-volume", "-l", "1.0", SALIDA, valor)
+    private fun mute(si: Boolean) = arrayOf("wpctl", "set-mute", SALIDA, if (si) "1" else "0")
+}
