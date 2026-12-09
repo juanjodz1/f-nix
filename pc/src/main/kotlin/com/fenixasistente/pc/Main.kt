@@ -15,7 +15,10 @@ import com.fenixasistente.app.llm.Descargador
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
+import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
 import com.fenixasistente.pc.herramientas.HerramientaVolumen
+import com.fenixasistente.pc.herramientas.carpetasDeApps
+import com.fenixasistente.pc.herramientas.leerApps
 import com.fenixasistente.pc.motor.GestorModelo
 import com.fenixasistente.pc.sistema.ComandosReales
 import com.fenixasistente.pc.motor.LanzadorReal
@@ -68,6 +71,7 @@ fun main() {
     val comandos = ComandosReales()
     val herramientas = listOf(
         HerramientaVolumen(comandos),
+        HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos),
     )
     val asistente = Asistente(motor, herramientas = herramientas, memoria = { emptyList() }, hayInternet = { true })
     val conversador = Conversador(
