@@ -1,0 +1,29 @@
+// Fénix para PC (Linux/GNOME). Ejecutar: fish pc/fenix.fish  (o ./gradlew :pc:run)
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose.multiplatform)
+}
+
+kotlin { jvmToolchain(21) }
+
+dependencies {
+    implementation(project(":nucleo"))
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation(libs.kotlinx.coroutines.swing)
+    // Para pedirle a GNOME (vía X11) que muestre la bolita en todos los escritorios.
+    implementation(libs.jna.platform)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.fenixasistente.pc.MainKt"
+        // Dibujo sin OpenGL: con OpenGL la JVM se cierra (SIGABRT) en la NVIDIA de Juan.
+        jvmArgs += listOf("-Dskiko.renderApi=SOFTWARE_FAST")
+    }
+}
