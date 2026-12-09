@@ -16,6 +16,7 @@ import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
+import com.fenixasistente.pc.herramientas.HerramientaMusica
 import com.fenixasistente.pc.herramientas.HerramientaVolumen
 import com.fenixasistente.pc.herramientas.carpetasDeApps
 import com.fenixasistente.pc.herramientas.leerApps
@@ -72,6 +73,7 @@ fun main() {
     val herramientas = listOf(
         HerramientaVolumen(comandos),
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos),
+        HerramientaMusica(comandos),
     )
     val asistente = Asistente(motor, herramientas = herramientas, memoria = { emptyList() }, hayInternet = { true })
     val conversador = Conversador(
