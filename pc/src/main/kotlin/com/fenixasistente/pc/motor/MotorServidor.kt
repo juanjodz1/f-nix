@@ -1,0 +1,203 @@
+package com.fenixasistente.pc.motor
+
+import com.fenixasistente.app.llm.EstadoMotor
+import com.fenixasistente.app.llm.ModeloInfo
+import com.fenixasistente.app.llm.MotorLlm
+import com.fenixasistente.app.llm.MotorNoDisponible
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.io.IOException
+import java.net.ServerSocket
+import java.util.concurrent.TimeUnit
+
+/** El proceso llama-server en marcha. */
+interface ProcesoServidor {
+    val vivo: Boolean
+    val puerto: Int
+    fun detener()
+}
+
+/** Arranca llama-server; en los tests se reemplaza por uno falso. */
+fun interface LanzadorServidor {
+    fun lanzar(binario: File, modelo: File, puerto: Int): ProcesoServidor
+}
+
+const val MENSAJE_SIN_SERVIDOR =
+    "Me falta llama-server, el programa que mueve el modelo. En una terminal corre: fish ~/f-nix/pc/instalar-llama.fish"
+const val MENSAJE_SIN_MODELO = "Falta descargar el modelo: usa el botón «Descargar modelo» del globo."
+const val MENSAJE_CAIDO = "Uy, se me cayó el modelo; lo reinicio. Pregúntame otra vez en un momento."
+private const val CONTEXTO = 4096
+private const val INACTIVIDAD_MS = 30 * 60 * 1000L
+
+/**
+ * [MotorLlm] del PC: arranca `llama-server` (llama.cpp con la tarjeta gráfica) y le habla por HTTP en 127.0.0.1.
+ * Se carga la primera vez que hace falta y se libera tras 30 minutos sin uso (devuelve la memoria de la tarjeta).
+ * Si el proceso se cae, lo dice una vez y lo vuelve a arrancar en la siguiente pregunta.
+ */
+class MotorServidor(
+    private val binario: () -> File?,
+    private val modelo: () -> File?,
+    private val info: () -> ModeloInfo,
+    private val lanzador: LanzadorServidor,
+    cliente: OkHttpClient,
+    private val alcance: CoroutineScope,
+    private val sondeoMs: Long = 500,
+    private val esperaArranqueMs: Long = 120_000,
+) : MotorLlm {
+    // Sin reintentos silenciosos: si el servidor se cae, hay que saberlo (y no generar dos veces).
+    private val cliente = cliente.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false).build()
+    private val _estado = MutableStateFlow<EstadoMotor>(EstadoMotor.SinModelo)
+    override val estado: StateFlow<EstadoMotor> = _estado.asStateFlow()
+    private val candado = Mutex()
+    private var proceso: ProcesoServidor? = null
+    private var temporizador: Job? = null
+
+    override suspend fun asegurarCargado(): Boolean = candado.withLock { cargarSinCandado() }
+
+    private suspend fun cargarSinCandado(): Boolean {
+        proceso?.let { if (it.vivo) return true else proceso = null }
+        val bin = binario()
+        if (bin == null) { _estado.value = EstadoMotor.Fallo(MENSAJE_SIN_SERVIDOR); return false }
+        val mod = modelo()
+        if (mod == null) { _estado.value = EstadoMotor.SinModelo; return false }
+        _estado.value = EstadoMotor.Cargando
+        val p = withContext(Dispatchers.IO) {
+            runCatching { lanzador.lanzar(bin, mod, puertoLibre()) }.getOrNull()
+        }
+        if (p == null || !esperarSalud(p)) {
+            p?.detener()
+            _estado.value = EstadoMotor.Fallo("No pude arrancar el modelo. Mira el registro: ~/.local/share/fenix/llama-server.log")
+            return false
+        }
+        proceso = p
+        _estado.value = EstadoMotor.Listo(info(), 0f)
+        return true
+    }
+
+    private suspend fun esperarSalud(p: ProcesoServidor): Boolean = withContext(Dispatchers.IO) {
+        val limite = System.currentTimeMillis() + esperaArranqueMs
+        val peticion = Request.Builder().url("http://127.0.0.1:${p.puerto}/health").build()
+        while (System.currentTimeMillis() < limite && p.vivo) {
+            val ok = runCatching { cliente.newCall(peticion).execute().use { it.code == 200 } }.getOrDefault(false)
+            if (ok) return@withContext true
+            delay(sondeoMs)
+        }
+        false
+    }
+
+    override fun generar(prompt: String, gramatica: String?, maxTokens: Int): Flow<String> = channelFlow {
+        candado.withLock {
+            if (!cargarSinCandado()) {
+                throw MotorNoDisponible(
+                    when (val e = _estado.value) {
+                        is EstadoMotor.Fallo -> e.mensaje
+                        EstadoMotor.SinModelo -> MENSAJE_SIN_MODELO
+                        else -> "el modelo no está listo"
+                    },
+                )
+            }
+            temporizador?.cancel()
+            val p = proceso!!
+            val cuerpo = buildJsonObject {
+                put("prompt", prompt)
+                put("n_predict", maxTokens)
+                put("stream", true)
+                put("cache_prompt", true)
+                // Igual que el celular: top-p 0.9 y temperatura 0.3.
+                put("temperature", 0.3)
+                put("top_p", 0.9)
+                put("top_k", 0)
+                put("min_p", 0.0)
+                if (gramatica != null) put("grammar", JsonPrimitive(gramatica))
+            }.toString()
+            val peticion = Request.Builder().url("http://127.0.0.1:${p.puerto}/completion")
+                .post(cuerpo.toRequestBody("application/json".toMediaType())).build()
+            val inicio = System.nanoTime()
+            var trozos = 0
+            try {
+                cliente.newCall(peticion).execute().use { resp ->
+                    if (resp.code != 200) throw MotorNoDisponible("El modelo respondió con un error (${resp.code}).")
+                    val fuente = resp.body.source()
+                    while (isActive) {
+                        val linea = fuente.readUtf8Line() ?: break
+                        val f = parsearSse(linea) ?: continue
+                        if (f.texto.isNotEmpty()) { send(f.texto); trozos++ }
+                        if (f.fin) break
+                    }
+                }
+            } catch (e: IOException) {
+                if (!p.vivo) {
+                    proceso = null
+                    p.detener()
+                    _estado.value = EstadoMotor.Fallo(MENSAJE_CAIDO)
+                    throw MotorNoDisponible(MENSAJE_CAIDO)
+                }
+                throw MotorNoDisponible("Perdí la conexión con el modelo: ${e.message ?: "sin detalle"}")
+            }
+            val segundos = (System.nanoTime() - inicio) / 1e9f
+            if (trozos > 0 && segundos > 0f) _estado.value = EstadoMotor.Listo(info(), trozos / segundos)
+            programarLiberacion()
+        }
+    }.flowOn(Dispatchers.IO)
+
+    override fun liberar() {
+        temporizador?.cancel()
+        alcance.launch {
+            candado.withLock {
+                proceso?.detener()
+                proceso = null
+                _estado.value = EstadoMotor.SinModelo
+            }
+        }
+    }
+
+    private fun programarLiberacion() {
+        temporizador?.cancel()
+        temporizador = alcance.launch { delay(INACTIVIDAD_MS); liberar() }
+    }
+
+    private fun puertoLibre(): Int = ServerSocket(0).use { it.localPort }
+}
+
+/** Lanza el llama-server de verdad, con el registro en [registro]. */
+class LanzadorReal(private val registro: File) : LanzadorServidor {
+    override fun lanzar(binario: File, modelo: File, puerto: Int): ProcesoServidor {
+        registro.parentFile?.mkdirs()
+        val proc = ProcessBuilder(
+            binario.path, "-m", modelo.path, "--host", "127.0.0.1", "--port", puerto.toString(),
+            "-c", CONTEXTO.toString(), "-ngl", "99",
+        ).redirectErrorStream(true).redirectOutput(registro).start()
+        val gancho = Thread { proc.destroy() }
+        Runtime.getRuntime().addShutdownHook(gancho)
+        return object : ProcesoServidor {
+            override val vivo get() = proc.isAlive
+            override val puerto = puerto
+            override fun detener() {
+                proc.destroy()
+                if (!proc.waitFor(5, TimeUnit.SECONDS)) proc.destroyForcibly()
+                runCatching { Runtime.getRuntime().removeShutdownHook(gancho) }
+            }
+        }
+    }
+}

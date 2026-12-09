@@ -23,6 +23,18 @@ object CatalogoModelos {
         bytes = 1_117_320_736L,
         sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
     )
+    /**
+     * Solo para Fénix en el PC (no sale en los Ajustes del celular): ve imágenes y cabe en 8 GB de VRAM.
+     * Apache 2.0. El proyector de visión (mmproj) se suma en la etapa 3.
+     */
+    val QWEN_VL_7B = ModeloInfo(
+        id = "qwen2.5-vl-7b",
+        nombre = "Qwen2.5-VL 7B",
+        archivo = "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+        url = "https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+        bytes = 4_683_072_032L,
+        sha256 = "9258bf05b12686d097ff3b6b18d968ab393649780aa2b3cd67fec43d50554392",
+    )
     val todos = listOf(QWEN_1_5B)
     val predeterminado = QWEN_1_5B
     fun porId(id: String): ModeloInfo? = todos.firstOrNull { it.id == id }

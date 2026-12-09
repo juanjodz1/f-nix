@@ -10,11 +10,16 @@ import com.fenixasistente.app.asistente.Asistente
 import com.fenixasistente.app.bolita.estadoBolita
 import com.fenixasistente.app.conversacion.Conversador
 import com.fenixasistente.app.llm.EstadoMotor
-import com.fenixasistente.app.llm.MotorLlm
-import com.fenixasistente.app.llm.MotorNoDisponible
+import com.fenixasistente.app.llm.CatalogoModelos
+import com.fenixasistente.app.llm.Descargador
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
+import com.fenixasistente.pc.motor.GestorModelo
+import com.fenixasistente.pc.motor.LanzadorReal
+import com.fenixasistente.pc.motor.MotorServidor
+import com.fenixasistente.pc.sistema.Rutas
+import com.fenixasistente.pc.ventanas.AvisoModelo
 import com.fenixasistente.pc.ventanas.Globo
 import com.fenixasistente.pc.ventanas.LADO_BOLITA
 import com.fenixasistente.pc.ventanas.TAMANO_GLOBO
@@ -24,10 +29,8 @@ import com.fenixasistente.pc.ventanas.posicionGlobo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.Rectangle
@@ -48,27 +51,31 @@ object VozMuda : Voz {
     override var velocidad = 1f
 }
 
-/** Motor provisional hasta tener llama-server. */
-private object MotorSinModelo : MotorLlm {
-    override val estado: StateFlow<EstadoMotor> = MutableStateFlow(EstadoMotor.SinModelo)
-    override suspend fun asegurarCargado() = false
-    override fun generar(prompt: String, gramatica: String?, maxTokens: Int): Flow<String> =
-        flow { throw MotorNoDisponible("Aún no tengo modelo.") }
-    override fun liberar() {}
-}
-
 fun main() {
     println("Fénix para PC · sesión ${System.getenv("XDG_SESSION_TYPE")} · dibujo ${System.getProperty("skiko.renderApi")}")
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val asistente = Asistente(MotorSinModelo, herramientas = emptyList(), memoria = { emptyList() }, hayInternet = { true })
+    val cliente = OkHttpClient()
+    lateinit var motor: MotorServidor
+    val gestor = GestorModelo(
+        Descargador(Rutas.modelos, cliente), CatalogoModelos.QWEN_VL_7B, Rutas.llamaServer, alcance,
+        alTerminar = { alcance.launch { motor.asegurarCargado() } },
+    )
+    motor = MotorServidor(gestor::binario, gestor::modelo, { gestor.info }, LanzadorReal(Rutas.registroServidor), cliente, alcance)
+    // Carga el modelo de una vez, para que la primera pregunta no espere.
+    alcance.launch { motor.asegurarCargado() }
+    val asistente = Asistente(motor, herramientas = emptyList(), memoria = { emptyList() }, hayInternet = { true })
     val conversador = Conversador(
         oido = OidoNinguno, voz = VozMuda, responder = asistente::turno, segundosConversacion = { 0 }, alcance = alcance,
+        precargarModelo = { motor.asegurarCargado() },
+        modeloListo = { motor.estado.value is EstadoMotor.Listo },
     )
     val pantalla: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
     val inicio = Point(pantalla.x + pantalla.width - LADO_BOLITA - MARGEN, pantalla.y + pantalla.height - LADO_BOLITA - MARGEN)
 
     application {
         val chat by conversador.estado.collectAsState()
+        val progreso by gestor.progreso.collectAsState()
+        val estadoMotor by motor.estado.collectAsState()
         var abierto by remember { mutableStateOf(false) }
         var bolita by remember { mutableStateOf(Rectangle(inicio.x, inicio.y, LADO_BOLITA, LADO_BOLITA)) }
         VentanaBolita(
@@ -85,7 +92,11 @@ fun main() {
                 confirmar = conversador::confirmar,
                 cancelar = conversador::cancelar,
                 cerrar = { abierto = false },
-            )
+            ) {
+                // Se reevalúa cuando cambia el estado del motor o de la descarga.
+                estadoMotor.hashCode()
+                AvisoModelo(gestor.binario() != null, gestor.modelo() != null, progreso, gestor.info.bytes / 1_000_000, gestor::descargar)
+            }
         }
     }
 }
