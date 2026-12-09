@@ -12,8 +12,11 @@ sudo pacman -S --needed cmake gcc make vulkan-headers vulkan-icd-loader shaderc;
     echo "No pude instalar los paquetes. Copia el error y pásamelo."; exit 1
 end
 
-echo "2/4 · Código de llama.cpp…"
-git -C $repo submodule update --init app/src/main/cpp/llama.cpp; or exit 1
+echo "2/4 · Código de llama.cpp (unos 45 MB)…"
+# Solo la versión que usa Fénix, sin toda la historia (que pesa cientos de MB).
+git -C $repo submodule update --init --depth 1 --progress app/src/main/cpp/llama.cpp; or begin
+    echo "No pude bajar llama.cpp. Copia el error y pásamelo."; exit 1
+end
 
 echo "3/4 · Compilando (unos minutos)…"
 cmake -B $obra -S $fuente -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF; or exit 1
