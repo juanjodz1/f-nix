@@ -61,11 +61,28 @@ fun interface FabricaReconocedor {
     fun crear(): Reconocedor?
 }
 
+/** setlocale de la biblioteca de C. */
+private interface BibliotecaC : com.sun.jna.Library {
+    fun setlocale(categoria: Int, idioma: String?): String?
+}
+
+private const val LC_NUMERIC = 1   // glibc
+
+/**
+ * Vosk arma su JSON con la configuración regional de C: con el sistema en español escribe «"conf" : 0,95» (coma
+ * decimal), que no es JSON, y cada resultado se perdía en silencio. Los números de C pasan a llevar punto; el resto
+ * del idioma (fechas, textos) no cambia, y Java no usa esta configuración para sus números.
+ */
+fun numerosConPunto() {
+    runCatching { com.sun.jna.Native.load("c", BibliotecaC::class.java).setlocale(LC_NUMERIC, "C") }
+}
+
 /** Vosk de verdad con la gramática cerrada de «Fénix, despierta». El modelo se carga una vez. */
 class FabricaVosk(private val carpeta: File, private val registro: (String) -> Unit = {}) : FabricaReconocedor {
     private var modelo: Model? = null
 
     override fun crear(): Reconocedor? {
+        numerosConPunto()
         val m = modelo ?: runCatching {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             Model(carpeta.absolutePath)
