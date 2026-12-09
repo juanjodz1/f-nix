@@ -88,6 +88,8 @@ fun Globo(
     cancelar: () -> Unit,
     cerrar: () -> Unit,
     abrirAjustes: (() -> Unit)? = null,
+    /** Botón 🎤: escuchar (o cortar si ya escucha o habla). null = sin botón. */
+    microfono: (() -> Unit)? = null,
     extra: @Composable () -> Unit = {},
 ) {
     Column(
@@ -96,7 +98,7 @@ fun Globo(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Fénix", color = Colores.texto, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            val etiqueta = etiquetaBolita(estado).ifEmpty { estado.estado.takeIf { it != "listo" }.orEmpty() }
+            val etiqueta = etiquetaBolita(estado).ifEmpty { estado.estado.takeIf { it != "listo" && avisoVoz(it) == null }.orEmpty() }
             Text("  $etiqueta", color = Colores.suave, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
             if (abrirAjustes != null) Boton("⚙", abrirAjustes)
             Boton("✕", cerrar)
@@ -107,7 +109,7 @@ fun Globo(
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = lista, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (estado.mensajes.isEmpty()) item {
-                Text("Escríbeme algo: «sube el volumen», «abre Firefox», «¿qué suena?»…", color = Colores.suave, fontSize = 13.sp)
+                Text("Escríbeme o toca 🎤: «sube el volumen», «abre Firefox», «¿qué suena?»…", color = Colores.suave, fontSize = 13.sp)
             }
             items(estado.mensajes) { Burbuja(it) }
         }
@@ -123,10 +125,15 @@ fun Globo(
                 }
             }
         }
+        // Un fallo de voz trae instrucciones («corre fish …»): va entero, no en la etiqueta de una línea.
+        avisoVoz(estado.estado)?.let { Text(it, color = Colores.suave, fontSize = 12.sp) }
         extra()
-        CajaTexto(enviar)
+        CajaTexto(enviar, microfono, estado.escuchando)
     }
 }
+
+/** El mensaje de un fallo de voz del Conversador («voz: …»), o null si el estado es otro. */
+fun avisoVoz(estado: String): String? = estado.removePrefix("voz: ").takeIf { it != estado }
 
 @Composable
 private fun Burbuja(m: Mensaje) {
@@ -141,7 +148,7 @@ private fun Burbuja(m: Mensaje) {
 }
 
 @Composable
-private fun CajaTexto(enviar: (String) -> Unit) {
+private fun CajaTexto(enviar: (String) -> Unit, microfono: (() -> Unit)?, escuchando: Boolean) {
     var texto by remember { mutableStateOf("") }
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
@@ -162,6 +169,7 @@ private fun CajaTexto(enviar: (String) -> Unit) {
             )
         }
         Spacer(Modifier.padding(4.dp))
+        if (microfono != null) Boton("🎤", microfono, if (escuchando) Colores.fuego else Colores.suave)
         Boton("➤", ::mandar, Colores.primario)
     }
 }

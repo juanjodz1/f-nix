@@ -1,5 +1,6 @@
 package com.fenixasistente.pc.ajustes
 
+import com.fenixasistente.app.activacion.Sensibilidad
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -18,6 +19,25 @@ class AjustesPcTest {
         assertEquals(a, cargar(f))
         f.writeText("{roto")
         assertEquals(AjustesPc(), cargar(f))
+    }
+
+    @Test fun ajustesViejosCarganConVoz() {
+        val f = File(tmp.root, "ajustes.json")
+        f.writeText("{\"nombre\":\"Juan\",\"ciudad\":\"Cali\",\"arrancarConSesion\":false}")
+        val a = cargar(f)
+        assertEquals("Juan", a.nombre)
+        assertTrue(a.escucharFrase)
+        assertEquals(Sensibilidad.MEDIA, a.sensibilidad)
+        assertTrue(a.responderEnVoz)
+    }
+
+    @Test fun ajustesDeVozIdaYVuelta() {
+        val f = File(tmp.root, "ajustes.json")
+        val a = AjustesPc(escucharFrase = false, sensibilidad = Sensibilidad.ALTA, responderEnVoz = false)
+        guardar(f, a)
+        assertEquals(a, cargar(f))
+        f.writeText("{\"sensibilidad\":\"RARA\"}")
+        assertEquals(Sensibilidad.MEDIA, cargar(f).sensibilidad)
     }
 
     @Test fun autoarranqueApuntaAlRepo() {

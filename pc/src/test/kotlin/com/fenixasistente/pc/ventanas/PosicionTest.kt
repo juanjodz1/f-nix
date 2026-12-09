@@ -24,3 +24,13 @@ class PosicionTest {
         assertEquals(0, p.x)
     }
 }
+
+class AvisoVozTest {
+    @org.junit.Test fun falloDeVozSeMuestraEntero() {
+        org.junit.Assert.assertEquals(
+            com.fenixasistente.pc.voz.MENSAJE_SIN_VOZ,
+            avisoVoz("voz: ${com.fenixasistente.pc.voz.MENSAJE_SIN_VOZ}"),
+        )
+        org.junit.Assert.assertNull(avisoVoz("escuchando…"))
+    }
+}

@@ -62,3 +62,26 @@ class VozPiperTest {
         assertEquals(0L, vivos)
     }
 }
+
+class VozOpcionalTest {
+    private class VozAnotada : com.fenixasistente.app.voz.Voz {
+        val dichas = mutableListOf<String>()
+        var calladas = 0
+        override fun decir(frase: String) { dichas += frase }
+        override suspend fun esperarFin() {}
+        override fun callar() { calladas++ }
+        override var velocidad = 1f
+    }
+
+    @org.junit.Test fun soloHablaConElAjusteEncendido() {
+        val base = VozAnotada()
+        var activa = true
+        val v = VozOpcional(base) { activa }
+        v.decir("uno")
+        activa = false
+        v.decir("dos")
+        v.callar()
+        org.junit.Assert.assertEquals(listOf("uno"), base.dichas)
+        org.junit.Assert.assertEquals("callar siempre llega, por si apagó el ajuste a media frase", 1, base.calladas)
+    }
+}

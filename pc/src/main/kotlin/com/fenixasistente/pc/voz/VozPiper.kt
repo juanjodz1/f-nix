@@ -96,3 +96,8 @@ class LocutorPiper(
         }
     }
 }
+
+/** Habla solo si [activa] (el ajuste «Responder en voz alta»); si no, la respuesta queda solo escrita. */
+class VozOpcional(private val base: Voz, private val activa: () -> Boolean) : Voz by base {
+    override fun decir(frase: String) { if (activa()) base.decir(frase) }
+}

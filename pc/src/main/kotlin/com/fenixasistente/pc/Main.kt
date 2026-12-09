@@ -24,9 +24,26 @@ import com.fenixasistente.app.herramientas.Memoria
 import com.fenixasistente.app.llm.EstadoMotor
 import com.fenixasistente.app.llm.CatalogoModelos
 import com.fenixasistente.app.llm.Descargador
+import com.fenixasistente.app.activacion.ModeloVosk
 import com.fenixasistente.app.voz.Oido
-import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
+import com.fenixasistente.pc.motor.LanzadorWhisper
+import com.fenixasistente.pc.motor.ServidorLocal
+import com.fenixasistente.pc.sistema.Buzon
+import com.fenixasistente.pc.sistema.MicrofonoPipeWire
+import com.fenixasistente.pc.sistema.crearAtajo
+import com.fenixasistente.pc.voz.ControlEscucha
+import com.fenixasistente.pc.voz.DetectorPc
+import com.fenixasistente.pc.voz.EstadoVoz
+import com.fenixasistente.pc.voz.FabricaVosk
+import com.fenixasistente.pc.voz.LocutorPiper
+import com.fenixasistente.pc.voz.OidoSinVoz
+import com.fenixasistente.pc.voz.OidoWhisper
+import com.fenixasistente.pc.voz.VozEnCola
+import com.fenixasistente.pc.voz.VozOpcional
+import com.fenixasistente.pc.voz.revisarVoz
+import com.fenixasistente.pc.voz.sonarTono
+import com.fenixasistente.pc.voz.tono
 import com.fenixasistente.pc.ajustes.aplicarAutoarranque
 import com.fenixasistente.pc.ajustes.cargar
 import com.fenixasistente.pc.ajustes.guardar
@@ -65,13 +82,10 @@ import java.io.File
 
 private const val MARGEN = 24
 
-/** Hasta la etapa 2 no hay micrófono en el PC. */
-object OidoNinguno : Oido {
-    override suspend fun escuchar(maxSilencioMs: Long) = ResultadoOido.Error("la voz llega en la etapa 2")
-    override fun cancelar() {}
-}
+/** Tras responder, Fénix sigue escuchando unos segundos por si le dices algo más (como en el celular). */
+private const val SEGUNDOS_CONVERSACION = 7
 
-/** Hasta la etapa 2 Fénix no habla en el PC: solo escribe. */
+/** Sin Piper Fénix no habla: solo escribe. */
 object VozMuda : Voz {
     override fun decir(frase: String) {}
     override suspend fun esperarFin() {}
@@ -87,7 +101,12 @@ fun textoEstadoMotor(e: EstadoMotor, nombre: String): String = when (e) {
     is EstadoMotor.Fallo -> "$nombre · ${e.mensaje}"
 }
 
+/** Qué decir en los ajustes sobre la voz. */
+fun textoEstadoVoz(e: EstadoVoz): String = e.falta ?: "lista"
+
 fun main() {
+    // Sin esto JNA le pasa «fénix» a Vosk con la codificación del sistema y Vosk no reconoce la frase.
+    System.setProperty("jna.encoding", "UTF-8")
     println("Fénix para PC · sesión ${System.getenv("XDG_SESSION_TYPE")} · dibujo ${System.getProperty("skiko.renderApi")}")
     // Un solo Fénix a la vez (el de inicio de sesión y otro abierto a mano no se pisan).
     val instancia = tomarInstancia(File(Rutas.datos, "fenix.lock"))
@@ -97,6 +116,7 @@ fun main() {
     }
     // Si la vez anterior Fénix se cerró de golpe, su llama-server pudo quedar ocupando la tarjeta gráfica.
     matarHuerfano(Rutas.pidServidor)
+    matarHuerfano(Rutas.pidWhisper, "whisper-server")
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val archivoAjustes = File(Rutas.ajustes, "ajustes.json")
     val ajustes = MutableStateFlow(cargar(archivoAjustes))
@@ -142,12 +162,42 @@ fun main() {
         motor, herramientas = herramientas, memoria = { memoria.recientes() }, hayInternet = { true },
         nombreUsuario = { ajustes.value.nombre }, ciudad = { ajustes.value.ciudad },
     )
+    // Voz: whisper-server para oír, Piper para hablar, Vosk para «Fénix, despierta». Lo que falte, se avisa.
+    val estadoVoz = revisarVoz(Rutas.voz)
+    val microfono = MicrofonoPipeWire()
+    val whisper = ServidorLocal(
+        "whisper-server", LanzadorWhisper(Rutas.whisperServidor, Rutas.whisperModelo, Rutas.registroWhisper, Rutas.pidWhisper),
+        cliente, alcance,
+    )
+    val oido: Oido = if (estadoVoz.oido) OidoWhisper(microfono, whisper, cliente) else OidoSinVoz
+    val voz: Voz = if (estadoVoz.voz) {
+        VozOpcional(VozEnCola(LocutorPiper(Rutas.piper, Rutas.vozPiper), alcance)) { ajustes.value.responderEnVoz }
+    } else VozMuda
     conversador = Conversador(
-        oido = OidoNinguno, voz = VozMuda, responder = asistente::turno, segundosConversacion = { 0 }, alcance = alcance,
+        oido = oido, voz = voz, responder = asistente::turno, segundosConversacion = { SEGUNDOS_CONVERSACION }, alcance = alcance,
         precargarModelo = { motor.asegurarCargado() },
         modeloListo = { motor.estado.value is EstadoMotor.Listo },
     )
     alcance.launch { programador.rearmarAlIniciar() }
+    // «Fénix, despierta»: pitido, globo abierto y a escuchar.
+    val carpetaVosk = ModeloVosk.carpetaModelo(Rutas.vosk)
+    if (estadoVoz.frase && carpetaVosk != null) {
+        val detector = DetectorPc(microfono, FabricaVosk(carpetaVosk), { ajustes.value.sensibilidad }, alcance)
+        ControlEscucha(detector, ajustes, { true }, conversador.ocupado, alcance) {
+            sonarTono(tono())
+            abierto.value = true
+            conversador.activadoPorVoz()
+        }
+    }
+    // Atajo Super+F: si ya escucha, deja de escuchar; si no (o si está hablando), se calla y escucha.
+    val buzon = Buzon(Rutas.buzon, alcance)
+    alcance.launch {
+        buzon.ordenes.collect { orden ->
+            if (orden != "hablar") return@collect
+            if (conversador.estado.value.escuchando) conversador.microfono()
+            else { abierto.value = true; conversador.inicioRapido() }
+        }
+    }
     val pantalla: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
     val inicio = Point(pantalla.x + pantalla.width - LADO_BOLITA - MARGEN, pantalla.y + pantalla.height - LADO_BOLITA - MARGEN)
 
@@ -158,7 +208,8 @@ fun main() {
         val globoAbierto by abierto.collectAsState()
         val misAjustes by ajustes.collectAsState()
         var verAjustes by remember { mutableStateOf(false) }
-        fun salir() { motor.liberar(); instancia.close(); exitApplication() }
+        var avisoAtajo by remember { mutableStateOf<String?>(null) }
+        fun salir() { motor.liberar(); whisper.liberar(); buzon.cerrar(); instancia.close(); exitApplication() }
         var bolita by remember { mutableStateOf(Rectangle(inicio.x, inicio.y, LADO_BOLITA, LADO_BOLITA)) }
         VentanaBolita(
             inicio = inicio,
@@ -179,6 +230,14 @@ fun main() {
                         guardar(archivoAjustes, a)
                     },
                     estadoModelo = textoEstadoMotor(estadoMotor, gestor.info.nombre),
+                    estadoVoz = textoEstadoVoz(estadoVoz),
+                    crearAtajo = {
+                        avisoAtajo = "Creando el atajo…"
+                        alcance.launch {
+                            avisoAtajo = if (crearAtajo(comandos)) "Listo: Super+F para hablarme." else "No pude crear el atajo en GNOME."
+                        }
+                    },
+                    avisoAtajo = avisoAtajo,
                     volver = { verAjustes = false },
                     salir = ::salir,
                 )
@@ -190,6 +249,7 @@ fun main() {
                     cancelar = conversador::cancelar,
                     cerrar = { abierto.value = false },
                     abrirAjustes = { verAjustes = true },
+                    microfono = conversador::microfono,
                 ) {
                     // Se reevalúa cuando cambia el estado del motor o de la descarga.
                     estadoMotor.hashCode()

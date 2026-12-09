@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -20,15 +23,29 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fenixasistente.app.activacion.Sensibilidad
 import com.fenixasistente.pc.ajustes.AjustesPc
 
 private val FORMA = RoundedCornerShape(16.dp)
 
-/** Ajustes dentro del globo: nombre, ciudad, abrir con la sesión y cerrar Fénix. Cada cambio se guarda en el acto. */
+/**
+ * Ajustes dentro del globo: nombre, ciudad, abrir con la sesión, voz, atajo de teclado y cerrar Fénix.
+ * Cada cambio se guarda en el acto. [estadoVoz]: «lista» o qué falta; [avisoAtajo]: resultado del último intento.
+ */
 @Composable
-fun PantallaAjustes(ajustes: AjustesPc, cambiar: (AjustesPc) -> Unit, estadoModelo: String, volver: () -> Unit, salir: () -> Unit) {
+fun PantallaAjustes(
+    ajustes: AjustesPc,
+    cambiar: (AjustesPc) -> Unit,
+    estadoModelo: String,
+    estadoVoz: String,
+    crearAtajo: () -> Unit,
+    avisoAtajo: String?,
+    volver: () -> Unit,
+    salir: () -> Unit,
+) {
     Column(
-        Modifier.fillMaxSize().background(Colores.fondo, FORMA).border(1.dp, Colores.borde, FORMA).padding(14.dp),
+        Modifier.fillMaxSize().background(Colores.fondo, FORMA).border(1.dp, Colores.borde, FORMA).padding(14.dp)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -37,14 +54,35 @@ fun PantallaAjustes(ajustes: AjustesPc, cambiar: (AjustesPc) -> Unit, estadoMode
         }
         Campo("¿Cómo te llamo?", ajustes.nombre) { cambiar(ajustes.copy(nombre = it)) }
         Campo("Tu ciudad (para el clima)", ajustes.ciudad) { cambiar(ajustes.copy(ciudad = it)) }
+        SiNo("Abrir Fénix al iniciar sesión", ajustes.arrancarConSesion) { cambiar(ajustes.copy(arrancarConSesion = it)) }
+        SiNo("Escuchar «Fénix, despierta»", ajustes.escucharFrase) { cambiar(ajustes.copy(escucharFrase = it)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Abrir Fénix al iniciar sesión", color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Boton(if (ajustes.arrancarConSesion) "Sí" else "No", { cambiar(ajustes.copy(arrancarConSesion = !ajustes.arrancarConSesion)) },
-                if (ajustes.arrancarConSesion) Colores.fuego else Colores.suave)
+            Text("Sensibilidad", color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Sensibilidad.entries.forEach { s ->
+                Boton(NOMBRE_SENSIBILIDAD.getValue(s), { cambiar(ajustes.copy(sensibilidad = s)) },
+                    if (ajustes.sensibilidad == s) Colores.fuego else Colores.suave)
+            }
         }
+        SiNo("Responder en voz alta", ajustes.responderEnVoz) { cambiar(ajustes.copy(responderEnVoz = it)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Atajo de teclado", color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Boton("Crear atajo Super+F", crearAtajo, Colores.primario)
+        }
+        avisoAtajo?.let { Text(it, color = Colores.suave, fontSize = 12.sp) }
         Text("Modelo: $estadoModelo", color = Colores.suave, fontSize = 12.sp)
-        Spacer(Modifier.weight(1f))
+        Text("Voz: $estadoVoz", color = Colores.suave, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
         Boton("Cerrar Fénix", salir, Colores.fuego)
+    }
+}
+
+private val NOMBRE_SENSIBILIDAD = mapOf(Sensibilidad.BAJA to "Baja", Sensibilidad.MEDIA to "Media", Sensibilidad.ALTA to "Alta")
+
+@Composable
+private fun SiNo(texto: String, valor: Boolean, cambiar: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(texto, color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Boton(if (valor) "Sí" else "No", { cambiar(!valor) }, if (valor) Colores.fuego else Colores.suave)
     }
 }
 

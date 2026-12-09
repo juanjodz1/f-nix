@@ -1,4 +1,4 @@
-# Fénix para PC — etapa 1
+# Fénix para PC — etapas 1 y 2
 
 Fénix vive como una bolita de fuego en una esquina, siempre encima y en todos los escritorios. Un clic abre la
 conversación. En esta etapa se le **escribe** (la voz llega en la etapa 2). Todo lo que piensa ocurre en tu PC.
@@ -47,6 +47,49 @@ solo (unos segundos). En ⚙ puedes poner tu nombre, tu ciudad y «Abrir Fénix 
 Si algo falla, copia lo que dice la terminal (y si es el modelo, el final de
 `~/.local/share/fenix/llama-server.log`) y pásamelo.
 
+## Etapa 2 · Voz
+
+### Instalar la voz (una sola vez)
+
+```fish
+cd ~/f-nix
+git pull
+fish pc/instalar-voz.fish
+```
+
+Compila `whisper-server` (oír) y baja el modelo de whisper (~550 MB), la voz de Piper (hablar) y el modelo de Vosk
+(«Fénix, despierta»). Tarda unos minutos. Si se corta, córrelo otra vez: salta lo que ya está bien. Al final dice
+«Listo.»: cierra Fénix (⚙ → Cerrar Fénix) y ábrelo otra vez con `fish pc/fenix.fish`.
+
+En ⚙ Ajustes, la línea «Voz:» debe decir «lista». Si dice «Me falta la voz…», vuelve a correr el instalador y
+pásame el error.
+
+### Qué probar (y qué debería pasar)
+
+1. **Micrófono 🎤:** abre el globo, toca 🎤 (se pone naranja) y di «sube el volumen» → lo escribe, lo hace y te lo
+   dice en voz alta. Luego tienes 7 segundos para decirle otra cosa sin tocar nada.
+2. **«Fénix, despierta»** con el globo cerrado y sin música → suena un pitido, se abre el globo y escucha.
+   Repite con música sonando a volumen normal.
+3. **Atajo:** ⚙ → «Crear atajo Super+F» → «Listo: Super+F para hablarme.». Cierra el globo y aprieta Super+F →
+   se abre y escucha. Si aprietas Super+F mientras escucha, deja de escuchar.
+4. **Callarlo:** hazle una pregunta larga («cuéntame un chiste largo») y, mientras habla, aprieta Super+F o di
+   «Fénix, despierta» → se calla en el acto y te escucha.
+5. **Que no se active solo:** deja 10 minutos un video, la TV o música con gente hablando y cuenta cuántas veces se
+   activó sin que lo llamaras. Pásame el número.
+6. **Memoria de la tarjeta:** con una pregunta ya respondida por voz (modelo y whisper cargados), en otra terminal:
+   `nvidia-smi` → la memoria usada debe quedar por debajo de 8 GB (8192 MiB).
+7. **Ajustes:** «Responder en voz alta: No» → responde solo por escrito. «Escuchar «Fénix, despierta»: No» → ya no
+   se despierta con la frase (🎤 y Super+F siguen funcionando).
+
+### Si no te oye bien
+
+- Si «Fénix, despierta» no lo despierta: ⚙ → Sensibilidad **Alta**. Si se despierta solo: **Baja**.
+- Si 🎤 dice «No pude usar el micrófono…»: revisa en Configuración → Sonido que el micrófono correcto esté elegido,
+  y prueba en una terminal `pw-record --rate 16000 --channels 1 prueba.wav` (habla, Ctrl+C) y `pw-play prueba.wav`.
+- Si se demora en entender: la primera vez carga whisper en la tarjeta (unos segundos); después es más rápido. Tras
+  30 minutos sin usarlo lo suelta para liberar memoria.
+- Para errores, pásame el final de `~/.local/share/fenix/whisper-server.log` o `~/.local/share/fenix/piper.log`.
+
 ## Prueba del modelo (opcional)
 
 Comprueba qué herramienta elige el modelo en 10 frases y cuánto tarda:
@@ -59,4 +102,5 @@ env FENIX_SERVIDOR=$HOME/.local/share/fenix/llama/llama-server FENIX_MODELO_PC=$
 ## Dónde guarda las cosas
 
 - Modelo, llama-server y tus notas/recordatorios: `~/.local/share/fenix/`
+- Voz (whisper, Piper, Vosk): `~/.local/share/fenix/voz/`
 - Ajustes: `~/.config/fenix/ajustes.json`
