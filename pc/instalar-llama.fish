@@ -8,7 +8,7 @@ set obra $HOME/.cache/fenix/llama
 set destino $HOME/.local/share/fenix/llama
 
 echo "1/4 · Paquetes necesarios (te pedirá tu contraseña)…"
-sudo pacman -S --needed cmake gcc make vulkan-headers vulkan-icd-loader shaderc; or begin
+sudo pacman -S --needed cmake gcc make vulkan-headers vulkan-icd-loader shaderc spirv-headers; or begin
     echo "No pude instalar los paquetes. Copia el error y pásamelo."; exit 1
 end
 
@@ -19,6 +19,7 @@ git -C $repo submodule update --init --depth 1 --progress app/src/main/cpp/llama
 end
 
 echo "3/4 · Compilando (unos minutos)…"
+rm -f $obra/CMakeCache.txt  # por si un intento anterior quedó a medias
 cmake -B $obra -S $fuente -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF; or exit 1
 cmake --build $obra --target llama-server -j6; or exit 1
 
