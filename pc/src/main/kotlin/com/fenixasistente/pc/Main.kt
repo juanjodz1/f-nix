@@ -9,13 +9,28 @@ import androidx.compose.ui.window.application
 import com.fenixasistente.app.asistente.Asistente
 import com.fenixasistente.app.bolita.estadoBolita
 import com.fenixasistente.app.conversacion.Conversador
+import com.fenixasistente.app.herramientas.ClienteRed
+import com.fenixasistente.app.herramientas.HerramientaAnotar
+import com.fenixasistente.app.herramientas.HerramientaBorrarNota
+import com.fenixasistente.app.herramientas.HerramientaCalcular
+import com.fenixasistente.app.herramientas.HerramientaClima
+import com.fenixasistente.app.herramientas.HerramientaLeerNotas
+import com.fenixasistente.app.herramientas.HerramientaNoticias
+import com.fenixasistente.app.herramientas.HerramientaQueSabes
+import com.fenixasistente.app.herramientas.HerramientaRecordarDato
+import com.fenixasistente.app.herramientas.HerramientaRecordatorio
+import com.fenixasistente.app.herramientas.HerramientaVerRecordatorios
+import com.fenixasistente.app.herramientas.Memoria
 import com.fenixasistente.app.llm.EstadoMotor
 import com.fenixasistente.app.llm.CatalogoModelos
 import com.fenixasistente.app.llm.Descargador
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
+import com.fenixasistente.pc.datos.AlmacenJson
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
+import com.fenixasistente.pc.herramientas.NotificadorGnome
+import com.fenixasistente.pc.herramientas.ProgramadorPc
 import com.fenixasistente.pc.herramientas.HerramientaMusica
 import com.fenixasistente.pc.herramientas.HerramientaVolumen
 import com.fenixasistente.pc.herramientas.carpetasDeApps
@@ -35,11 +50,13 @@ import com.fenixasistente.pc.ventanas.posicionGlobo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.Rectangle
+import java.io.File
 
 private const val MARGEN = 24
 
@@ -70,17 +87,40 @@ fun main() {
     // Carga el modelo de una vez, para que la primera pregunta no espere.
     alcance.launch { motor.asegurarCargado() }
     val comandos = ComandosReales()
+    val almacen = AlmacenJson(File(Rutas.datos, "datos.json"))
+    val red = ClienteRed()
+    // El globo se abre solo cuando suena un recordatorio.
+    val abierto = MutableStateFlow(false)
+    lateinit var conversador: Conversador
+    val notificadorGnome = NotificadorGnome(comandos, alcance)
+    val programador = ProgramadorPc(almacen.recordatorios, { titulo, texto ->
+        notificadorGnome.avisar(titulo, texto)
+        conversador.anunciar(if (texto.startsWith("Se te pasó")) texto else "Recordatorio: $texto")
+        abierto.value = true
+    }, alcance)
     val herramientas = listOf(
         HerramientaVolumen(comandos),
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos),
         HerramientaMusica(comandos),
+        HerramientaCalcular(),
+        HerramientaAnotar(almacen.notas),
+        HerramientaLeerNotas(almacen.notas),
+        HerramientaBorrarNota(almacen.notas),
+        HerramientaRecordarDato(almacen.datos),
+        HerramientaQueSabes(almacen.datos),
+        HerramientaRecordatorio(almacen.recordatorios, programador),
+        HerramientaVerRecordatorios(almacen.recordatorios),
+        HerramientaClima(red, ciudadPorDefecto = { "" }),
+        HerramientaNoticias(red),
     )
-    val asistente = Asistente(motor, herramientas = herramientas, memoria = { emptyList() }, hayInternet = { true })
-    val conversador = Conversador(
+    val memoria = Memoria(almacen.datos)
+    val asistente = Asistente(motor, herramientas = herramientas, memoria = { memoria.recientes() }, hayInternet = { true })
+    conversador = Conversador(
         oido = OidoNinguno, voz = VozMuda, responder = asistente::turno, segundosConversacion = { 0 }, alcance = alcance,
         precargarModelo = { motor.asegurarCargado() },
         modeloListo = { motor.estado.value is EstadoMotor.Listo },
     )
+    alcance.launch { programador.rearmarAlIniciar() }
     val pantalla: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
     val inicio = Point(pantalla.x + pantalla.width - LADO_BOLITA - MARGEN, pantalla.y + pantalla.height - LADO_BOLITA - MARGEN)
 
@@ -88,22 +128,22 @@ fun main() {
         val chat by conversador.estado.collectAsState()
         val progreso by gestor.progreso.collectAsState()
         val estadoMotor by motor.estado.collectAsState()
-        var abierto by remember { mutableStateOf(false) }
+        val globoAbierto by abierto.collectAsState()
         var bolita by remember { mutableStateOf(Rectangle(inicio.x, inicio.y, LADO_BOLITA, LADO_BOLITA)) }
         VentanaBolita(
             inicio = inicio,
             estado = estadoBolita(chat),
-            alTocar = { abierto = !abierto },
+            alTocar = { abierto.value = !abierto.value },
             alMover = { bolita = it },
             alCerrar = ::exitApplication,
         )
-        VentanaGlobo(abierto, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = { abierto = false }) {
+        VentanaGlobo(globoAbierto, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = { abierto.value = false }) {
             Globo(
                 estado = chat,
                 enviar = conversador::enviarTexto,
                 confirmar = conversador::confirmar,
                 cancelar = conversador::cancelar,
-                cerrar = { abierto = false },
+                cerrar = { abierto.value = false },
             ) {
                 // Se reevalúa cuando cambia el estado del motor o de la descarga.
                 estadoMotor.hashCode()

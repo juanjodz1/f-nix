@@ -46,6 +46,19 @@ class ConversadorTest {
     )
 
     @Test
+    fun anunciarMuestraYDiceSinEscuchar() = runTest(UnconfinedTestDispatcher()) {
+        val oido = OidoFalso()
+        val voz = VozFalsa()
+        val vm = crear(oido, voz, this)
+        vm.anunciar("Recordatorio: apagar la estufa")
+        advanceUntilIdle()
+        assertEquals(listOf("Recordatorio: apagar la estufa"), voz.dicho)
+        assertEquals(listOf(false), vm.estado.value.mensajes.map { it.delUsuario })
+        assertEquals("listo", vm.estado.value.estado)
+        assertEquals(0, oido.llamadas.size)
+    }
+
+    @Test
     fun respondeYSigueEscuchando7Segundos() = runTest(UnconfinedTestDispatcher()) {
         val oido = OidoFalso(ResultadoOido.Texto("hola"), ResultadoOido.Silencio)
         val voz = VozFalsa()

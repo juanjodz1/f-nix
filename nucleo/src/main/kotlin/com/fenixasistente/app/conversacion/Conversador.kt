@@ -129,6 +129,18 @@ class Conversador(
         }
     }
 
+    /**
+     * Un aviso de Fénix que nadie pidió (p. ej. un recordatorio que suena): lo muestra y lo dice.
+     * No escucha después ni corta una conversación en curso.
+     */
+    fun anunciar(texto: String) {
+        alcance.launch {
+            agregar(false, texto)
+            voz.decir(texto)
+            voz.esperarFin()
+        }
+    }
+
     fun permisoDenegado() = ponerEstado("necesito permiso de micrófono")
 
     /** Botón «Confirmar» de la tarjeta: ejecuta la acción aunque Fénix esté escuchando el «sí». */
