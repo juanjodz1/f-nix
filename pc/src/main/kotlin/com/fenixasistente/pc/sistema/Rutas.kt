@@ -1,5 +1,6 @@
 package com.fenixasistente.pc.sistema
 
+import com.fenixasistente.pc.voz.ArchivosVoz
 import java.io.File
 
 /** Dónde guarda Fénix sus cosas en el PC (siguiendo las carpetas estándar de Linux). */
@@ -17,12 +18,12 @@ object Rutas {
 
     // Voz (etapa 2): lo instala pc/instalar-voz.fish.
     val voz: File get() = File(datos, "voz")
-    val whisperServidor: File get() = File(voz, "whisper-server")
-    val whisperModelo: File get() = File(voz, "ggml-large-v3-turbo-q5_0.bin")
-    val piper: File get() = File(voz, "piper/piper")
-    val vozPiper: File get() = File(voz, "es_MX-claude-high.onnx")
-    val vozPiperJson: File get() = File(voz, "es_MX-claude-high.onnx.json")
-    val vosk: File get() = File(voz, "vosk")
+    val whisperServidor: File get() = File(voz, ArchivosVoz.WHISPER)
+    val whisperModelo: File get() = File(voz, ArchivosVoz.WHISPER_MODELO)
+    val piper: File get() = File(voz, ArchivosVoz.PIPER)
+    val vozPiper: File get() = File(voz, ArchivosVoz.VOZ)
+    val vozPiperJson: File get() = File(voz, ArchivosVoz.VOZ_JSON)
+    val vosk: File get() = File(voz, ArchivosVoz.VOSK)
     val pidWhisper: File get() = File(datos, "whisper-server.pid")
     val registroWhisper: File get() = File(datos, "whisper-server.log")
 

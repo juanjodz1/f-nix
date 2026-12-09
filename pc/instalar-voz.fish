@@ -1,0 +1,71 @@
+#!/usr/bin/env fish
+# Instala la voz de Fénix en el PC: whisper-server (oír), Piper (hablar) y Vosk («Fénix, despierta»).
+# Todo queda en ~/.local/share/fenix/voz. Se puede correr otra vez: salta lo que ya está bien.
+# Uso: fish ~/f-nix/pc/instalar-voz.fish
+set obra $HOME/.cache/fenix/whisper.cpp
+set voz $HOME/.local/share/fenix/voz
+
+function fallo
+    echo "$argv[1] Copia el error y pásamelo."
+    exit 1
+end
+
+# bajar URL ARCHIVO SHA256: baja (o termina de bajar) y revisa que llegó entero.
+function bajar
+    set url $argv[1]; set archivo $argv[2]; set sha $argv[3]
+    if test -f $archivo; and echo "$sha  $archivo" | sha256sum -c --quiet - 2>/dev/null
+        echo "   ya estaba: "(path basename $archivo)
+        return 0
+    end
+    echo "   bajando "(path basename $archivo)"…"
+    curl -L --fail -# -C - -o $archivo $url; or begin
+        # Si el servidor no acepta continuar, empezar de cero una vez.
+        rm -f $archivo
+        curl -L --fail -# -o $archivo $url; or return 1
+    end
+    echo "$sha  $archivo" | sha256sum -c --quiet -; or begin
+        rm -f $archivo
+        echo "   el archivo llegó dañado; lo borré."
+        return 1
+    end
+end
+
+echo "1/4 · Paquetes necesarios (te pedirá tu contraseña)…"
+if test "$FENIX_SIN_PACMAN" = 1
+    echo "   (saltado)"
+else
+    sudo pacman -S --needed cmake gcc make git vulkan-headers vulkan-icd-loader shaderc spirv-headers pipewire libarchive; or fallo "No pude instalar los paquetes."
+end
+
+echo "2/4 · Compilando whisper-server (unos minutos)…"
+if not test -d $obra/.git
+    rm -rf $obra
+    git clone --depth 1 --branch v1.9.6 --progress https://github.com/ggml-org/whisper.cpp $obra; or fallo "No pude bajar whisper.cpp."
+end
+rm -f $obra/build/CMakeCache.txt  # por si un intento anterior quedó a medias
+cmake -B $obra/build -S $obra -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_SDL2=OFF; or fallo "No pude preparar la compilación."
+cmake --build $obra/build --target whisper-server -j6; or fallo "No pude compilar whisper-server."
+mkdir -p $voz
+cp $obra/build/bin/whisper-server $voz/whisper-server; or fallo "No pude copiar whisper-server."
+
+echo "3/4 · Bajando modelos (unos 650 MB la primera vez)…"
+bajar https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin $voz/ggml-large-v3-turbo-q5_0.bin 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2; or fallo "No pude bajar el modelo de whisper."
+
+set hf https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/es/es_MX/claude/high
+bajar $hf/es_MX-claude-high.onnx $voz/es_MX-claude-high.onnx 3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0; or fallo "No pude bajar la voz."
+bajar $hf/es_MX-claude-high.onnx.json $voz/es_MX-claude-high.onnx.json 1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d; or fallo "No pude bajar la voz."
+
+bajar https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz $voz/piper.tar.gz a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992; or fallo "No pude bajar Piper."
+if not test -x $voz/piper/piper
+    bsdtar -xf $voz/piper.tar.gz -C $voz; or fallo "No pude descomprimir Piper."
+end
+
+bajar https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip $voz/vosk.zip 09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f; or fallo "No pude bajar el modelo de Vosk."
+if not test -f $voz/vosk/.listo
+    rm -rf $voz/vosk
+    mkdir -p $voz/vosk
+    bsdtar -xf $voz/vosk.zip -C $voz/vosk; or fallo "No pude descomprimir Vosk."
+    touch $voz/vosk/.listo
+end
+
+echo "4/4 · Listo. Cierra Fénix (⚙ → Cerrar Fénix) y vuelve a abrirlo."
