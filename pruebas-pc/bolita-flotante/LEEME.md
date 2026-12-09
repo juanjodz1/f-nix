@@ -9,3 +9,6 @@ cd ~/f-nix/pruebas-pc/bolita-flotante
 ```
 
 La primera vez descarga lo que necesita (unos minutos). Para cerrar: clic en la bolita → «Cerrar prueba».
+
+Versión 2: el dibujo va sin OpenGL (evita el cierre en NVIDIA), la bolita se arrastra,
+el globo es una ventana aparte y ambas piden estar en todos los escritorios.
