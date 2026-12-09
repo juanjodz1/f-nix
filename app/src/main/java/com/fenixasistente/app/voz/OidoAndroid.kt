@@ -20,19 +20,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-sealed interface ResultadoOido {
-    data class Texto(val texto: String) : ResultadoOido
-    data object Silencio : ResultadoOido
-    data class Error(val mensaje: String) : ResultadoOido
-}
-
-/** Escucha una frase y la devuelve como texto. */
-interface Oido {
-    /** Si en [maxSilencioMs] no empieza a hablar nadie, devuelve [ResultadoOido.Silencio]. */
-    suspend fun escuchar(maxSilencioMs: Long): ResultadoOido
-    fun cancelar()
-}
-
 /** Usa el reconocimiento de voz de Android, pidiéndole que funcione sin internet. */
 class OidoAndroid(private val context: Context) : Oido {
     private var reconocedor: SpeechRecognizer? = null

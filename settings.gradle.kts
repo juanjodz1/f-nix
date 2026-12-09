@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "jarvis-movil"
-include(":app")
+include(":app", ":nucleo")

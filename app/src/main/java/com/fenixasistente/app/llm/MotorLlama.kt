@@ -18,25 +18,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-sealed interface EstadoMotor {
-    data object SinModelo : EstadoMotor
-    data object Cargando : EstadoMotor
-    data class Listo(val modelo: ModeloInfo, val tokensPorSegundo: Float) : EstadoMotor
-    data class Fallo(val mensaje: String) : EstadoMotor
-}
-
-/** Se lanza al generar cuando no hay modelo usable; el mensaje se puede decir tal cual. */
-class MotorNoDisponible(mensaje: String) : Exception(mensaje)
-
-interface MotorLlm {
-    val estado: StateFlow<EstadoMotor>
-    /** Carga el modelo si hace falta. Devuelve false (y deja el estado en Fallo) si no se pudo. */
-    suspend fun asegurarCargado(): Boolean
-    /** Genera texto en trozos. Lanza [MotorNoDisponible] si no hay modelo. */
-    fun generar(prompt: String, gramatica: String?, maxTokens: Int = 256): Flow<String>
-    fun liberar()
-}
-
 private const val HILOS = 4                 // los 4 núcleos grandes (Cortex-A78) del Snapdragon 7s Gen 2
 private const val CONTEXTO = 4096
 private const val INACTIVIDAD_MS = 5 * 60 * 1000L
