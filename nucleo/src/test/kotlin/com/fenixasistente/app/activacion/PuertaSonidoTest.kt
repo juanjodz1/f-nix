@@ -71,4 +71,19 @@ class PuertaSonidoTest {
         val p = PuertaSonido()
         assertEquals(0, p.procesar(ShortArray(480)).size)
     }
+
+    /** En el PC, con el atajo, se puede hablar desde el primer trozo: un ruido de fondo inicial fijo lo permite. */
+    @Test
+    fun ruidoInicialPermiteVozInmediata() {
+        val p = PuertaSonido(ruidoInicialDb = -60f)
+        p.procesar(trozo(8000))
+        assertTrue(p.abierta)
+    }
+
+    @Test
+    fun sinRuidoInicialElPrimerTrozoEsElFondo() {
+        val p = PuertaSonido()
+        p.procesar(trozo(8000))
+        assertFalse(p.abierta)
+    }
 }

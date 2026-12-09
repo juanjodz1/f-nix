@@ -11,7 +11,8 @@ import kotlin.math.sqrt
  * - Se abre cuando un trozo supera el ruido de fondo en [margenDb]; entrega también los [previoMs] anteriores
  *   para no cortar el principio de «Oye».
  * - Se cierra tras [colaMs] seguidos sin sonido por encima del margen.
- * - El ruido de fondo se aprende despacio mientras está cerrada. Si se queda abierta más de 10 s seguidos
+ * - El ruido de fondo empieza en [ruidoInicialDb] o, si es null, en el nivel del primer trozo; se aprende despacio
+ *   mientras está cerrada. Si se queda abierta más de 10 s seguidos
  *   (TV, ventilador), el ruido de fondo sube 1 dB por segundo hasta que se cierra.
  */
 class PuertaSonido(
@@ -19,6 +20,7 @@ class PuertaSonido(
     private val colaMs: Int = 1500,
     private val previoMs: Int = 300,
     private val muestrasPorTrozo: Int = 480,
+    ruidoInicialDb: Float? = null,
 ) {
     private val msPorTrozo = muestrasPorTrozo * 1000 / 16_000
     private val trozosPrevios = previoMs / msPorTrozo
@@ -27,7 +29,7 @@ class PuertaSonido(
     private val subidaPorTrozo = msPorTrozo / 1000f   // 1 dB por segundo
 
     private val previos = ArrayDeque<ShortArray>()
-    private var ruidoDb: Float? = null
+    private var ruidoDb: Float? = ruidoInicialDb
     private var silenciosSeguidos = 0
     private var abiertaDesde = 0
 
