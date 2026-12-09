@@ -72,6 +72,37 @@ class DetectorPcTest {
         withTimeout(2000) { while (!mudos.single().cerrado) delay(5) }
     }
 
+    @Test fun registraLoQueOyeConSuSeguridad() = runBlocking {
+        val lineas = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val d = DetectorPc(microfono, { ReconocedorFalso(json(0.5)) }, { Sensibilidad.MEDIA }, alcance, registro = { lineas += it })
+        d.empezar()
+        withTimeout(3000) { while (lineas.none { "oí: fénix(0.50) despierta(0.50)" in it }) delay(10) }
+        d.parar()
+    }
+
+    @Test fun registraSiElMicrofonoNoAbre() = runBlocking {
+        val lineas = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val d = DetectorPc(Microfono { null }, { ReconocedorFalso(json(1.0)) }, { Sensibilidad.MEDIA }, alcance,
+            espera = { 10L }, registro = { lineas += it })
+        d.empezar()
+        withTimeout(3000) { while (lineas.none { "micrófono" in it }) delay(10) }
+        d.parar()
+    }
+
+    @Test fun resumenDeVosk() {
+        assertEquals("fénix(0.83) despierta(0.95)",
+            resumirVosk("{\"result\":[{\"word\":\"fénix\",\"conf\":0.83},{\"word\":\"despierta\",\"conf\":0.951}],\"text\":\"fénix despierta\"}"))
+        assertEquals("[unk]", resumirVosk("{\"text\":\"[unk]\"}"))
+        assertNull(resumirVosk("{\"text\":\"\"}"))
+        assertNull(resumirVosk("{\"partial\":\"\"}"))
+    }
+
+    @Test fun fabricaVoskSinModeloLoRegistra() {
+        val lineas = mutableListOf<String>()
+        assertNull(FabricaVosk(java.io.File("/no/existe"), registro = { lineas += it }).crear())
+        assertTrue(lineas.toString(), lineas.any { "no pude cargar" in it })
+    }
+
     @Test fun microfonoQueFallaReintenta() = runBlocking {
         val intentos = AtomicInteger()
         val d = DetectorPc(Microfono { intentos.incrementAndGet(); null }, { ReconocedorFalso(json(1.0)) },

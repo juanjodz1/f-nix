@@ -21,6 +21,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.vosk.LibVosk
 import org.vosk.LogLevel
 import org.vosk.Model
@@ -28,6 +33,16 @@ import org.vosk.Recognizer
 import java.io.File
 
 private const val MUESTRAS_POR_TROZO = 480   // 30 ms a 16 kHz
+
+/** «fénix(0.83) despierta(0.95)» a partir del JSON de Vosk; el texto si no trae palabras; null si no oyó nada. */
+fun resumirVosk(json: String): String? = runCatching {
+    val o = Json.parseToJsonElement(json).jsonObject
+    val palabras = o["result"]?.jsonArray?.map {
+        val w = it.jsonObject
+        "%s(%.2f)".format(java.util.Locale.ROOT, w["word"]?.jsonPrimitive?.content, w["conf"]?.jsonPrimitive?.doubleOrNull ?: 0.0)
+    }
+    if (!palabras.isNullOrEmpty()) palabras.joinToString(" ") else o["text"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+}.getOrNull()
 
 /** Lo que el detector necesita de Vosk; en las pruebas se usa uno falso. */
 interface Reconocedor : AutoCloseable {
@@ -44,15 +59,17 @@ fun interface FabricaReconocedor {
 }
 
 /** Vosk de verdad con la gramática cerrada de «Fénix, despierta». El modelo se carga una vez. */
-class FabricaVosk(private val carpeta: File) : FabricaReconocedor {
+class FabricaVosk(private val carpeta: File, private val registro: (String) -> Unit = {}) : FabricaReconocedor {
     private var modelo: Model? = null
 
     override fun crear(): Reconocedor? {
         val m = modelo ?: runCatching {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             Model(carpeta.absolutePath)
-        }.getOrNull()?.also { modelo = it } ?: return null
-        val r = runCatching { Recognizer(m, 16_000f, GRAMATICA).apply { setWords(true) } }.getOrNull() ?: return null
+        }.onFailure { registro("Vosk: no pude cargar el modelo de ${carpeta.path}: $it") }
+            .getOrNull()?.also { modelo = it; registro("Vosk: modelo cargado") } ?: return null
+        val r = runCatching { Recognizer(m, 16_000f, GRAMATICA).apply { setWords(true) } }
+            .onFailure { registro("Vosk: no pude crear el reconocedor: $it") }.getOrNull() ?: return null
         return object : Reconocedor {
             override fun aceptar(t: ShortArray) = r.acceptWaveForm(t, t.size)
             override fun resultado(): String = r.result
@@ -74,6 +91,8 @@ class DetectorPc(
     private val sensibilidad: () -> Sensibilidad,
     private val alcance: CoroutineScope,
     private val espera: (Int) -> Long = ::esperaReintento,
+    /** Para el archivo vosk.log: si cargó, si abrió el micrófono y qué oyó (con la seguridad de cada palabra). */
+    private val registro: (String) -> Unit = {},
 ) : DetectorFrase {
     private val _detecciones = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val detecciones: Flow<Unit> = _detecciones
@@ -105,7 +124,8 @@ class DetectorPc(
 
     private suspend fun escuchar(): Fin {
         val rec = fabrica.crear() ?: return Fin.FALLO
-        val canal = microfono.abrir() ?: run { rec.close(); return Fin.FALLO }
+        val canal = microfono.abrir() ?: run { registro("micrófono: no abre"); rec.close(); return Fin.FALLO }
+        registro("escuchando «Fénix, despierta» (sensibilidad ${sensibilidad()})")
         canalActual = canal
         val aceptador = AceptadorFrase(FRASE, sensibilidad().umbral)
         val puerta = PuertaSonido(muestrasPorTrozo = MUESTRAS_POR_TROZO)
@@ -122,10 +142,16 @@ class DetectorPc(
                     Lectura.FALLO -> { fallo = true; break }
                 }
                 for (t in puerta.procesar(buf.copyOf(n))) {
-                    if (rec.aceptar(t) && aceptador.acepta(rec.resultado())) { detectado = true; break }
+                    if (rec.aceptar(t)) {
+                        val r = rec.resultado()
+                        resumirVosk(r)?.let { registro("oí: $it") }
+                        if (aceptador.acepta(r)) { detectado = true; break }
+                    }
                 }
                 if (estabaAbierta && !puerta.abierta && !detectado) {
-                    detectado = aceptador.acepta(rec.resultadoFinal())
+                    val r = rec.resultadoFinal()
+                    resumirVosk(r)?.let { registro("oí: $it") }
+                    detectado = aceptador.acepta(r)
                     rec.reiniciar()
                 }
                 estabaAbierta = puerta.abierta
@@ -135,6 +161,8 @@ class DetectorPc(
             if (canalActual === canal) canalActual = null
             rec.close()
         }
+        if (fallo) registro("micrófono: se cortó")
+        if (detectado) registro("¡detectado!")
         return when { detectado -> Fin.DETECTADO; fallo -> Fin.FALLO; else -> Fin.CANCELADO }
     }
 }

@@ -101,6 +101,15 @@ fun textoEstadoMotor(e: EstadoMotor, nombre: String): String = when (e) {
     is EstadoMotor.Fallo -> "$nombre · ${e.mensaje}"
 }
 
+/** Escribe líneas con la hora en [archivo]; si pasa de 1 MB, lo empieza de nuevo. */
+fun registroEnArchivo(archivo: File): (String) -> Unit = { linea ->
+    runCatching {
+        archivo.parentFile?.mkdirs()
+        if (archivo.length() > 1_000_000) archivo.writeText("")
+        archivo.appendText("${java.time.LocalTime.now().withNano(0)} $linea\n")
+    }
+}
+
 /** Qué decir en los ajustes sobre la voz. */
 fun textoEstadoVoz(e: EstadoVoz): String = e.falta ?: "lista"
 
@@ -182,7 +191,10 @@ fun main() {
     // «Fénix, despierta»: pitido, globo abierto y a escuchar.
     val carpetaVosk = ModeloVosk.carpetaModelo(Rutas.vosk)
     if (estadoVoz.frase && carpetaVosk != null) {
-        val detector = DetectorPc(microfono, FabricaVosk(carpetaVosk), { ajustes.value.sensibilidad }, alcance)
+        val registroVosk = registroEnArchivo(File(Rutas.datos, "vosk.log"))
+        val detector = DetectorPc(
+            microfono, FabricaVosk(carpetaVosk, registroVosk), { ajustes.value.sensibilidad }, alcance, registro = registroVosk,
+        )
         ControlEscucha(detector, ajustes, { true }, conversador.ocupado, alcance) {
             sonarTono(tono())
             abierto.value = true
