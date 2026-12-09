@@ -60,7 +60,7 @@ class VozEnCola(private val locutor: Locutor, private val alcance: CoroutineScop
     }
 }
 
-val PW_PLAY = listOf("pw-play", "--rate", "22050", "--channels", "1", "--format", "s16", "-")
+val PW_PLAY = listOf("pw-play", "--raw", "--rate", "22050", "--channels", "1", "--format", "s16", "-")
 
 /** Piper escribe el audio crudo y `pw-play` lo suena. Al cancelar se matan los dos procesos. */
 class LocutorPiper(

@@ -16,7 +16,7 @@ fun interface Microfono {
 }
 
 /** 16 kHz, mono, 16 bits: lo que esperan Vosk y whisper. */
-val PW_RECORD = listOf("pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", "-")
+val PW_RECORD = listOf("pw-record", "--raw", "--rate", "16000", "--channels", "1", "--format", "s16", "-")
 
 /** El micrófono de PipeWire: un proceso `pw-record` que escribe las muestras por su salida. */
 class MicrofonoPipeWire(private val comando: List<String> = PW_RECORD) : Microfono {

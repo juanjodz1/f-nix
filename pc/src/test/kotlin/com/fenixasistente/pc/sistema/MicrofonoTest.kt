@@ -26,3 +26,16 @@ class MicrofonoTest {
         assertNull(MicrofonoPipeWire(listOf("no-existe-xyz")).abrir())
     }
 }
+
+/**
+ * Sin --raw, pw-record con «-» escribe un archivo .au (big-endian) y pw-play intenta leer «-» como archivo de sonido
+ * («sndfile: Format not recognised»). Fénix manda y recibe muestras s16 sueltas: hace falta --raw en los dos.
+ */
+class ComandosPipeWireTest {
+    @org.junit.Test fun grabarYReproducirEnModoRaw() {
+        for (c in listOf(PW_RECORD, com.fenixasistente.pc.voz.PW_PLAY)) {
+            org.junit.Assert.assertTrue("$c", "--raw" in c)
+            org.junit.Assert.assertEquals("$c", "-", c.last())
+        }
+    }
+}
