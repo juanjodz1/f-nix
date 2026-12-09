@@ -89,6 +89,24 @@ class DetectorPcTest {
         d.parar()
     }
 
+    @Test fun registraCuantoAudioLlega() = runBlocking {
+        val lineas = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val d = DetectorPc(microfono, { ReconocedorFalso(json(0.5)) }, { Sensibilidad.MEDIA }, alcance,
+            registro = { lineas += it }, cadaMsAudio = 200)
+        d.empezar()
+        withTimeout(3000) { while (lineas.none { it.startsWith("audio:") && !it.startsWith("audio: 0 muestras") }) delay(10) }
+        d.parar()
+    }
+
+    @Test fun registraSiNoLlegaAudio() = runBlocking {
+        val lineas = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val d = DetectorPc(Microfono { CanalMudo() }, { ReconocedorFalso(json(1.0)) }, { Sensibilidad.MEDIA }, alcance,
+            registro = { lineas += it }, cadaMsAudio = 200)
+        d.empezar()
+        withTimeout(3000) { while (lineas.none { it.startsWith("audio: 0 muestras") }) delay(10) }
+        d.parar()
+    }
+
     @Test fun resumenDeVosk() {
         assertEquals("fénix(0.83) despierta(0.95)",
             resumirVosk("{\"result\":[{\"word\":\"fénix\",\"conf\":0.83},{\"word\":\"despierta\",\"conf\":0.951}],\"text\":\"fénix despierta\"}"))

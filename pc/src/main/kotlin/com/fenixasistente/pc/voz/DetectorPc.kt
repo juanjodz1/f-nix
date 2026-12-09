@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.fenixasistente.app.activacion.nivelDb
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
@@ -93,6 +96,8 @@ class DetectorPc(
     private val espera: (Int) -> Long = ::esperaReintento,
     /** Para el archivo vosk.log: si cargó, si abrió el micrófono y qué oyó (con la seguridad de cada palabra). */
     private val registro: (String) -> Unit = {},
+    /** Cada cuánto anota en el registro cuánto audio llegó y a qué volumen. */
+    private val cadaMsAudio: Long = 15_000,
 ) : DetectorFrase {
     private val _detecciones = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val detecciones: Flow<Unit> = _detecciones
@@ -131,6 +136,18 @@ class DetectorPc(
         val puerta = PuertaSonido(muestrasPorTrozo = MUESTRAS_POR_TROZO)
         var detectado = false
         var fallo = false
+        // Cuánto audio llega y a qué volumen: si el micrófono no entrega nada, aquí se ve (aunque la lectura se bloquee).
+        val muestras = AtomicLong()
+        val maxDb = AtomicInteger(-90)
+        val minDb = AtomicInteger(0)
+        val aperturas = AtomicInteger()
+        val vigia = alcance.launch {
+            while (true) {
+                delay(cadaMsAudio)
+                registro("audio: ${muestras.getAndSet(0)} muestras, volumen ${minDb.getAndSet(0)}…${maxDb.getAndSet(-90)} dB, " +
+                    "sonido ${aperturas.getAndSet(0)} veces")
+            }
+        }
         try {
             val buf = ShortArray(MUESTRAS_POR_TROZO)
             var estabaAbierta = false
@@ -141,7 +158,11 @@ class DetectorPc(
                     Lectura.NADA -> continue
                     Lectura.FALLO -> { fallo = true; break }
                 }
-                for (t in puerta.procesar(buf.copyOf(n))) {
+                val trozo = buf.copyOf(n)
+                muestras.addAndGet(n.toLong())
+                val db = nivelDb(trozo).toInt()
+                maxDb.accumulateAndGet(db, ::maxOf); minDb.accumulateAndGet(db, ::minOf)
+                for (t in puerta.procesar(trozo)) {
                     if (rec.aceptar(t)) {
                         val r = rec.resultado()
                         resumirVosk(r)?.let { registro("oí: $it") }
@@ -154,9 +175,11 @@ class DetectorPc(
                     detectado = aceptador.acepta(r)
                     rec.reiniciar()
                 }
+                if (!estabaAbierta && puerta.abierta) aperturas.incrementAndGet()
                 estabaAbierta = puerta.abierta
             }
         } finally {
+            vigia.cancel()
             canal.close()
             if (canalActual === canal) canalActual = null
             rec.close()
