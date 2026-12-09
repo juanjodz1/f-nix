@@ -34,7 +34,15 @@ echo "1/4 · Paquetes necesarios (te pedirá tu contraseña)…"
 if test "$FENIX_SIN_PACMAN" = 1
     echo "   (saltado)"
 else
-    sudo pacman -S --needed cmake gcc make git vulkan-headers vulkan-icd-loader shaderc spirv-headers pipewire libarchive; or fallo "No pude instalar los paquetes."
+    # Solo los que faltan: no se actualiza nada que ya tengas (PipeWire, por ejemplo, ya lo usa GNOME; actualizarlo
+    # suelto rompe pipewire-pulse y compañía). pacman -T lista los que no están instalados.
+    set faltan (pacman -T cmake gcc make git vulkan-headers vulkan-icd-loader shaderc spirv-headers pipewire libarchive)
+    if test (count $faltan) -eq 0
+        echo "   ya tienes todo"
+    else
+        echo "   faltan: $faltan"
+        sudo pacman -S --needed $faltan; or fallo "No pude instalar los paquetes. Si dice que se rompen dependencias, primero actualiza todo con: sudo pacman -Syu  (y reinicia) y vuelve a correr este instalador."
+    end
 end
 
 echo "2/4 · Compilando whisper-server (unos minutos)…"
