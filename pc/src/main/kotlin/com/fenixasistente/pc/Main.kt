@@ -31,6 +31,8 @@ import com.fenixasistente.pc.motor.LanzadorWhisper
 import com.fenixasistente.pc.motor.ServidorLocal
 import com.fenixasistente.pc.sistema.Buzon
 import com.fenixasistente.pc.sistema.MicrofonoPipeWire
+import com.fenixasistente.pc.sistema.matarGrabacionesHuerfanas
+import com.fenixasistente.pc.sistema.terminarHijos
 import com.fenixasistente.pc.sistema.crearAtajo
 import com.fenixasistente.pc.voz.ControlEscucha
 import com.fenixasistente.pc.voz.DetectorPc
@@ -126,6 +128,9 @@ fun main() {
     // Si la vez anterior Fénix se cerró de golpe, su llama-server pudo quedar ocupando la tarjeta gráfica.
     matarHuerfano(Rutas.pidServidor)
     matarHuerfano(Rutas.pidWhisper, "whisper-server")
+    // Grabaciones del micrófono que un Fénix anterior dejó sueltas, y que no queden al cerrar este.
+    matarGrabacionesHuerfanas().takeIf { it > 0 }?.let { println("Detuve $it grabaciones del micrófono que habían quedado sueltas.") }
+    Runtime.getRuntime().addShutdownHook(Thread { terminarHijos() })
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val archivoAjustes = File(Rutas.ajustes, "ajustes.json")
     val ajustes = MutableStateFlow(cargar(archivoAjustes))

@@ -57,3 +57,25 @@ private class CanalProceso(private val proceso: Process) : CanalAudio {
         runCatching { entrada.close() }
     }
 }
+
+/**
+ * Una grabación de Fénix que quedó suelta: el mismo `pw-record` con los mismos argumentos, pero su padre ya no es
+ * Java (Fénix se cerró de golpe y systemd la adoptó). pw-record no se detiene solo cuando nadie lee su audio.
+ */
+fun esGrabacionHuerfana(comando: String?, argumentos: List<String>, comandoPadre: String?): Boolean =
+    comando?.substringAfterLast('/') == PW_RECORD.first() && argumentos == PW_RECORD.drop(1) &&
+        comandoPadre?.substringAfterLast('/') != "java"
+
+/** Detiene las grabaciones sueltas de un Fénix anterior; devuelve cuántas. */
+fun matarGrabacionesHuerfanas(): Int = ProcessHandle.allProcesses().toList().count { p ->
+    val info = p.info()
+    val padre = p.parent().flatMap { it.info().command() }.orElse(null)
+    val huerfana = esGrabacionHuerfana(info.command().orElse(null), info.arguments().map { it.toList() }.orElse(emptyList()), padre)
+    if (huerfana) p.destroy()
+    huerfana
+}
+
+/** Al cerrar Fénix: Java no detiene a sus hijos (pw-record, piper, pw-play), así que se detienen aquí. */
+fun terminarHijos() {
+    ProcessHandle.current().descendants().forEach { it.destroy() }
+}

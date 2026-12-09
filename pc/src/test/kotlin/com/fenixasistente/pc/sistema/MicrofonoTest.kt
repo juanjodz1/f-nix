@@ -39,3 +39,24 @@ class ComandosPipeWireTest {
         }
     }
 }
+
+class GrabacionesHuerfanasTest {
+    private val args = PW_RECORD.drop(1)
+
+    @org.junit.Test fun soloLasDeFenixSinFenixVivo() {
+        // Quedó suelta: su padre ya no es Java (systemd la adoptó) o no tiene padre.
+        org.junit.Assert.assertTrue(esGrabacionHuerfana("/usr/bin/pw-record", args, "/usr/lib/systemd/systemd"))
+        org.junit.Assert.assertTrue(esGrabacionHuerfana("/usr/bin/pw-record", args, null))
+        // La del Fénix abierto (hija de Java) no se toca.
+        org.junit.Assert.assertFalse(esGrabacionHuerfana("/usr/bin/pw-record", args, "/usr/lib/jvm/java-21-openjdk/bin/java"))
+        // Una grabación tuya, con otros argumentos, tampoco.
+        org.junit.Assert.assertFalse(esGrabacionHuerfana("/usr/bin/pw-record", listOf("prueba.wav"), null))
+        org.junit.Assert.assertFalse(esGrabacionHuerfana("/usr/bin/pw-play", PW_RECORD.drop(1), null))
+    }
+
+    @org.junit.Test fun alSalirNoQuedanHijos() {
+        val hijo = ProcessBuilder("sleep", "30").start()
+        terminarHijos()
+        org.junit.Assert.assertTrue(hijo.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
+    }
+}
