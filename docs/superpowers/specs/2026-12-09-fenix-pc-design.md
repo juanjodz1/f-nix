@@ -1,6 +1,6 @@
 # Fénix para PC — diseño
 
-Fecha: 2026-12-09 · Estado: borrador para aprobación de Juan
+Fecha: 2026-12-09 · Estado: listo para aprobación de Juan
 
 ## Intención
 
@@ -21,8 +21,8 @@ poner canciones en Spotify. Igual que en el celular, todo lo que piensa Fénix c
 1. Una bolita de fuego flotante en una esquina, siempre encima, visible en todos los escritorios, que se puede
    arrastrar; un clic abre un globo con la conversación (chat escrito y, desde la etapa 2, voz).
 2. Las capacidades de la lista de etapas, cada una usable por sí sola.
-3. Compartir con la app del celular el núcleo (decisión del modelo, herramientas, conversación, memoria) para no
-   mantener dos Fénix distintos.
+3. Compartir con la app del celular el código del núcleo (decisión del modelo, herramientas, conversación, memoria)
+   para no mantener dos Fénix distintos. Los datos (lo que Fénix recuerda) se comparten recién en la etapa 9.
 
 ## No objetivos
 
@@ -123,6 +123,13 @@ Cada etapa termina usable y probada en el PC de Juan antes de seguir.
    Gmail). Enviar y borrar siempre con confirmación leída en voz.
 8. **Spotify.** API web de Spotify con la cuenta Premium de Juan (app propia en el panel de desarrolladores,
    autorización PKCE sin secreto; el token va al llavero). "Pon tal canción / artista / lista / algo de salsa".
+
+9. **Memoria compartida con el celular (pedida por Juan).** Recuerdos, notas y recordatorios creados en un aparato
+   aparecen en el otro. Solo por la red de la casa, sin nube ni internet, entre aparatos emparejados una vez (con un
+   código que Juan confirma en ambos). Si lo mismo cambió en los dos, gana el cambio más reciente; lo borrado se borra
+   en ambos. Requiere cambios en la app del celular (una versión nueva). El canal exacto (KDE Connect o conexión
+   directa en la red local) lo decide el constructor; la conversación y el historial del chat no se sincronizan.
+   Hasta esta etapa, cada aparato tiene su propia memoria.
 
 ## Seguridad y privacidad
 
