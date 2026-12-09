@@ -18,19 +18,31 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.fenixasistente.app.activacion.FuenteAudio
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.io.IOException
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 const val MENSAJE_SIN_MICROFONO = "No pude usar el micrófono. Revisa que esté conectado y que PipeWire funcione."
+/** Cuánto más que la espera de silencio se tolera un micrófono que no entrega nada. */
+private const val MARGEN_MUDO_MS = 2_000L
 private const val MENSAJE_SIN_WHISPER =
     "No pude arrancar el reconocimiento de voz. Mira ~/.local/share/fenix/whisper-server.log"
 
 /** Frases que whisper «oye» en el silencio o el ruido: no son órdenes. Escritas ya normalizadas. */
 private val ALUCINACIONES = setOf(
     "gracias por ver el video", "gracias por ver", "suscribete",
-    "subtitulos realizados por la comunidad de amaraorg", "gracias", "musica", "adios",
+    "subtitulos realizados por la comunidad de amaraorg", "gracias", "muchas gracias", "musica", "adios",
+    // whisper recibe «Fénix» como pista: con casi silencio devuelve solo eso.
+    "fenix",
 )
+
+/** Rasgos de los créditos de video que whisper inventa con ruido, en cualquiera de sus variantes. */
+private fun pareceCreditos(n: String): Boolean =
+    "amara" in n || "suscrib" in n || n.startsWith("gracias por ver") || n.startsWith("subtitul")
 
 private fun normalizar(t: String): String =
     Normalizer.normalize(t.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
@@ -40,7 +52,7 @@ private fun normalizar(t: String): String =
 fun limpiarTranscripcion(texto: String): String? {
     val t = texto.replace(Regex("\\[[^]]*]|\\([^)]*\\)"), " ").replace(Regex("\\s+"), " ").trim()
     val n = normalizar(t)
-    if (n.isEmpty() || n in ALUCINACIONES) return null
+    if (n.isEmpty() || n in ALUCINACIONES || pareceCreditos(n)) return null
     return t
 }
 
@@ -63,7 +75,17 @@ class OidoWhisper(
         val c = microfono.abrir() ?: return@coroutineScope ResultadoOido.Error(MENSAJE_SIN_MICROFONO)
         canal = c
         val puerto = async { servidor.asegurar() }
-        val grabacion = try { grabarFrase(c, maxSilencioMs) } finally { c.close(); canal = null }
+        // Vigía: si el micrófono abre pero no entrega nada (USB desconectado, PipeWire suspendido), la lectura se
+        // queda bloqueada; al pasar el tiempo de espera sin un solo dato se cierra y se avisa.
+        val ultimoDato = AtomicLong(System.currentTimeMillis())
+        val fuente = FuenteAudio { b -> c.leer(b).also { if (it > 0) ultimoDato.set(System.currentTimeMillis()) } }
+        val vigia = launch {
+            while (true) {
+                delay(250)
+                if (System.currentTimeMillis() - ultimoDato.get() > maxSilencioMs + MARGEN_MUDO_MS) { c.close(); break }
+            }
+        }
+        val grabacion = try { grabarFrase(fuente, maxSilencioMs) } finally { vigia.cancel(); c.close(); if (canal === c) canal = null }
         if (cancelado) { puerto.cancel(); return@coroutineScope ResultadoOido.Silencio }
         when (grabacion) {
             Grabacion.Silencio -> ResultadoOido.Silencio

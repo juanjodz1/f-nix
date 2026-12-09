@@ -1,7 +1,9 @@
 package com.fenixasistente.pc.motor
 
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -53,6 +55,16 @@ class ServidorLocalTest {
         val s = servidor()
         assertNull(s.asegurar())
         assertFalse(procesos.single().vivo)
+    }
+
+    @Test fun cancelarMientrasArrancaNoDejaHuerfano() = runBlocking {
+        sano = false // nunca responde: sigue «cargando el modelo»
+        val s = servidor()
+        val espera = launch { s.asegurar() }
+        while (procesos.isEmpty()) delay(5)
+        delay(50)
+        espera.cancelAndJoin()
+        assertFalse("el whisper-server a medio arrancar se detiene", procesos.single().vivo)
     }
 
     @Test fun procesoMuertoSeReemplaza() = runBlocking {

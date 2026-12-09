@@ -62,12 +62,12 @@ class PuertaSonido(
         if (silenciosSeguidos >= trozosCola) abierta = false
         return listOf(trozo)
     }
+}
 
-    /** Volumen del trozo en dB respecto al máximo (0 dB); el silencio digital queda en -90. */
-    private fun nivelDb(t: ShortArray): Float {
-        var suma = 0.0
-        for (m in t) suma += m.toDouble() * m
-        val rms = sqrt(suma / max(1, t.size))
-        return if (rms < 1.0) -90f else (20 * log10(rms / 32768.0)).toFloat().coerceAtLeast(-90f)
-    }
+/** Volumen del trozo en dB respecto al máximo (0 dB); el silencio digital queda en -90. */
+fun nivelDb(t: ShortArray): Float {
+    var suma = 0.0
+    for (m in t) suma += m.toDouble() * m
+    val rms = sqrt(suma / max(1, t.size))
+    return if (rms < 1.0) -90f else (20 * log10(rms / 32768.0)).toFloat().coerceAtLeast(-90f)
 }

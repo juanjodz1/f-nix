@@ -1,6 +1,8 @@
 package com.fenixasistente.pc.motor
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -39,7 +41,15 @@ class ServidorLocal(
     suspend fun asegurar(): Int? = candado.withLock {
         proceso?.let { if (it.vivo) { usado(); return it.puerto } else { it.detener(); proceso = null } }
         val p = withContext(Dispatchers.IO) { runCatching { lanzar(puertoLibre()) }.getOrNull() } ?: return null
-        if (!esperarSalud(p)) { withContext(Dispatchers.IO) { p.detener() }; return null }
+        // Si cancelan mientras carga (Super+F otra vez, un mensaje escrito), el proceso no puede quedar suelto
+        // ocupando la tarjeta gráfica.
+        val sano = try {
+            esperarSalud(p)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable + Dispatchers.IO) { p.detener() }
+            throw e
+        }
+        if (!sano) { withContext(Dispatchers.IO) { p.detener() }; return null }
         proceso = p
         usado()
         p.puerto

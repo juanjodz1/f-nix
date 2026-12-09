@@ -72,8 +72,9 @@ pásame el error.
    Repite con música sonando a volumen normal.
 3. **Atajo:** ⚙ → «Crear atajo Super+F» → «Listo: Super+F para hablarme.». Cierra el globo y aprieta Super+F →
    se abre y escucha. Si aprietas Super+F mientras escucha, deja de escuchar.
-4. **Callarlo:** hazle una pregunta larga («cuéntame un chiste largo») y, mientras habla, aprieta Super+F o di
-   «Fénix, despierta» → se calla en el acto y te escucha.
+4. **Callarlo:** hazle una pregunta larga («cuéntame un chiste largo») y, mientras habla, aprieta Super+F → se calla
+   en el acto y te escucha. (Tocar 🎤 mientras habla solo lo calla.) «Fénix, despierta» no sirve para cortarlo:
+   mientras conversa, Fénix no escucha la frase, para no oírse a sí mismo.
 5. **Que no se active solo:** deja 10 minutos un video, la TV o música con gente hablando y cuenta cuántas veces se
    activó sin que lo llamaras. Pásame el número.
 6. **Memoria de la tarjeta:** con una pregunta ya respondida por voz (modelo y whisper cargados), en otra terminal:

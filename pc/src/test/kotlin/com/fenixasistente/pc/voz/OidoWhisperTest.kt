@@ -76,6 +76,17 @@ class OidoWhisperTest {
         }
     }
 
+    @Test fun variantesDeAlucinacionesSonSilencio() {
+        for (t in listOf(
+            "Subtítulos por la comunidad de Amara.org", "Subtitulado por la comunidad de Amara.org",
+            "¡Gracias por ver! Suscríbete", "Muchas gracias.", "Gracias por ver el video, hasta la próxima",
+            "Fénix.", " fénix ", "Subtítulos en español",
+        )) assertNull(t, limpiarTranscripcion(t))
+        // Una orden de verdad que nombra a Fénix o da las gracias pasa.
+        assertEquals("Fénix, sube el volumen.", limpiarTranscripcion("Fénix, sube el volumen."))
+        assertEquals("Gracias, ahora abre Firefox.", limpiarTranscripcion("Gracias, ahora abre Firefox."))
+    }
+
     @Test fun limpiaLaTranscripcion() {
         assertEquals("Abre Firefox.", limpiarTranscripcion("  Abre Firefox. "))
         assertEquals("Pon música", limpiarTranscripcion("[Música] Pon música"))
@@ -87,6 +98,13 @@ class OidoWhisperTest {
     @Test fun nadieHablaEsSilencio() = runBlocking {
         assertEquals(ResultadoOido.Silencio, oido(microfono(silencio(3.0))).escuchar(500))
         assertTrue(cuerpos.isEmpty())
+    }
+
+    @Test fun microfonoMudoDiceQuePasa() = runBlocking {
+        val mudo = CanalMudo()
+        val r = kotlinx.coroutines.withTimeout(10_000) { oido(Microfono { mudo }).escuchar(1000) }
+        assertEquals(ResultadoOido.Error(MENSAJE_SIN_MICROFONO), r)
+        assertTrue(mudo.cerrado)
     }
 
     @Test fun sinMicrofonoDiceQuePasa() = runBlocking {

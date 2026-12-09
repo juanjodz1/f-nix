@@ -9,6 +9,7 @@ import com.fenixasistente.app.activacion.PuertaSonido
 import com.fenixasistente.app.activacion.Sensibilidad
 import com.fenixasistente.app.activacion.clasificarLectura
 import com.fenixasistente.app.activacion.esperaReintento
+import com.fenixasistente.pc.sistema.CanalAudio
 import com.fenixasistente.pc.sistema.Microfono
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +78,8 @@ class DetectorPc(
     private val _detecciones = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val detecciones: Flow<Unit> = _detecciones
     @Volatile private var trabajo: Job? = null
+    /** El micrófono abierto ahora: [parar] lo cierra, porque una lectura de `pw-record` bloqueada no se cancela sola. */
+    @Volatile private var canalActual: CanalAudio? = null
 
     override fun empezar() {
         if (trabajo?.isActive == true) return
@@ -95,6 +98,7 @@ class DetectorPc(
     override fun parar() {
         trabajo?.cancel()
         trabajo = null
+        canalActual?.close()
     }
 
     private enum class Fin { DETECTADO, CANCELADO, FALLO }
@@ -102,6 +106,7 @@ class DetectorPc(
     private suspend fun escuchar(): Fin {
         val rec = fabrica.crear() ?: return Fin.FALLO
         val canal = microfono.abrir() ?: run { rec.close(); return Fin.FALLO }
+        canalActual = canal
         val aceptador = AceptadorFrase(FRASE, sensibilidad().umbral)
         val puerta = PuertaSonido(muestrasPorTrozo = MUESTRAS_POR_TROZO)
         var detectado = false
@@ -127,6 +132,7 @@ class DetectorPc(
             }
         } finally {
             canal.close()
+            if (canalActual === canal) canalActual = null
             rec.close()
         }
         return when { detectado -> Fin.DETECTADO; fallo -> Fin.FALLO; else -> Fin.CANCELADO }

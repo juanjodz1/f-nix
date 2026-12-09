@@ -28,6 +28,20 @@ class GrabadorTest {
         assertTrue("duró ${segundos(g)} s", segundos(g) <= 3.1)
     }
 
+    /** Ventilador o tarjeta gráfica de fondo, ~-45 dB: más que los -60 de partida. */
+    private fun ventilador(segundos: Double) = seno(segundos, amplitud = 260)
+
+    @Test fun ruidoDeVentiladorEsSilencio() = runBlocking {
+        val g = grabarFrase(FuenteFalsa(ventilador(4.0), alFinal = 0), maxSilencioMs = 2000)
+        assertEquals(Grabacion.Silencio, g)
+    }
+
+    @Test fun vozConVentiladorCortaPronto() = runBlocking {
+        val g = grabarFrase(FuenteFalsa(ventilador(0.5) + seno(1.0) + ventilador(16.0)), maxSilencioMs = 3000)
+        assertTrue("$g", g is Grabacion.Frase)
+        assertTrue("duró ${segundos(g)} s", segundos(g) < 3.0)
+    }
+
     @Test fun microfonoCaidoEsFallo() = runBlocking {
         assertEquals(Grabacion.Fallo, grabarFrase(FuenteFalsa(ShortArray(0)), maxSilencioMs = 3000))
     }

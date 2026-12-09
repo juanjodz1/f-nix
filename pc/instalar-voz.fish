@@ -46,7 +46,8 @@ rm -f $obra/build/CMakeCache.txt  # por si un intento anterior quedó a medias
 cmake -B $obra/build -S $obra -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_SDL2=OFF; or fallo "No pude preparar la compilación."
 cmake --build $obra/build --target whisper-server -j6; or fallo "No pude compilar whisper-server."
 mkdir -p $voz
-cp $obra/build/bin/whisper-server $voz/whisper-server; or fallo "No pude copiar whisper-server."
+# Copia y cambia de nombre: así funciona aunque Fénix tenga whisper-server abierto («Text file busy»).
+cp $obra/build/bin/whisper-server $voz/whisper-server.nuevo; and mv -f $voz/whisper-server.nuevo $voz/whisper-server; or fallo "No pude copiar whisper-server."
 
 echo "3/4 · Bajando modelos (unos 650 MB la primera vez)…"
 bajar https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin $voz/ggml-large-v3-turbo-q5_0.bin 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2; or fallo "No pude bajar el modelo de whisper."
@@ -56,8 +57,11 @@ bajar $hf/es_MX-claude-high.onnx $voz/es_MX-claude-high.onnx 3ef40a71ea63852cd8a
 bajar $hf/es_MX-claude-high.onnx.json $voz/es_MX-claude-high.onnx.json 1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d; or fallo "No pude bajar la voz."
 
 bajar https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz $voz/piper.tar.gz a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992; or fallo "No pude bajar Piper."
-if not test -x $voz/piper/piper
+# La marca .listo se pone solo si la descompresión terminó entera (binario, librerías y espeak-ng-data).
+if not test -f $voz/piper/.listo
+    rm -rf $voz/piper
     bsdtar -xf $voz/piper.tar.gz -C $voz; or fallo "No pude descomprimir Piper."
+    touch $voz/piper/.listo
 end
 
 bajar https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip $voz/vosk.zip 09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f; or fallo "No pude bajar el modelo de Vosk."

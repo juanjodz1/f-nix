@@ -62,6 +62,16 @@ class DetectorPcTest {
         d.parar()
     }
 
+    @Test fun pararSueltaUnMicrofonoMudo() = runBlocking {
+        val mudos = mutableListOf<CanalMudo>()
+        val d = DetectorPc(Microfono { CanalMudo().also { mudos += it } }, { ReconocedorFalso(json(1.0)) },
+            { Sensibilidad.MEDIA }, alcance)
+        d.empezar()
+        withTimeout(2000) { while (mudos.singleOrNull()?.leyendo != true) delay(5) }
+        d.parar()
+        withTimeout(2000) { while (!mudos.single().cerrado) delay(5) }
+    }
+
     @Test fun microfonoQueFallaReintenta() = runBlocking {
         val intentos = AtomicInteger()
         val d = DetectorPc(Microfono { intentos.incrementAndGet(); null }, { ReconocedorFalso(json(1.0)) },
