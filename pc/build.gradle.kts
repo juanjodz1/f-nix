@@ -14,6 +14,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
     // Para pedirle a GNOME (vía X11) que muestre la bolita en todos los escritorios.
     implementation(libs.jna.platform)
+    implementation(libs.vosk.jvm)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -24,6 +25,11 @@ compose.desktop {
     application {
         mainClass = "com.fenixasistente.pc.MainKt"
         // Dibujo sin OpenGL: con OpenGL la JVM se cierra (SIGABRT) en la NVIDIA de Juan.
-        jvmArgs += listOf("-Dskiko.renderApi=SOFTWARE_FAST", "-Dfenix.repo=${rootDir}")
+        // jna.encoding: sin LANG en UTF-8, JNA pasaría «fénix» a Vosk en ASCII y nunca reconocería la frase.
+        jvmArgs += listOf("-Dskiko.renderApi=SOFTWARE_FAST", "-Dfenix.repo=${rootDir}", "-Djna.encoding=UTF-8")
     }
+}
+
+tasks.withType<Test>().configureEach {
+    jvmArgs("-Djna.encoding=UTF-8")
 }

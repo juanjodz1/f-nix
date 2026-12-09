@@ -15,6 +15,7 @@ ksp = "2.3.15"
 robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 vosk = "0.3.75"
+voskJvm = "0.3.45"
 billing = "9.1.0"
 fragment = "1.9.1"
 composeMultiplatform = "1.13.0"
@@ -44,6 +45,7 @@ androidx-test-core = { group = "androidx.test", name = "core", version.ref = "an
 androidx-fragment = { group = "androidx.fragment", name = "fragment", version.ref = "fragment" }
 billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billing" }
 vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "vosk" }
+vosk-jvm = { group = "com.alphacephei", name = "vosk", version.ref = "voskJvm" }
 
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "coroutines" }
