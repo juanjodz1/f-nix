@@ -243,6 +243,10 @@ set -x FENIX_MODELO ~/Descargas/qwen2.5-1.5b-instruct-q4_k_m.gguf
 
 ---
 
+## Fénix para PC
+
+La versión de escritorio (Linux con GNOME) está en [`pc/LEEME.md`](pc/LEEME.md).
+
 ## Problemas comunes
 
 - **«voz: falta el español sin conexión (el teléfono tiene: …)»**: el reconocedor del teléfono no tiene el español

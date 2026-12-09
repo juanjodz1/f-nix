@@ -24,6 +24,6 @@ compose.desktop {
     application {
         mainClass = "com.fenixasistente.pc.MainKt"
         // Dibujo sin OpenGL: con OpenGL la JVM se cierra (SIGABRT) en la NVIDIA de Juan.
-        jvmArgs += listOf("-Dskiko.renderApi=SOFTWARE_FAST")
+        jvmArgs += listOf("-Dskiko.renderApi=SOFTWARE_FAST", "-Dfenix.repo=${rootDir}")
     }
 }

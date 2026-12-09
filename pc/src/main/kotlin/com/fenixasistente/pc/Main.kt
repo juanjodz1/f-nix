@@ -27,6 +27,9 @@ import com.fenixasistente.app.llm.Descargador
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
+import com.fenixasistente.pc.ajustes.aplicarAutoarranque
+import com.fenixasistente.pc.ajustes.cargar
+import com.fenixasistente.pc.ajustes.guardar
 import com.fenixasistente.pc.datos.AlmacenJson
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
 import com.fenixasistente.pc.herramientas.NotificadorGnome
@@ -42,6 +45,7 @@ import com.fenixasistente.pc.motor.MotorServidor
 import com.fenixasistente.pc.sistema.Rutas
 import com.fenixasistente.pc.ventanas.AvisoModelo
 import com.fenixasistente.pc.ventanas.Globo
+import com.fenixasistente.pc.ventanas.PantallaAjustes
 import com.fenixasistente.pc.ventanas.LADO_BOLITA
 import com.fenixasistente.pc.ventanas.TAMANO_GLOBO
 import com.fenixasistente.pc.ventanas.VentanaBolita
@@ -74,9 +78,26 @@ object VozMuda : Voz {
     override var velocidad = 1f
 }
 
+/** «Qwen2.5-VL 7B · listo (12 palabras/s)» y similares, para los ajustes. */
+fun textoEstadoMotor(e: EstadoMotor, nombre: String): String = when (e) {
+    is EstadoMotor.Listo -> "$nombre · listo" + if (e.tokensPorSegundo > 0) " (%.0f trozos/s)".format(e.tokensPorSegundo) else ""
+    EstadoMotor.Cargando -> "$nombre · cargando…"
+    EstadoMotor.SinModelo -> "$nombre · sin cargar"
+    is EstadoMotor.Fallo -> "$nombre · ${e.mensaje}"
+}
+
 fun main() {
     println("Fénix para PC · sesión ${System.getenv("XDG_SESSION_TYPE")} · dibujo ${System.getProperty("skiko.renderApi")}")
+    // Un solo Fénix a la vez (el de inicio de sesión y otro abierto a mano no se pisan).
+    val instancia = tomarInstancia(File(Rutas.datos, "fenix.lock"))
+    if (instancia == null) {
+        println("Fénix ya está abierto.")
+        return
+    }
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val archivoAjustes = File(Rutas.ajustes, "ajustes.json")
+    val ajustes = MutableStateFlow(cargar(archivoAjustes))
+    val repo = File(System.getProperty("fenix.repo") ?: System.getProperty("user.dir"))
     val cliente = OkHttpClient()
     lateinit var motor: MotorServidor
     val gestor = GestorModelo(
@@ -110,11 +131,14 @@ fun main() {
         HerramientaQueSabes(almacen.datos),
         HerramientaRecordatorio(almacen.recordatorios, programador),
         HerramientaVerRecordatorios(almacen.recordatorios),
-        HerramientaClima(red, ciudadPorDefecto = { "" }),
+        HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }),
         HerramientaNoticias(red),
     )
     val memoria = Memoria(almacen.datos)
-    val asistente = Asistente(motor, herramientas = herramientas, memoria = { memoria.recientes() }, hayInternet = { true })
+    val asistente = Asistente(
+        motor, herramientas = herramientas, memoria = { memoria.recientes() }, hayInternet = { true },
+        nombreUsuario = { ajustes.value.nombre }, ciudad = { ajustes.value.ciudad },
+    )
     conversador = Conversador(
         oido = OidoNinguno, voz = VozMuda, responder = asistente::turno, segundosConversacion = { 0 }, alcance = alcance,
         precargarModelo = { motor.asegurarCargado() },
@@ -129,25 +153,45 @@ fun main() {
         val progreso by gestor.progreso.collectAsState()
         val estadoMotor by motor.estado.collectAsState()
         val globoAbierto by abierto.collectAsState()
+        val misAjustes by ajustes.collectAsState()
+        var verAjustes by remember { mutableStateOf(false) }
+        fun salir() { motor.liberar(); instancia.close(); exitApplication() }
         var bolita by remember { mutableStateOf(Rectangle(inicio.x, inicio.y, LADO_BOLITA, LADO_BOLITA)) }
         VentanaBolita(
             inicio = inicio,
             estado = estadoBolita(chat),
             alTocar = { abierto.value = !abierto.value },
             alMover = { bolita = it },
-            alCerrar = ::exitApplication,
+            alCerrar = ::salir,
         )
         VentanaGlobo(globoAbierto, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = { abierto.value = false }) {
-            Globo(
-                estado = chat,
-                enviar = conversador::enviarTexto,
-                confirmar = conversador::confirmar,
-                cancelar = conversador::cancelar,
-                cerrar = { abierto.value = false },
-            ) {
-                // Se reevalúa cuando cambia el estado del motor o de la descarga.
-                estadoMotor.hashCode()
-                AvisoModelo(gestor.binario() != null, gestor.modelo() != null, progreso, gestor.info.bytes / 1_000_000, gestor::descargar)
+            if (verAjustes) {
+                PantallaAjustes(
+                    misAjustes,
+                    cambiar = { a ->
+                        if (a.arrancarConSesion != ajustes.value.arrancarConSesion) {
+                            aplicarAutoarranque(a.arrancarConSesion, File(System.getProperty("user.home")), repo)
+                        }
+                        ajustes.value = a
+                        guardar(archivoAjustes, a)
+                    },
+                    estadoModelo = textoEstadoMotor(estadoMotor, gestor.info.nombre),
+                    volver = { verAjustes = false },
+                    salir = ::salir,
+                )
+            } else {
+                Globo(
+                    estado = chat,
+                    enviar = conversador::enviarTexto,
+                    confirmar = conversador::confirmar,
+                    cancelar = conversador::cancelar,
+                    cerrar = { abierto.value = false },
+                    abrirAjustes = { verAjustes = true },
+                ) {
+                    // Se reevalúa cuando cambia el estado del motor o de la descarga.
+                    estadoMotor.hashCode()
+                    AvisoModelo(gestor.binario() != null, gestor.modelo() != null, progreso, gestor.info.bytes / 1_000_000, gestor::descargar)
+                }
             }
         }
     }
