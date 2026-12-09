@@ -36,6 +36,8 @@ interface ProcesoServidor {
     val vivo: Boolean
     val puerto: Int
     fun detener()
+    /** Espera hasta [ms] a que el proceso termine; true si ya no vive. */
+    fun esperarFin(ms: Long): Boolean = !vivo
 }
 
 /** Arranca llama-server; en los tests se reemplaza por uno falso. */
@@ -49,6 +51,7 @@ const val MENSAJE_SIN_MODELO = "Falta descargar el modelo: usa el botón «Desca
 const val MENSAJE_CAIDO = "Uy, se me cayó el modelo; lo reinicio. Pregúntame otra vez en un momento."
 private const val CONTEXTO = 4096
 private const val INACTIVIDAD_MS = 30 * 60 * 1000L
+private const val ESPERA_CAIDA_MS = 500L
 
 /**
  * [MotorLlm] del PC: arranca `llama-server` (llama.cpp con la tarjeta gráfica) y le habla por HTTP en 127.0.0.1.
@@ -64,6 +67,7 @@ class MotorServidor(
     private val alcance: CoroutineScope,
     private val sondeoMs: Long = 500,
     private val esperaArranqueMs: Long = 120_000,
+    private val inactividadMs: Long = INACTIVIDAD_MS,
 ) : MotorLlm {
     // Sin reintentos silenciosos: si el servidor se cae, hay que saberlo (y no generar dos veces).
     private val cliente = cliente.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false).build()
@@ -76,7 +80,7 @@ class MotorServidor(
     override suspend fun asegurarCargado(): Boolean = candado.withLock { cargarSinCandado() }
 
     private suspend fun cargarSinCandado(): Boolean {
-        proceso?.let { if (it.vivo) return true else proceso = null }
+        proceso?.let { if (it.vivo) return true else { it.detener(); proceso = null } }
         val bin = binario()
         if (bin == null) { _estado.value = EstadoMotor.Fallo(MENSAJE_SIN_SERVIDOR); return false }
         val mod = modelo()
@@ -92,6 +96,7 @@ class MotorServidor(
         }
         proceso = p
         _estado.value = EstadoMotor.Listo(info(), 0f)
+        programarLiberacion()
         return true
     }
 
@@ -147,7 +152,9 @@ class MotorServidor(
                     }
                 }
             } catch (e: IOException) {
-                if (!p.vivo) {
+                // Al morir llama-server el socket se cierra un instante antes de que Java marque el proceso
+                // como terminado: se espera un poco antes de decidir si fue una caída.
+                if (p.esperarFin(ESPERA_CAIDA_MS)) {
                     proceso = null
                     p.detener()
                     _estado.value = EstadoMotor.Fallo(MENSAJE_CAIDO)
@@ -174,28 +181,31 @@ class MotorServidor(
 
     private fun programarLiberacion() {
         temporizador?.cancel()
-        temporizador = alcance.launch { delay(INACTIVIDAD_MS); liberar() }
+        temporizador = alcance.launch { delay(inactividadMs); liberar() }
     }
 
     private fun puertoLibre(): Int = ServerSocket(0).use { it.localPort }
 }
 
-/** Lanza el llama-server de verdad, con el registro en [registro]. */
-class LanzadorReal(private val registro: File) : LanzadorServidor {
+/** Lanza el llama-server de verdad, con el registro en [registro] y su número de proceso en [archivoPid]. */
+class LanzadorReal(private val registro: File, private val archivoPid: File? = null) : LanzadorServidor {
     override fun lanzar(binario: File, modelo: File, puerto: Int): ProcesoServidor {
         registro.parentFile?.mkdirs()
         val proc = ProcessBuilder(
             binario.path, "-m", modelo.path, "--host", "127.0.0.1", "--port", puerto.toString(),
             "-c", CONTEXTO.toString(), "-ngl", "99",
         ).redirectErrorStream(true).redirectOutput(registro).start()
+        archivoPid?.let { runCatching { it.writeText(proc.pid().toString()) } }
         val gancho = Thread { proc.destroy() }
         Runtime.getRuntime().addShutdownHook(gancho)
         return object : ProcesoServidor {
             override val vivo get() = proc.isAlive
             override val puerto = puerto
+            override fun esperarFin(ms: Long) = proc.waitFor(ms, TimeUnit.MILLISECONDS)
             override fun detener() {
                 proc.destroy()
                 if (!proc.waitFor(5, TimeUnit.SECONDS)) proc.destroyForcibly()
+                archivoPid?.delete()
                 runCatching { Runtime.getRuntime().removeShutdownHook(gancho) }
             }
         }

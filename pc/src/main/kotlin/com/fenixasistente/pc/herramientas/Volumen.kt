@@ -19,8 +19,12 @@ fun parsearVolumen(salida: String): Pair<Int, Boolean>? {
     return Math.round(v * 100).toInt() to salida.contains("[MUTED]")
 }
 
-private fun args(accion: String, nivel: Int? = null) = JsonObject(
-    buildMap { put("accion", JsonPrimitive(accion)); nivel?.let { put("nivel", JsonPrimitive(it.toString())) } },
+private fun args(accion: String, nivel: Int? = null, cantidad: Int? = null) = JsonObject(
+    buildMap {
+        put("accion", JsonPrimitive(accion))
+        nivel?.let { put("nivel", JsonPrimitive(it.toString())) }
+        cantidad?.let { put("cantidad", JsonPrimitive(it.toString())) }
+    },
 )
 
 /** Órdenes claras de volumen sin pasar por el modelo; preguntas o frases largas → null. */
@@ -30,7 +34,17 @@ fun atajoVolumen(t: String): JsonObject? {
     val p = s.split(" ")
     if (p.size > 7) return null
     val hablaDeVolumen = "volumen" in p
-    if (hablaDeVolumen) Regex("""\b(\d{1,3})\b""").find(s)?.let { return args("fijar", it.groupValues[1].toInt()) }
+    if (hablaDeVolumen) Regex("""(\b(?:a|al|en)\s+)?\b(\d{1,3})\b""").find(s)?.let { m ->
+        val n = m.groupValues[2].toInt()
+        // «súbele 20» suba 20 puntos; «sube el volumen al 80» o «pon el volumen en 30» lo fijan.
+        val sube = p.any { it.startsWith("sub") }
+        val baja = p.any { it.startsWith("baj") }
+        return when {
+            m.groupValues[1].isEmpty() && sube -> args("subir", cantidad = n)
+            m.groupValues[1].isEmpty() && baja -> args("bajar", cantidad = n)
+            else -> args("fijar", n)
+        }
+    }
     if (Regex("^(silencia\\w*|silencio|mutea\\w*|quita(le)? el (sonido|audio))( todo)?( por favor)?$").matches(s)) return args("silenciar")
     if (Regex("^(activa|devuelve|pon|quita) (el )?(sonido|audio|silencio)( por favor)?$").matches(s) || s.startsWith("desmutea")) {
         return args("activar")
@@ -50,8 +64,9 @@ class HerramientaVolumen(private val comandos: Comandos) : Herramienta {
     override val parametros = mapOf(
         "accion" to "subir, bajar, silenciar, activar, fijar o consultar",
         "nivel" to "solo con fijar: de 0 a 100",
+        "cantidad" to "solo con subir o bajar: cuántos puntos (si no se dice, 10)",
     )
-    override val opcionales = setOf("nivel")
+    override val opcionales = setOf("nivel", "cantidad")
     override val ejemplos = listOf(
         "Súbele al volumen" to """{"accion": "subir"}""",
         "Pon el volumen en 40" to """{"accion": "fijar", "nivel": "40"}""",
@@ -60,9 +75,10 @@ class HerramientaVolumen(private val comandos: Comandos) : Herramienta {
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val accion = args.texto("accion")?.lowercase() ?: return ResultadoHerramienta.Error("¿Subo o bajo el volumen?")
+        val paso = args.texto("cantidad")?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(1, 100) ?: PASO
         val pasos: List<Array<String>> = when (accion) {
-            "subir" -> listOf(fijarCon("$PASO%+"), mute(false))
-            "bajar" -> listOf(fijarCon("$PASO%-"))
+            "subir" -> listOf(fijarCon("$paso%+"), mute(false))
+            "bajar" -> listOf(fijarCon("$paso%-"))
             "silenciar" -> listOf(mute(true))
             "activar" -> listOf(mute(false))
             "fijar" -> {

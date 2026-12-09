@@ -61,4 +61,18 @@ class VolumenTest {
         val r = HerramientaVolumen(ComandosFalsos()).ejecutar(args("accion" to "subir"))
         assertTrue(r.toString(), r is ResultadoHerramienta.Error && r.mensaje.contains("PipeWire"))
     }
+
+    /** «Súbele 20» es subir 20 puntos, no poner el volumen en 20 %. */
+    @Test fun subirOBajarUnaCantidad() = runBlocking {
+        fun par(t: String) = atajoVolumen(t)!!.let { it.texto("accion") to (it.texto("cantidad") ?: it.texto("nivel")) }
+        assertEquals("subir" to "20", par("súbele 20 al volumen"))
+        assertEquals("bajar" to "15", par("baja el volumen 15"))
+        assertEquals("fijar" to "80", par("sube el volumen al 80"))
+        assertEquals("fijar" to "30", par("pon el volumen en 30"))
+        val c = ComandosFalsos(mapOf("wpctl get-volume $sink" to ok("Volume: 0.80")))
+        HerramientaVolumen(c).ejecutar(args("accion" to "subir", "cantidad" to "20"))
+        assertTrue(c.llamadas.toString(), c.llamadas.any { it == listOf("wpctl", "set-volume", "-l", "1.0", sink, "20%+") })
+        HerramientaVolumen(c).ejecutar(args("accion" to "bajar", "cantidad" to "500"))
+        assertTrue(c.llamadas.toString(), c.llamadas.any { it == listOf("wpctl", "set-volume", "-l", "1.0", sink, "100%-") })
+    }
 }

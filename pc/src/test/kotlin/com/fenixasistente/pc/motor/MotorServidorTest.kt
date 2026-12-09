@@ -25,15 +25,30 @@ class MotorServidorTest {
         "data: {\"content\":\"\",\"stop\":true}\n\n"
 
     private class ProcesoFalso(override val puerto: Int) : ProcesoServidor {
-        override var vivo = true
+        @Volatile override var vivo = true
         override fun detener() { vivo = false }
+        override fun esperarFin(ms: Long): Boolean {
+            val limite = System.currentTimeMillis() + ms
+            while (vivo && System.currentTimeMillis() < limite) Thread.sleep(10)
+            return !vivo
+        }
     }
 
     private val procesos = mutableListOf<ProcesoFalso>()
     private val lanzador = LanzadorServidor { _, _, _ -> ProcesoFalso(servidor.port).also { procesos += it } }
 
-    private fun motor(binario: File? = File("/x/llama-server"), modelo: File? = File("/x/m.gguf")) =
-        MotorServidor({ binario }, { modelo }, { info }, lanzador, OkHttpClient(), kotlinx.coroutines.GlobalScope, sondeoMs = 10)
+    private fun motor(
+        binario: File? = File("/x/llama-server"), modelo: File? = File("/x/m.gguf"), inactividadMs: Long = 60_000,
+    ) = MotorServidor(
+        { binario }, { modelo }, { info }, lanzador, OkHttpClient(), kotlinx.coroutines.GlobalScope,
+        sondeoMs = 10, inactividadMs = inactividadMs,
+    )
+
+    private fun saludable() {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse().setBody("{\"status\":\"ok\"}")
+        }
+    }
 
     @After fun cerrar() = servidor.shutdown()
 
@@ -86,5 +101,35 @@ class MotorServidorTest {
         }
         assertEquals(listOf("Ho", "la"), m.generar("hola", null, 10).toList())
         assertEquals(2, procesos.size)
+    }
+
+    /** Cargado al arrancar y sin ninguna pregunta: igual debe soltar la tarjeta gráfica tras la inactividad. */
+    @Test fun cargadoAlArrancarSeLiberaSinUso() = runBlocking {
+        saludable()
+        val m = motor(inactividadMs = 200)
+        assertTrue(m.asegurarCargado())
+        kotlinx.coroutines.delay(800)
+        assertTrue("el proceso sigue vivo", !procesos.single().vivo)
+        assertEquals(EstadoMotor.SinModelo, m.estado.value)
+    }
+
+    /** El socket se cierra un instante antes de que Java note que el proceso murió. */
+    @Test fun caidaSeDetectaAunqueElProcesoTardeEnMorir() = runBlocking {
+        var pedidos = 0
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when (request.path) {
+                "/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
+                else -> if (++pedidos == 1) {
+                    val p = procesos.last()
+                    Thread { Thread.sleep(150); p.vivo = false }.start()
+                    MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                } else MockResponse().setBody(sse)
+            }
+        }
+        val m = motor()
+        try { m.generar("hola", null, 10).toList(); fail("debía fallar") } catch (e: MotorNoDisponible) {
+            assertTrue(e.message!!, e.message!!.contains("se me cayó el modelo"))
+        }
+        assertEquals(listOf("Ho", "la"), m.generar("hola", null, 10).toList())
     }
 }

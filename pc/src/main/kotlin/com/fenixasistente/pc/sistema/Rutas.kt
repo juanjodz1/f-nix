@@ -13,4 +13,5 @@ object Rutas {
     val modelos: File get() = File(datos, "modelos")
     val llamaServer: File get() = File(datos, "llama/llama-server")
     val registroServidor: File get() = File(datos, "llama-server.log")
+    val pidServidor: File get() = File(datos, "llama-server.pid")
 }

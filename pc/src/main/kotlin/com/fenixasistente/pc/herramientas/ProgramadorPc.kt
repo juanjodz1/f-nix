@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val VUELTA_MS = 30_000L
+
 /** Avisa algo al usuario (título, texto): notificación de GNOME y mensaje en el globo. */
 fun interface Notificador {
     fun avisar(titulo: String, texto: String)
@@ -25,7 +27,12 @@ class ProgramadorPc(
 ) : Programador {
     override fun programar(r: Recordatorio): Boolean {
         alcance.launch {
-            delay((r.cuando - ahora()).coerceAtLeast(0))
+            // Espera a trozos y vuelve a mirar el reloj: si el PC se suspende, la espera se detiene pero la hora no.
+            while (true) {
+                val falta = r.cuando - ahora()
+                if (falta <= 0) break
+                delay(minOf(falta, VUELTA_MS))
+            }
             sonar(r, r.mensaje)
         }
         return true

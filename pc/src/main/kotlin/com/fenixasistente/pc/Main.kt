@@ -41,6 +41,7 @@ import com.fenixasistente.pc.herramientas.leerApps
 import com.fenixasistente.pc.motor.GestorModelo
 import com.fenixasistente.pc.sistema.ComandosReales
 import com.fenixasistente.pc.motor.LanzadorReal
+import com.fenixasistente.pc.motor.matarHuerfano
 import com.fenixasistente.pc.motor.MotorServidor
 import com.fenixasistente.pc.sistema.Rutas
 import com.fenixasistente.pc.ventanas.AvisoModelo
@@ -94,6 +95,8 @@ fun main() {
         println("Fénix ya está abierto.")
         return
     }
+    // Si la vez anterior Fénix se cerró de golpe, su llama-server pudo quedar ocupando la tarjeta gráfica.
+    matarHuerfano(Rutas.pidServidor)
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val archivoAjustes = File(Rutas.ajustes, "ajustes.json")
     val ajustes = MutableStateFlow(cargar(archivoAjustes))
@@ -104,7 +107,7 @@ fun main() {
         Descargador(Rutas.modelos, cliente), CatalogoModelos.QWEN_VL_7B, Rutas.llamaServer, alcance,
         alTerminar = { alcance.launch { motor.asegurarCargado() } },
     )
-    motor = MotorServidor(gestor::binario, gestor::modelo, { gestor.info }, LanzadorReal(Rutas.registroServidor), cliente, alcance)
+    motor = MotorServidor(gestor::binario, gestor::modelo, { gestor.info }, LanzadorReal(Rutas.registroServidor, Rutas.pidServidor), cliente, alcance)
     // Carga el modelo de una vez, para que la primera pregunta no espere.
     alcance.launch { motor.asegurarCargado() }
     val comandos = ComandosReales()
