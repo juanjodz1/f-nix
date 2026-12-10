@@ -7,6 +7,7 @@ import com.fenixasistente.app.herramientas.texto
 import com.fenixasistente.app.llm.MotorNoDisponible
 import com.fenixasistente.pc.motor.SinVision
 import com.fenixasistente.pc.pantalla.Captura
+import com.fenixasistente.pc.pantalla.ModoPantalla
 import com.fenixasistente.pc.pantalla.ResultadoCaptura
 import com.fenixasistente.pc.pantalla.achicar
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,8 @@ class HerramientaPantalla(
     private val captura: Captura,
     private val ver: suspend (String, ByteArray) -> String,
     private val esconder: suspend (suspend () -> ResultadoCaptura) -> ResultadoCaptura,
+    /** Con el modo pantalla activo, cualquier frase (que no sea orden clara de otra herramienta) mira de nuevo. */
+    private val modo: ModoPantalla? = null,
 ) : Herramienta {
     override val nombre = "ver_pantalla"
     override val descripcion = "Mira lo que hay ahora en la pantalla del computador y responde una pregunta sobre eso " +
@@ -48,10 +51,20 @@ class HerramientaPantalla(
         "¿Qué dice esto?" to """{"pregunta": "¿Qué dice esto?"}""",
         "Tradúceme lo que hay en la pantalla" to """{"pregunta": "Tradúceme lo que hay en la pantalla"}""",
     )
+    // Esta herramienta va última en la lista: los atajos de las demás («pon música») se revisan antes.
     override fun atajo(texto: String) = atajoPantalla(texto)
+        ?: texto.trim().takeIf { it.isNotEmpty() && modo?.activo?.value == true }
+            ?.let { JsonObject(mapOf("pregunta" to JsonPrimitive(it))) }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val pregunta = args.texto("pregunta")?.trim()?.ifEmpty { null } ?: "¿Qué hay en mi pantalla?"
+        val resultado = mirar(pregunta)
+        // Si salió bien, las siguientes frases vuelven a mirar; si falló, no repetir el mismo error en cada mensaje.
+        if (resultado is ResultadoHerramienta.Ok) modo?.activar() else modo?.apagar()
+        return resultado
+    }
+
+    private suspend fun mirar(pregunta: String): ResultadoHerramienta {
         val png = when (val r = esconder { captura.capturar() }) {
             is ResultadoCaptura.Ok -> r.png
             ResultadoCaptura.Negada -> return ResultadoHerramienta.Error(MENSAJE_PANTALLA_NEGADA)

@@ -5,6 +5,7 @@ import com.fenixasistente.app.herramientas.texto
 import com.fenixasistente.app.llm.MotorNoDisponible
 import com.fenixasistente.pc.motor.SinVision
 import com.fenixasistente.pc.pantalla.Captura
+import com.fenixasistente.pc.pantalla.ModoPantalla
 import com.fenixasistente.pc.pantalla.ResultadoCaptura
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -28,7 +29,9 @@ class PantallaTest {
         captura: ResultadoCaptura = ResultadoCaptura.Ok(foto),
         pasos: MutableList<String> = mutableListOf(),
         ver: suspend (String, ByteArray) -> String = { p, _ -> "Dice: hola ($p)" },
+        modo: ModoPantalla? = null,
     ) = HerramientaPantalla(
+        modo = modo,
         captura = Captura { pasos += "foto"; captura },
         ver = { p, png -> pasos += "ver"; ver(p, png) },
         esconder = { tomar -> pasos += "esconder"; try { tomar() } finally { pasos += "mostrar" } },
@@ -97,5 +100,44 @@ class PantallaTest {
     @Test fun respuestaVaciaNoQuedaEnBlanco() = runBlocking {
         val r = herramienta(ver = { _, _ -> "  " }).ejecutar(pregunta("¿Qué ves?"))
         assertTrue(r is ResultadoHerramienta.Ok && r.texto.isNotBlank())
+    }
+
+    private fun modo() = ModoPantalla(kotlinx.coroutines.GlobalScope, duracionMs = 60_000)
+
+    @Test fun modoActivoMandaCualquierFrase() {
+        val m = modo().apply { activar() }
+        assertEquals("¿y ahora?", herramienta(modo = m).atajo("¿y ahora?")?.texto("pregunta"))
+        assertEquals("explícame la segunda línea", herramienta(modo = m).atajo("explícame la segunda línea")?.texto("pregunta"))
+    }
+
+    @Test fun modoApagadoNoToma() {
+        assertNull(herramienta(modo = modo()).atajo("¿y ahora?"))
+    }
+
+    @Test fun modoActivoIgnoraVacio() {
+        val m = modo().apply { activar() }
+        assertNull(herramienta(modo = m).atajo("   "))
+    }
+
+    @Test fun respuestaBuenaActivaElModo() = runBlocking {
+        val m = modo()
+        herramienta(modo = m).ejecutar(pregunta("¿Qué dice esto?"))
+        assertTrue(m.activo.value)
+    }
+
+    @Test fun errorApagaElModo() = runBlocking {
+        for (h in listOf(
+            herramienta(ResultadoCaptura.Negada, modo = modo().apply { activar() }),
+            herramienta(ResultadoCaptura.Fallo("x"), modo = modo().apply { activar() }),
+            herramienta(ver = { _, _ -> throw SinVision() }, modo = modo().apply { activar() }),
+        )) {
+            h.ejecutar(pregunta("¿y ahora?"))
+        }
+        val m = modo().apply { activar() }
+        herramienta(ResultadoCaptura.Negada, modo = m).ejecutar(pregunta("¿y ahora?"))
+        assertTrue(!m.activo.value)
+        val m2 = modo().apply { activar() }
+        herramienta(ver = { _, _ -> throw SinVision() }, modo = m2).ejecutar(pregunta("¿y ahora?"))
+        assertTrue(!m2.activo.value)
     }
 }

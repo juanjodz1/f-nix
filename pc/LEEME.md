@@ -112,6 +112,10 @@ modelo solo la próxima vez que le preguntes por la pantalla (esa vez tarda un p
 3. Si le das **No** (o cierras el aviso): «GNOME no me dejó ver la pantalla…».
 4. Otras frases: «¿qué hay en mi pantalla?», «explícame este error», «lee la pantalla», «¿qué es esto?».
 5. La foto no se guarda: GNOME la deja un momento en Imágenes y Fénix la borra apenas la lee.
+6. **Modo pantalla:** después de una respuesta sobre la pantalla, arriba del globo sale «👁 Mirando tu pantalla».
+   Mientras esté, cada cosa que le digas («¿y ahora?», «¿y esto otro?») toma una foto nueva. Las órdenes claras
+   («pon música», «sube el volumen») se hacen sin foto. Se apaga con la ✕ de esa cinta, al cerrar el globo, o solo a
+   los 2 minutos sin hablarle.
 
 Prueba suelta, sin abrir Fénix: `./gradlew :pc:probarCaptura` (deja la foto en `/tmp/fenix-captura.png`).
 

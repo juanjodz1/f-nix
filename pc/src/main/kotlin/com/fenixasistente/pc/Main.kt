@@ -1,5 +1,6 @@
 package com.fenixasistente.pc
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import com.fenixasistente.pc.herramientas.HerramientaPantalla
 import com.fenixasistente.pc.pantalla.BusPortalReal
 import com.fenixasistente.pc.pantalla.CapturaPortal
 import com.fenixasistente.pc.pantalla.esconderMientras
+import com.fenixasistente.pc.pantalla.ModoPantalla
 import com.fenixasistente.pc.herramientas.carpetasDeApps
 import com.fenixasistente.pc.herramientas.leerApps
 import com.fenixasistente.pc.motor.GestorModelo
@@ -156,6 +158,7 @@ fun main() {
     val abierto = MutableStateFlow(false)
     // true mientras se toma la foto de la pantalla: la bolita y el globo se esconden.
     val oculto = MutableStateFlow(false)
+    val modoPantalla = ModoPantalla(alcance)
     lateinit var conversador: Conversador
     val notificadorGnome = NotificadorGnome(comandos, alcance)
     val programador = ProgramadorPc(almacen.recordatorios, { titulo, texto ->
@@ -181,6 +184,7 @@ fun main() {
             CapturaPortal(BusPortalReal::abrir),
             ver = { pregunta, png -> motor.verImagen(pregunta, png) },
             esconder = { tomar -> esconderMientras(oculto) { tomar() } },
+            modo = modoPantalla,
         ),
     )
     val memoria = Memoria(almacen.datos)
@@ -237,6 +241,9 @@ fun main() {
         val estadoMotor by motor.estado.collectAsState()
         val globoAbierto by abierto.collectAsState()
         val escondido by oculto.collectAsState()
+        val mirando by modoPantalla.activo.collectAsState()
+        // Cerrar el globo apaga el modo pantalla (abierto sigue en true mientras solo se esconde para la foto).
+        LaunchedEffect(globoAbierto) { if (!globoAbierto) modoPantalla.apagar() }
         val misAjustes by ajustes.collectAsState()
         var verAjustes by remember { mutableStateOf(false) }
         var avisoAtajo by remember { mutableStateOf<String?>(null) }
@@ -282,6 +289,8 @@ fun main() {
                     cerrar = { abierto.value = false },
                     abrirAjustes = { verAjustes = true },
                     microfono = conversador::microfono,
+                    mirando = mirando,
+                    dejarDeMirar = modoPantalla::apagar,
                 ) {
                     // Se reevalúa cuando cambia el estado del motor o de la descarga.
                     estadoMotor.hashCode()

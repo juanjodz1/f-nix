@@ -82,6 +82,8 @@ fun VentanaGlobo(visible: Boolean, posicion: Point, cerrar: () -> Unit, contenid
  * El chat: historial, tarjeta de confirmación y caja de texto (Enter envía, Mayús+Enter salta de línea).
  * [extra] va entre el historial y la caja (p. ej. el botón de descargar el modelo).
  */
+const val TEXTO_MIRANDO = "👁 Mirando tu pantalla"
+
 @Composable
 fun Globo(
     estado: EstadoChat,
@@ -92,6 +94,9 @@ fun Globo(
     abrirAjustes: (() -> Unit)? = null,
     /** Botón 🎤: escuchar (o cortar si ya escucha o habla). null = sin botón. */
     microfono: (() -> Unit)? = null,
+    /** Modo pantalla activo: cada mensaje vuelve a mirar. [dejarDeMirar] lo apaga (la ✕ de la cinta). */
+    mirando: Boolean = false,
+    dejarDeMirar: () -> Unit = {},
     extra: @Composable () -> Unit = {},
 ) {
     Column(
@@ -104,6 +109,15 @@ fun Globo(
             Text("  $etiqueta", color = Colores.suave, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
             if (abrirAjustes != null) Boton("⚙", abrirAjustes)
             Boton("✕", cerrar)
+        }
+        if (mirando) {
+            Row(
+                Modifier.fillMaxWidth().background(Colores.variante, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(TEXTO_MIRANDO, color = Colores.texto, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Boton("✕", dejarDeMirar)
+            }
         }
         val lista = rememberLazyListState()
         LaunchedEffect(estado.mensajes.size, estado.mensajes.lastOrNull()?.texto?.length) {
