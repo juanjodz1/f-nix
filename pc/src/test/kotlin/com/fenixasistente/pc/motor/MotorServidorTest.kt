@@ -11,6 +11,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,5 +160,60 @@ class MotorServidorTest {
             assertTrue(e.message!!, e.message!!.contains("se me cayó el modelo"))
         }
         assertEquals(listOf("Ho", "la"), m.generar("hola", null, 10).toList())
+    }
+
+    private fun conCompletion(cuerpos: MutableList<String>, respuesta: String = "{\"content\":\"Dice hola\",\"stop\":true}") {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when (request.path) {
+                "/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
+                else -> { cuerpos += request.body.readUtf8(); MockResponse().setBody(respuesta) }
+            }
+        }
+    }
+
+    @Test fun verImagenMandaLaImagenYElMarcador() = runBlocking {
+        val cuerpos = mutableListOf<String>()
+        conCompletion(cuerpos)
+        val png = byteArrayOf(1, 2, 3, 4)
+        val r = motor(proyector = { File("/x/mmproj.gguf") }).verImagen("¿Qué dice esto?", png)
+        assertEquals("Dice hola", r)
+        val cuerpo = kotlinx.serialization.json.Json.parseToJsonElement(cuerpos.single()).jsonObject
+        val prompt = cuerpo["prompt"]!!.jsonObject
+        assertEquals(java.util.Base64.getEncoder().encodeToString(png), prompt["multimodal_data"]!!.jsonArray[0].jsonPrimitive.content)
+        val texto = prompt["prompt_string"]!!.jsonPrimitive.content
+        assertTrue(texto.contains("<__media__>\n¿Qué dice esto?"))
+        assertTrue(texto.endsWith("<|im_start|>assistant\n"))
+        assertEquals("false", cuerpo["stream"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun sinProyectorDaError() = runBlocking {
+        saludable()
+        try {
+            motor().verImagen("¿Qué dice esto?", byteArrayOf(1))
+            fail("debía faltar la visión")
+        } catch (_: SinVision) {
+        }
+    }
+
+    @Test fun reiniciaSiLlegoElProyector() = runBlocking {
+        val cuerpos = mutableListOf<String>()
+        conCompletion(cuerpos)
+        var proyector: File? = null
+        val m = motor(proyector = { proyector })
+        assertTrue(m.asegurarCargado())
+        proyector = File("/x/mmproj.gguf")
+        assertEquals("Dice hola", m.verImagen("¿Qué es?", byteArrayOf(1)))
+        assertEquals(listOf(null, File("/x/mmproj.gguf")), proyectores)
+        assertEquals(false, procesos[0].vivo)
+        assertEquals(true, procesos[1].vivo)
+    }
+
+    @Test fun verImagenSinModeloDiceQueFalta() = runBlocking {
+        try {
+            motor(modelo = null, proyector = { File("/x/mmproj.gguf") }).verImagen("¿Qué es?", byteArrayOf(1))
+            fail("debía faltar el modelo")
+        } catch (e: MotorNoDisponible) {
+            assertEquals(MENSAJE_SIN_MODELO, e.message)
+        }
     }
 }

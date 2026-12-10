@@ -19,7 +19,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.fenixasistente.app.llm.Plantilla
+import com.fenixasistente.app.llm.Rol
+import com.fenixasistente.app.llm.Turno
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.Base64
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
@@ -49,6 +58,12 @@ fun interface LanzadorServidor {
 const val MENSAJE_SIN_SERVIDOR =
     "Me falta llama-server, el programa que mueve el modelo. En una terminal corre: fish ~/f-nix/pc/instalar-llama.fish"
 const val MENSAJE_SIN_MODELO = "Falta descargar el modelo: usa el botón «Descargar modelo» del globo."
+private const val SISTEMA_VISION =
+    "Eres Fénix. Mira la imagen de la pantalla de Juan y responde en español, claro y breve."
+
+/** Falta la pieza de visión (mmproj): el modelo no puede mirar imágenes. */
+class SinVision : Exception("falta la pieza de visión")
+
 const val MENSAJE_CAIDO = "Uy, se me cayó el modelo; lo reinicio. Pregúntame otra vez en un momento."
 private const val CONTEXTO = 4096
 private const val INACTIVIDAD_MS = 30 * 60 * 1000L
@@ -77,6 +92,8 @@ class MotorServidor(
     override val estado: StateFlow<EstadoMotor> = _estado.asStateFlow()
     private val candado = Mutex()
     private var proceso: ProcesoServidor? = null
+    /** Si [proceso] arrancó con la pieza de visión. */
+    private var conVision = false
     private var temporizador: Job? = null
 
     override suspend fun asegurarCargado(): Boolean = candado.withLock { cargarSinCandado() }
@@ -88,8 +105,9 @@ class MotorServidor(
         val mod = modelo()
         if (mod == null) { _estado.value = EstadoMotor.SinModelo; return false }
         _estado.value = EstadoMotor.Cargando
+        val vision = proyector()
         val p = withContext(Dispatchers.IO) {
-            runCatching { lanzador.lanzar(bin, mod, proyector(), puertoLibre()) }.getOrNull()
+            runCatching { lanzador.lanzar(bin, mod, vision, puertoLibre()) }.getOrNull()
         }
         if (p == null || !esperarSalud(p)) {
             p?.detener()
@@ -97,6 +115,7 @@ class MotorServidor(
             return false
         }
         proceso = p
+        conVision = vision != null
         _estado.value = EstadoMotor.Listo(info(), 0f)
         programarLiberacion()
         return true
@@ -115,15 +134,7 @@ class MotorServidor(
 
     override fun generar(prompt: String, gramatica: String?, maxTokens: Int): Flow<String> = channelFlow {
         candado.withLock {
-            if (!cargarSinCandado()) {
-                throw MotorNoDisponible(
-                    when (val e = _estado.value) {
-                        is EstadoMotor.Fallo -> e.mensaje
-                        EstadoMotor.SinModelo -> MENSAJE_SIN_MODELO
-                        else -> "el modelo no está listo"
-                    },
-                )
-            }
+            if (!cargarSinCandado()) throw MotorNoDisponible(motivoNoListo())
             temporizador?.cancel()
             val p = proceso!!
             val cuerpo = buildJsonObject {
@@ -169,6 +180,60 @@ class MotorServidor(
             programarLiberacion()
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun motivoNoListo(): String = when (val e = _estado.value) {
+        is EstadoMotor.Fallo -> e.mensaje
+        EstadoMotor.SinModelo -> MENSAJE_SIN_MODELO
+        else -> "el modelo no está listo"
+    }
+
+    /**
+     * Le muestra al modelo la imagen [png] con la [pregunta] y devuelve su respuesta completa.
+     * Lanza [SinVision] si falta la pieza de visión. Si llama-server arrancó sin ella (porque se bajó después),
+     * lo reinicia con ella.
+     */
+    suspend fun verImagen(pregunta: String, png: ByteArray, maxTokens: Int = 400): String = candado.withLock {
+        if (proyector() == null) throw SinVision()
+        proceso?.takeIf { it.vivo && !conVision }?.let { viejo ->
+            withContext(Dispatchers.IO) { viejo.detener(); viejo.esperarFin(10_000) }
+            proceso = null
+        }
+        if (!cargarSinCandado()) throw MotorNoDisponible(motivoNoListo())
+        temporizador?.cancel()
+        val p = proceso!!
+        val prompt = Plantilla.chatml(
+            listOf(Turno(Rol.SISTEMA, SISTEMA_VISION), Turno(Rol.USUARIO, "<__media__>\n$pregunta")),
+        )
+        val cuerpo = buildJsonObject {
+            put("prompt", buildJsonObject {
+                put("prompt_string", prompt)
+                put("multimodal_data", buildJsonArray { add(Base64.getEncoder().encodeToString(png)) })
+            })
+            put("n_predict", maxTokens)
+            put("stream", false)
+            put("temperature", 0.3)
+            put("top_p", 0.9)
+        }.toString()
+        val peticion = Request.Builder().url("http://127.0.0.1:${p.puerto}/completion")
+            .post(cuerpo.toRequestBody("application/json".toMediaType())).build()
+        try {
+            withContext(Dispatchers.IO) {
+                cliente.newCall(peticion).execute().use { resp ->
+                    if (resp.code != 200) throw MotorNoDisponible("El modelo no pudo mirar la imagen (error ${resp.code}).")
+                    Json.parseToJsonElement(resp.body.string()).jsonObject["content"]?.jsonPrimitive?.content?.trim().orEmpty()
+                }
+            }
+        } catch (e: IOException) {
+            if (p.esperarFin(ESPERA_CAIDA_MS)) {
+                proceso = null
+                _estado.value = EstadoMotor.Fallo(MENSAJE_CAIDO)
+                throw MotorNoDisponible(MENSAJE_CAIDO)
+            }
+            throw MotorNoDisponible("Perdí la conexión con el modelo: ${e.message ?: "sin detalle"}")
+        } finally {
+            programarLiberacion()
+        }
+    }
 
     override fun liberar() {
         temporizador?.cancel()
