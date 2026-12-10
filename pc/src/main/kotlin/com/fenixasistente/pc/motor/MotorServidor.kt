@@ -61,6 +61,15 @@ const val MENSAJE_SIN_MODELO = "Falta descargar el modelo: usa el botón «Desca
 private const val SISTEMA_VISION =
     "Eres Fénix. Mira la imagen de la pantalla de Juan y responde en español, claro y breve."
 
+/**
+ * Dónde va la imagen dentro del texto. llama-server (desde fines de 2026) inventa esta marca al azar en cada arranque
+ * salvo que se la fije con LLAMA_MEDIA_MARKER: sin eso responde 400 («number of media markers … does not match»).
+ */
+const val MARCA_IMAGEN = "<__media__>"
+
+/** Variables de entorno con que se arranca llama-server. */
+fun entornoServidor(): Map<String, String> = mapOf("LLAMA_MEDIA_MARKER" to MARCA_IMAGEN)
+
 /** Falta la pieza de visión (mmproj): el modelo no puede mirar imágenes. */
 class SinVision : Exception("falta la pieza de visión")
 
@@ -202,7 +211,7 @@ class MotorServidor(
         temporizador?.cancel()
         val p = proceso!!
         val prompt = Plantilla.chatml(
-            listOf(Turno(Rol.SISTEMA, SISTEMA_VISION), Turno(Rol.USUARIO, "<__media__>\n$pregunta")),
+            listOf(Turno(Rol.SISTEMA, SISTEMA_VISION), Turno(Rol.USUARIO, "$MARCA_IMAGEN\n$pregunta")),
         )
         val cuerpo = buildJsonObject {
             put("prompt", buildJsonObject {
@@ -270,6 +279,7 @@ class LanzadorReal(private val registro: File, private val archivoPid: File? = n
     override fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int): ProcesoServidor {
         registro.parentFile?.mkdirs()
         val proc = ProcessBuilder(argumentosServidor(binario, modelo, proyector, puerto))
+            .apply { environment().putAll(entornoServidor()) }
             .redirectErrorStream(true).redirectOutput(registro).start()
         archivoPid?.let { runCatching { it.writeText(proc.pid().toString()) } }
         val gancho = Thread { proc.destroy() }

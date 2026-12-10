@@ -181,7 +181,7 @@ class MotorServidorTest {
         val prompt = cuerpo["prompt"]!!.jsonObject
         assertEquals(java.util.Base64.getEncoder().encodeToString(png), prompt["multimodal_data"]!!.jsonArray[0].jsonPrimitive.content)
         val texto = prompt["prompt_string"]!!.jsonPrimitive.content
-        assertTrue(texto.contains("<__media__>\n¿Qué dice esto?"))
+        assertTrue(texto.contains("$MARCA_IMAGEN\n¿Qué dice esto?"))
         assertTrue(texto.endsWith("<|im_start|>assistant\n"))
         assertEquals("false", cuerpo["stream"]!!.jsonPrimitive.content)
     }
@@ -231,5 +231,10 @@ class MotorServidorTest {
         } catch (e: MotorNoDisponible) {
             assertTrue(e.message, e.message!!.contains("does not support multimodal"))
         }
+    }
+
+    /** llama-server inventa la marca de la imagen al azar en cada arranque si no se la fija (LLAMA_MEDIA_MARKER). */
+    @Test fun elServidorUsaLaMismaMarcaQueElPrompt() {
+        assertEquals(MARCA_IMAGEN, entornoServidor()["LLAMA_MEDIA_MARKER"])
     }
 }
