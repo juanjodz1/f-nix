@@ -51,10 +51,15 @@ fun VentanaBolita(
         title = "Fénix",
         undecorated = true, transparent = true, alwaysOnTop = true, resizable = false, focusable = false,
     ) {
-        LaunchedEffect(Unit) {
+        var pegada by remember { mutableStateOf(false) }
+        // Al aparecer (también al volver después de la foto de pantalla): esconder una ventana le quita
+        // «en todos los escritorios» en GNOME, así que se vuelve a pedir.
+        LaunchedEffect(visible) {
+            if (!visible) return@LaunchedEffect
             delay(500) // que GNOME ya la haya mostrado
             alMover(window.bounds)
-            println("Todos los escritorios (bolita): ${enTodosLosEscritorios(window)}")
+            val r = enTodosLosEscritorios(window)
+            if (!pegada) { pegada = true; println("Todos los escritorios (bolita): $r") }
         }
         var inicioPuntero by remember { mutableStateOf(Point()) }
         var inicioVentana by remember { mutableStateOf(Point()) }

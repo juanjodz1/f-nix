@@ -70,7 +70,9 @@ fun VentanaGlobo(visible: Boolean, posicion: Point, cerrar: () -> Unit, contenid
             if (!visible) return@LaunchedEffect
             window.setLocation(posicion.x, posicion.y)
             window.toFront()
-            if (!pegado) { pegado = true; println("Todos los escritorios (globo): ${enTodosLosEscritorios(window)}") }
+            // Cada vez que aparece: al esconderse, GNOME le quita «en todos los escritorios».
+            val r = enTodosLosEscritorios(window)
+            if (!pegado) { pegado = true; println("Todos los escritorios (globo): $r") }
         }
         contenido()
     }
