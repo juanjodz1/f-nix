@@ -20,6 +20,8 @@ dependencies {
     implementation(libs.dbus.java.unixsocket)
     // dbus-java escribe avisos por slf4j; sin esto, salen tres líneas de «No SLF4J providers».
     runtimeOnly(libs.slf4j.nop)
+    // Leer resultados de búsqueda y el texto de las páginas (etapa 4).
+    implementation(libs.jsoup)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

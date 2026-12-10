@@ -21,6 +21,7 @@ fragment = "1.9.1"
 composeMultiplatform = "1.13.0"
 jna = "5.19.1"
 dbus-java = "5.2.2"
+jsoup = "1.24.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -53,6 +54,7 @@ kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-co
 androidx-room-common = { group = "androidx.room", name = "room-common", version.ref = "room" }
 jna-platform = { group = "net.java.dev.jna", name = "jna-platform", version.ref = "jna" }
 dbus-java-core = { group = "com.github.hypfvieh", name = "dbus-java-core", version.ref = "dbus-java" }
+jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version = "2.0.17" }
 dbus-java-unixsocket = { group = "com.github.hypfvieh", name = "dbus-java-transport-native-unixsocket", version.ref = "dbus-java" }
 
