@@ -1,4 +1,4 @@
-# Fénix para PC — etapas 1 y 2
+# Fénix para PC — etapas 1, 2 y 3
 
 Fénix vive como una bolita de fuego en una esquina, siempre encima y en todos los escritorios. Un clic abre la
 conversación. En esta etapa se le **escribe** (la voz llega en la etapa 2). Todo lo que piensa ocurre en tu PC.
@@ -90,6 +90,30 @@ pásame el error.
 - Si se demora en entender: la primera vez carga whisper en la tarjeta (unos segundos); después es más rápido. Tras
   30 minutos sin usarlo lo suelta para liberar memoria.
 - Para errores, pásame el final de `~/.local/share/fenix/whisper-server.log` o `~/.local/share/fenix/piper.log`.
+
+## Etapa 3 · Tu pantalla
+
+### Instalar (una sola vez)
+
+```fish
+cd ~/f-nix
+git pull
+fish pc/fenix.fish
+```
+
+En el globo sale «Para ver tu pantalla me falta una pieza (853 MB)»: toca **Bajar**. Al terminar, Fénix reinicia el
+modelo solo la próxima vez que le preguntes por la pantalla (esa vez tarda un poco más).
+
+### Qué probar (y qué debería pasar)
+
+1. Abre algo con texto (una página, un error en la terminal) y pregúntale, escrito o en voz: «¿Qué dice esto?».
+   La bolita y el globo desaparecen un instante, vuelven, y Fénix responde mirando la pantalla.
+2. La primera vez GNOME pide permiso para la foto: dale **Permitir**. Las siguientes no pregunta.
+3. Si le das **No** (o cierras el aviso): «GNOME no me dejó ver la pantalla…».
+4. Otras frases: «¿qué hay en mi pantalla?», «explícame este error», «lee la pantalla», «¿qué es esto?».
+5. La foto no se guarda: GNOME la deja un momento en Imágenes y Fénix la borra apenas la lee.
+
+Prueba suelta, sin abrir Fénix: `./gradlew :pc:probarCaptura` (deja la foto en `/tmp/fenix-captura.png`).
 
 ## Prueba del modelo (opcional)
 

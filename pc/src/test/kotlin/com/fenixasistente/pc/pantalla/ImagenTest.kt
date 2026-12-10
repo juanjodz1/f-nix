@@ -26,3 +26,20 @@ class ImagenTest {
         assertSame(original, achicar(original))
     }
 }
+
+class EsconderTest {
+    @Test fun escondeDuranteYMuestraDespues() = kotlinx.coroutines.runBlocking {
+        val oculto = kotlinx.coroutines.flow.MutableStateFlow(false)
+        var durante = false
+        val r = esconderMientras(oculto, esperaMs = 10) { durante = oculto.value; ResultadoCaptura.Negada }
+        assertEquals(true, durante)
+        assertEquals(false, oculto.value)
+        assertEquals(ResultadoCaptura.Negada, r)
+    }
+
+    @Test fun muestraAunqueFalle() = kotlinx.coroutines.runBlocking {
+        val oculto = kotlinx.coroutines.flow.MutableStateFlow(false)
+        runCatching { esconderMientras(oculto, esperaMs = 10) { error("uy") } }
+        assertEquals(false, oculto.value)
+    }
+}

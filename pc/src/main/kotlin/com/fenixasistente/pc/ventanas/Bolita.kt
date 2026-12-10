@@ -39,9 +39,11 @@ fun VentanaBolita(
     alTocar: () -> Unit,
     alMover: (Rectangle) -> Unit,
     alCerrar: () -> Unit,
+    visible: Boolean = true,
 ) {
     Window(
         onCloseRequest = alCerrar,
+        visible = visible,
         state = rememberWindowState(
             position = WindowPosition(inicio.x.dp, inicio.y.dp),
             size = DpSize(LADO_BOLITA.dp, LADO_BOLITA.dp),

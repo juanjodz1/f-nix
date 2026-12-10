@@ -23,3 +23,17 @@ fun achicar(png: ByteArray, anchoMax: Int = 1280, altoMax: Int = 1280): ByteArra
     g.dispose()
     return ByteArrayOutputStream().also { ImageIO.write(nueva, "png", it) }.toByteArray()
 }
+
+/**
+ * Esconde las ventanas de Fénix ([oculto] = true) mientras [tomar] saca la foto, para que la bolita y el globo no
+ * tapen lo que Juan quiere mostrar. [esperaMs] le da tiempo a GNOME de quitarlas de la pantalla.
+ */
+suspend fun <T> esconderMientras(oculto: kotlinx.coroutines.flow.MutableStateFlow<Boolean>, esperaMs: Long = 300, tomar: suspend () -> T): T {
+    oculto.value = true
+    try {
+        kotlinx.coroutines.delay(esperaMs)
+        return tomar()
+    } finally {
+        oculto.value = false
+    }
+}

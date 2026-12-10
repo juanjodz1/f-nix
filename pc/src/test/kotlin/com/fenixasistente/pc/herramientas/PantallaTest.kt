@@ -1,0 +1,99 @@
+package com.fenixasistente.pc.herramientas
+
+import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.texto
+import com.fenixasistente.app.llm.MotorNoDisponible
+import com.fenixasistente.pc.motor.SinVision
+import com.fenixasistente.pc.pantalla.Captura
+import com.fenixasistente.pc.pantalla.ResultadoCaptura
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
+
+class PantallaTest {
+    private val foto = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(2560, 1440, BufferedImage.TYPE_INT_RGB), "png", it)
+    }.toByteArray()
+
+    private fun pregunta(t: String) = JsonObject(mapOf("pregunta" to JsonPrimitive(t)))
+
+    private fun herramienta(
+        captura: ResultadoCaptura = ResultadoCaptura.Ok(foto),
+        pasos: MutableList<String> = mutableListOf(),
+        ver: suspend (String, ByteArray) -> String = { p, _ -> "Dice: hola ($p)" },
+    ) = HerramientaPantalla(
+        captura = Captura { pasos += "foto"; captura },
+        ver = { p, png -> pasos += "ver"; ver(p, png) },
+        esconder = { tomar -> pasos += "esconder"; try { tomar() } finally { pasos += "mostrar" } },
+    )
+
+    @Test fun atajoReconoceLasFrases() {
+        for (f in listOf(
+            "¿Qué dice esto?", "qué dice aquí", "¿Qué hay en mi pantalla?", "que hay en la pantalla", "¿Qué ves?",
+            "Lee la pantalla", "mira mi pantalla", "Explícame esto", "explícame este error", "¿Qué es esto?",
+            "Fénix, ¿qué dice esto?",
+        )) {
+            assertEquals(f, f, atajoPantalla(f)?.texto("pregunta"))
+        }
+    }
+
+    @Test fun atajoIgnoraOtrasCosas() {
+        for (f in listOf("¿Qué hora es?", "pon música", "¿qué dice el clima?", "abre la pantalla de ajustes", "esto es todo")) {
+            assertNull(f, atajoPantalla(f))
+        }
+    }
+
+    @Test fun okDevuelveLoQueDiceElModelo() = runBlocking {
+        val r = herramienta().ejecutar(pregunta("¿Qué dice esto?"))
+        assertEquals(ResultadoHerramienta.Ok("Dice: hola (¿Qué dice esto?)"), r)
+    }
+
+    @Test fun alModeloLlegaLaFotoAchicada() = runBlocking {
+        var ancho = 0
+        herramienta(ver = { _, png -> ancho = ImageIO.read(png.inputStream()).width; "ok" }).ejecutar(pregunta("¿Qué es?"))
+        assertEquals(1280, ancho)
+    }
+
+    @Test fun escondeMientrasCaptura() = runBlocking {
+        val pasos = mutableListOf<String>()
+        herramienta(pasos = pasos).ejecutar(pregunta("¿Qué ves?"))
+        assertEquals(listOf("esconder", "foto", "mostrar", "ver"), pasos)
+    }
+
+    @Test fun negadaExplicaQueHacer() = runBlocking {
+        val r = herramienta(ResultadoCaptura.Negada).ejecutar(pregunta("¿Qué ves?"))
+        assertTrue(r is ResultadoHerramienta.Error && "Permitir" in r.mensaje)
+    }
+
+    @Test fun falloDiceElMotivo() = runBlocking {
+        val r = herramienta(ResultadoCaptura.Fallo("GNOME no respondió a tiempo")).ejecutar(pregunta("¿Qué ves?"))
+        assertTrue(r is ResultadoHerramienta.Error && "GNOME no respondió a tiempo" in r.mensaje)
+    }
+
+    @Test fun sinVisionDiceQueFalta() = runBlocking {
+        val r = herramienta(ver = { _, _ -> throw SinVision() }).ejecutar(pregunta("¿Qué ves?"))
+        assertTrue(r is ResultadoHerramienta.Error && "853 MB" in r.mensaje)
+    }
+
+    @Test fun motorCaidoLoDice() = runBlocking {
+        val r = herramienta(ver = { _, _ -> throw MotorNoDisponible("se cayó") }).ejecutar(pregunta("¿Qué ves?"))
+        assertEquals(ResultadoHerramienta.Error("se cayó"), r)
+    }
+
+    @Test fun sinPreguntaUsaUnaPorDefecto() = runBlocking {
+        val r = herramienta().ejecutar(JsonObject(emptyMap()))
+        assertTrue(r is ResultadoHerramienta.Ok && "pantalla" in r.texto)
+    }
+
+    @Test fun respuestaVaciaNoQuedaEnBlanco() = runBlocking {
+        val r = herramienta(ver = { _, _ -> "  " }).ejecutar(pregunta("¿Qué ves?"))
+        assertTrue(r is ResultadoHerramienta.Ok && r.texto.isNotBlank())
+    }
+}

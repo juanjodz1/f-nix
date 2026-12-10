@@ -55,6 +55,10 @@ import com.fenixasistente.pc.herramientas.NotificadorGnome
 import com.fenixasistente.pc.herramientas.ProgramadorPc
 import com.fenixasistente.pc.herramientas.HerramientaMusica
 import com.fenixasistente.pc.herramientas.HerramientaVolumen
+import com.fenixasistente.pc.herramientas.HerramientaPantalla
+import com.fenixasistente.pc.pantalla.BusPortalReal
+import com.fenixasistente.pc.pantalla.CapturaPortal
+import com.fenixasistente.pc.pantalla.esconderMientras
 import com.fenixasistente.pc.herramientas.carpetasDeApps
 import com.fenixasistente.pc.herramientas.leerApps
 import com.fenixasistente.pc.motor.GestorModelo
@@ -150,6 +154,8 @@ fun main() {
     val red = ClienteRed()
     // El globo se abre solo cuando suena un recordatorio.
     val abierto = MutableStateFlow(false)
+    // true mientras se toma la foto de la pantalla: la bolita y el globo se esconden.
+    val oculto = MutableStateFlow(false)
     lateinit var conversador: Conversador
     val notificadorGnome = NotificadorGnome(comandos, alcance)
     val programador = ProgramadorPc(almacen.recordatorios, { titulo, texto ->
@@ -171,6 +177,11 @@ fun main() {
         HerramientaVerRecordatorios(almacen.recordatorios),
         HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }),
         HerramientaNoticias(red),
+        HerramientaPantalla(
+            CapturaPortal(BusPortalReal::abrir),
+            ver = { pregunta, png -> motor.verImagen(pregunta, png) },
+            esconder = { tomar -> esconderMientras(oculto) { tomar() } },
+        ),
     )
     val memoria = Memoria(almacen.datos)
     val asistente = Asistente(
@@ -225,6 +236,7 @@ fun main() {
         val bajando by gestor.bajando.collectAsState()
         val estadoMotor by motor.estado.collectAsState()
         val globoAbierto by abierto.collectAsState()
+        val escondido by oculto.collectAsState()
         val misAjustes by ajustes.collectAsState()
         var verAjustes by remember { mutableStateOf(false) }
         var avisoAtajo by remember { mutableStateOf<String?>(null) }
@@ -236,8 +248,9 @@ fun main() {
             alTocar = { abierto.value = !abierto.value },
             alMover = { bolita = it },
             alCerrar = ::salir,
+            visible = !escondido,
         )
-        VentanaGlobo(globoAbierto, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = { abierto.value = false }) {
+        VentanaGlobo(globoAbierto && !escondido, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = { abierto.value = false }) {
             if (verAjustes) {
                 PantallaAjustes(
                     misAjustes,
