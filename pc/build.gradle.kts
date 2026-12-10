@@ -15,6 +15,11 @@ dependencies {
     // Para pedirle a GNOME (vía X11) que muestre la bolita en todos los escritorios.
     implementation(libs.jna.platform)
     implementation(libs.vosk.jvm)
+    // Para pedirle a GNOME la foto de la pantalla (portal org.freedesktop.portal.Screenshot).
+    implementation(libs.dbus.java.core)
+    implementation(libs.dbus.java.unixsocket)
+    // dbus-java escribe avisos por slf4j; sin esto, salen tres líneas de «No SLF4J providers».
+    runtimeOnly(libs.slf4j.nop)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -32,4 +37,12 @@ compose.desktop {
 
 tasks.withType<Test>().configureEach {
     jvmArgs("-Djna.encoding=UTF-8")
+}
+
+// Prueba suelta de la foto de pantalla por el portal de GNOME (etapa 3).
+tasks.register<JavaExec>("probarCaptura") {
+    group = "fenix"
+    description = "Toma una foto de la pantalla por el portal de GNOME y la deja en /tmp/fenix-captura.png"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.fenixasistente.pc.pantalla.ProbarCapturaKt")
 }
