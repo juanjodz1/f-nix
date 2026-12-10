@@ -26,7 +26,8 @@ fun atajoPantalla(texto: String): JsonObject? {
     return if (PREGUNTA_PANTALLA.matches(s)) JsonObject(mapOf("pregunta" to JsonPrimitive(texto.trim()))) else null
 }
 
-const val MENSAJE_PANTALLA_NEGADA = "GNOME no me dejó ver la pantalla. Pídemelo otra vez y dale «Permitir»."
+const val MENSAJE_PANTALLA_NEGADA = "GNOME no me dejó ver la pantalla. Si alguna vez le dijiste que no, GNOME lo recuerda: " +
+    "para que vuelva a preguntar, corre en una terminal fish ~/f-nix/pc/permitir-pantalla.fish y pídemelo otra vez."
 const val MENSAJE_SIN_VISION = "Para ver tu pantalla me falta una pieza (853 MB). Bájala desde el globo."
 
 /**

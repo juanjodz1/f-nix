@@ -69,12 +69,14 @@ class PantallaTest {
 
     @Test fun negadaExplicaQueHacer() = runBlocking {
         val r = herramienta(ResultadoCaptura.Negada).ejecutar(pregunta("¿Qué ves?"))
-        assertTrue(r is ResultadoHerramienta.Error && "Permitir" in r.mensaje)
+        // GNOME recuerda el «No»: el mensaje dice cómo volver a dar permiso.
+        assertTrue(r is ResultadoHerramienta.Error && "fish ~/f-nix/pc/permitir-pantalla.fish" in r.mensaje)
     }
 
     @Test fun falloDiceElMotivo() = runBlocking {
         val r = herramienta(ResultadoCaptura.Fallo("GNOME no respondió a tiempo")).ejecutar(pregunta("¿Qué ves?"))
         assertTrue(r is ResultadoHerramienta.Error && "GNOME no respondió a tiempo" in r.mensaje)
+        assertTrue(!(r as ResultadoHerramienta.Error).mensaje.contains(".."))
     }
 
     @Test fun sinVisionDiceQueFalta() = runBlocking {

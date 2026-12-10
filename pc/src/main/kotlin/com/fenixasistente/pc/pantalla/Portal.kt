@@ -19,12 +19,13 @@ fun archivoDeUri(uri: String): File? =
     runCatching { URI(uri) }.getOrNull()?.takeIf { it.scheme == "file" }?.let { File(it.path) }
 
 /**
- * Señal `Response` del portal: código 0 = listo (con la uri de la foto), 1 = cancelado por el usuario, otro = error.
+ * Señal `Response` del portal: 0 = listo (con la uri de la foto); 1 = cancelado; 2 = sin permiso (el usuario dijo
+ * que no o cerró el aviso; GNOME lo recuerda y desde ahí responde 2 sin preguntar) o error del portal.
  * Devuelve el resultado final, o el archivo a leer si salió bien.
  */
 fun interpretarRespuesta(codigo: Int, uri: String?): Pair<ResultadoCaptura?, File?> = when (codigo) {
     0 -> archivoDeUri(uri ?: "")?.let { null to it }
-        ?: (ResultadoCaptura.Fallo("GNOME no me dijo dónde quedó la foto.") to null)
-    1 -> ResultadoCaptura.Negada to null
-    else -> ResultadoCaptura.Fallo("GNOME no pudo tomar la foto (código $codigo).") to null
+        ?: (ResultadoCaptura.Fallo("GNOME no me dijo dónde quedó la foto") to null)
+    1, 2 -> ResultadoCaptura.Negada to null
+    else -> ResultadoCaptura.Fallo("GNOME no pudo tomar la foto (código $codigo)") to null
 }

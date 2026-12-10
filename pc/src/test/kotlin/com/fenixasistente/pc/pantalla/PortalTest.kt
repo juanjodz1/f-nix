@@ -30,8 +30,20 @@ class PortalTest {
         assertEquals(ResultadoCaptura.Negada to null, interpretarRespuesta(1, null))
     }
 
-    @Test fun codigoDosEsFallo() {
-        assertTrue(interpretarRespuesta(2, null).first is ResultadoCaptura.Fallo)
+    /** xdg-desktop-portal responde 2 cuando se niega el permiso o se cierra su aviso (y después, siempre). */
+    @Test fun codigoDosEsNegada() {
+        assertEquals(ResultadoCaptura.Negada to null, interpretarRespuesta(2, null))
+    }
+
+    @Test fun otroCodigoEsFallo() {
+        assertTrue(interpretarRespuesta(3, null).first is ResultadoCaptura.Fallo)
+    }
+
+    @Test fun mensajesSinPuntoFinal() {
+        for (c in listOf(0, 3)) {
+            val m = (interpretarRespuesta(c, null).first as ResultadoCaptura.Fallo).mensaje
+            assertTrue(m, !m.endsWith("."))
+        }
     }
 
     @Test fun codigoCeroSinUriEsFallo() {

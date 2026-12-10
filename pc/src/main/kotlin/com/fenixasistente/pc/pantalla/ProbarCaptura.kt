@@ -22,7 +22,7 @@ fun main() {
             println("Listo en $segundos s: foto de ${original.width}×${original.height}, achicada a ${c.width}×${c.height}.")
             println("Puedes verla en ${destino.path}")
         }
-        ResultadoCaptura.Negada -> println("GNOME dijo que no (o se cerró el diálogo), a los $segundos s.")
+        ResultadoCaptura.Negada -> println("GNOME no dio permiso (a los $segundos s). Para que vuelva a preguntar: fish ~/f-nix/pc/permitir-pantalla.fish")
         is ResultadoCaptura.Fallo -> println("No pude: ${r.mensaje} (a los $segundos s).")
     }
     // La conexión a D-Bus deja hilos vivos: sin esto el programa no termina.
