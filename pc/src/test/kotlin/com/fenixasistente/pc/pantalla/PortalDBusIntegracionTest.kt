@@ -22,7 +22,7 @@ class PortalDBusIntegracionTest {
         assumeTrue("sin bus de sesión", System.getenv("DBUS_SESSION_BUS_ADDRESS") != null)
         val foto = File.createTempFile("Captura de pantalla ", ".png").apply { writeBytes(byteArrayOf(9, 8, 7)) }
         val opciones = mutableListOf<Map<String, Variant<*>>>()
-        DBusConnectionBuilder.forSessionBus().build().use { servidor ->
+        DBusConnectionBuilder.forSessionBus().withShared(false).build().use { servidor ->
             servidor.requestBusName(BusPortalReal.DESTINO)
             servidor.exportObject(BusPortalReal.OBJETO, object : PortalScreenshot {
                 override fun Screenshot(parentWindow: String, options: Map<String, Variant<*>>): DBusPath {
@@ -42,6 +42,28 @@ class PortalDBusIntegracionTest {
             assertArrayEquals(byteArrayOf(9, 8, 7), (r as ResultadoCaptura.Ok).png)
             assertFalse(foto.exists())
             assertEquals(false, opciones.single()["interactive"]!!.value)
+        }
+    }
+
+    @Test fun sinRespuestaCierraElPedidoEnElPortal() = runBlocking {
+        assumeTrue("sin bus de sesión", System.getenv("DBUS_SESSION_BUS_ADDRESS") != null)
+        val cerrados = java.util.Collections.synchronizedList(mutableListOf<String>())
+        DBusConnectionBuilder.forSessionBus().withShared(false).build().use { servidor ->
+            servidor.requestBusName(BusPortalReal.DESTINO)
+            servidor.exportObject(BusPortalReal.OBJETO, object : PortalScreenshot {
+                override fun Screenshot(parentWindow: String, options: Map<String, Variant<*>>): DBusPath {
+                    val ruta = rutaSolicitud(AbstractConnection.getCallInfo().source, options["handle_token"]!!.value as String)
+                    servidor.exportObject(ruta, object : PortalRequest {
+                        override fun Close() { cerrados += ruta }
+                        override fun getObjectPath() = ruta
+                    })
+                    return DBusPath(ruta) // y nunca responde
+                }
+                override fun getObjectPath() = BusPortalReal.OBJETO
+            })
+            val r = CapturaPortal(BusPortalReal::abrir, plazoMs = 500).capturar()
+            assertEquals(ResultadoCaptura.Fallo::class, r::class)
+            assertEquals(1, cerrados.size)
         }
     }
 }

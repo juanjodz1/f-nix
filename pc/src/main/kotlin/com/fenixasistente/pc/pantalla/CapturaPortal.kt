@@ -27,6 +27,8 @@ interface BusPortal {
     /** Llama a [cb] (código, uri) cuando llegue la señal `Response` en [ruta]. Cerrar lo devuelto deja de escuchar. */
     fun alResponder(ruta: String, cb: (Int, String?) -> Unit): AutoCloseable
     fun pedirCaptura(token: String)
+    /** Cancela un pedido que no recibió respuesta (`Request.Close`), para que GNOME no tome la foto más tarde. */
+    fun cerrarSolicitud(ruta: String)
 }
 
 /**
@@ -46,14 +48,20 @@ class CapturaPortal(private val abrirBus: () -> BusPortal, private val plazoMs: 
         val token = "fenix" + Random.nextInt(1, Int.MAX_VALUE)
         val respuesta = CompletableDeferred<Pair<Int, String?>>()
         // Primero escuchar y después pedir: si no, la respuesta puede llegar antes de que estemos oyendo.
-        bus.alResponder(rutaSolicitud(bus.nombreUnico, token)) { codigo, uri -> respuesta.complete(codigo to uri) }.use {
+        val ruta = rutaSolicitud(bus.nombreUnico, token)
+        bus.alResponder(ruta) { codigo, uri -> respuesta.complete(codigo to uri) }.use {
             try {
                 bus.pedirCaptura(token)
             } catch (e: Exception) {
                 return@withContext ResultadoCaptura.Fallo("GNOME no aceptó el pedido (${e.message ?: e.javaClass.simpleName})")
             }
-            val (codigo, uri) = withTimeoutOrNull(plazoMs) { respuesta.await() }
-                ?: return@withContext ResultadoCaptura.Fallo("GNOME no respondió a tiempo")
+            val llegada = try {
+                withTimeoutOrNull(plazoMs) { respuesta.await() }
+            } finally {
+                // Sin respuesta (plazo vencido o turno cancelado): cancelar el pedido en GNOME.
+                if (!respuesta.isCompleted) runCatching { bus.cerrarSolicitud(ruta) }
+            }
+            val (codigo, uri) = llegada ?: return@withContext ResultadoCaptura.Fallo("GNOME no respondió a tiempo")
             val (final, archivo) = interpretarRespuesta(codigo, uri)
             final ?: leerYBorrar(archivo!!)
         }
@@ -70,6 +78,9 @@ class CapturaPortal(private val abrirBus: () -> BusPortal, private val plazoMs: 
 
 @DBusInterfaceName("org.freedesktop.portal.Request")
 interface PortalRequest : DBusInterface {
+    @Suppress("FunctionName")
+    fun Close()
+
     class Response(ruta: String, val response: UInt32, val results: Map<String, Variant<*>>) :
         DBusSignal(ruta, response, results)
 }
@@ -97,6 +108,10 @@ class BusPortalReal private constructor(private val conexion: DBusConnection) : 
         portal.Screenshot("", mapOf("handle_token" to Variant(token), "interactive" to Variant(false)))
     }
 
+    override fun cerrarSolicitud(ruta: String) {
+        conexion.getRemoteObject(DESTINO, ruta, PortalRequest::class.java).Close()
+    }
+
     companion object {
         const val DESTINO = "org.freedesktop.portal.Desktop"
         const val OBJETO = "/org/freedesktop/portal/desktop"
@@ -104,6 +119,6 @@ class BusPortalReal private constructor(private val conexion: DBusConnection) : 
 
         /** La conexión compartida; si no se pudo abrir, vuelve a intentarlo la próxima vez. */
         @Synchronized fun abrir(): BusPortal =
-            unico ?: BusPortalReal(DBusConnectionBuilder.forSessionBus().build()).also { unico = it }
+            unico ?: BusPortalReal(DBusConnectionBuilder.forSessionBus().withShared(false).build()).also { unico = it }
     }
 }

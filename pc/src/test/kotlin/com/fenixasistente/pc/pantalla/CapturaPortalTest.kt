@@ -1,6 +1,10 @@
 package com.fenixasistente.pc.pantalla
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,7 +18,7 @@ private class BusFalso(
     private val archivo: File? = null,
     private val responde: Boolean = true,
 ) : BusPortal {
-    val pasos = mutableListOf<String>()
+    val pasos: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     private var oyente: ((Int, String?) -> Unit)? = null
     private var rutaOida: String? = null
     override val nombreUnico = ":1.7"
@@ -23,6 +27,8 @@ private class BusFalso(
         pasos += "escuchar $ruta"; rutaOida = ruta; oyente = cb
         return AutoCloseable { pasos += "dejar de escuchar" }
     }
+
+    override fun cerrarSolicitud(ruta: String) { pasos += "cerrar $ruta" }
 
     override fun pedirCaptura(token: String) {
         pasos += "pedir $token"
@@ -49,6 +55,22 @@ class CapturaPortalTest {
         val r = CapturaPortal(bus, plazoMs = 100).capturar()
         assertTrue(r is ResultadoCaptura.Fallo)
         assertEquals("dejar de escuchar", bus.pasos.last())
+        // Si no, GNOME puede tomar la foto más tarde (al dar «Permitir») y dejarla en Imágenes.
+        assertTrue(bus.pasos.any { it.startsWith("cerrar /org/freedesktop/portal/desktop/request/1_7/fenix") })
+    }
+
+    @Test fun cancelarCierraLaSolicitud() = runBlocking {
+        val bus = BusFalso(responde = false)
+        val trabajo = launch(kotlinx.coroutines.Dispatchers.Default) { CapturaPortal(bus).capturar() }
+        withTimeout(5_000) { while (bus.pasos.none { it.startsWith("pedir") }) delay(10) }
+        trabajo.cancelAndJoin()
+        assertTrue(bus.pasos.toString(), bus.pasos.any { it.startsWith("cerrar ") })
+    }
+
+    @Test fun conRespuestaNoCierra() = runBlocking {
+        val bus = BusFalso(1)
+        CapturaPortal(bus).capturar()
+        assertTrue(bus.pasos.none { it.startsWith("cerrar ") })
     }
 
     @Test fun seSuscribeAntesDePedir() = runBlocking {
