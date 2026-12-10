@@ -219,7 +219,12 @@ class MotorServidor(
         try {
             withContext(Dispatchers.IO) {
                 cliente.newCall(peticion).execute().use { resp ->
-                    if (resp.code != 200) throw MotorNoDisponible("El modelo no pudo mirar la imagen (error ${resp.code}).")
+                    if (resp.code != 200) {
+                        val motivo = runCatching {
+                            Json.parseToJsonElement(resp.body.string()).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content
+                        }.getOrNull()
+                        throw MotorNoDisponible("El modelo no pudo mirar la imagen (error ${resp.code}${motivo?.let { ": $it" } ?: ""}).")
+                    }
                     Json.parseToJsonElement(resp.body.string()).jsonObject["content"]?.jsonPrimitive?.content?.trim().orEmpty()
                 }
             }

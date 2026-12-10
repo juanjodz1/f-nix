@@ -216,4 +216,20 @@ class MotorServidorTest {
             assertEquals(MENSAJE_SIN_MODELO, e.message)
         }
     }
+
+    @Test fun errorDelServidorDiceElMotivo() = runBlocking {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when (request.path) {
+                "/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
+                else -> MockResponse().setResponseCode(400)
+                    .setBody("{\"error\":{\"code\":400,\"message\":\"Multimodal data provided, but model does not support multimodal requests.\"}}")
+            }
+        }
+        try {
+            motor(proyector = { File("/x/mmproj.gguf") }).verImagen("¿Qué es?", byteArrayOf(1))
+            fail("debía fallar")
+        } catch (e: MotorNoDisponible) {
+            assertTrue(e.message, e.message!!.contains("does not support multimodal"))
+        }
+    }
 }
