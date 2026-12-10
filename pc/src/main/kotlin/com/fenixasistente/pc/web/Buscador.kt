@@ -3,7 +3,14 @@ package com.fenixasistente.pc.web
 import com.fenixasistente.app.herramientas.simplificar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
+import java.io.IOException
+import kotlin.coroutines.resumeWithException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -59,8 +66,9 @@ private fun palabras(t: String) =
 fun textoUtil(html: String, pregunta: String, max: Int = 1500): String {
     val doc = Jsoup.parse(html)
     doc.select("script, style, noscript, nav, header, footer, aside, form, iframe, svg").remove()
+    val pocosParrafos = doc.select("p").size <= 1
     val bloques = doc.select("p, li, h1, h2, h3, td").map { it.ownText().ifBlank { it.text() }.trim() }
-        .filter { it.length >= 20 || (it.isNotEmpty() && doc.select("p").size <= 1) }
+        .filter { it.length >= 20 || (it.isNotEmpty() && pocosParrafos) }
         .distinct()
     val claves = palabras(pregunta)
     val conPregunta = bloques.withIndex().filter { (_, b) -> palabras(b).any { it in claves } }
@@ -81,14 +89,20 @@ private const val MAX_BYTES = 1_000_000L
  * Busca en DuckDuckGo (sin cuenta) y lee la primera página de los resultados que se deje leer.
  * Solo sale a internet la consulta y las páginas de los resultados.
  */
-class Buscador(cliente: OkHttpClient, private val base: String = "https://html.duckduckgo.com", segundos: Long = 8) {
+class Buscador(
+    cliente: OkHttpClient,
+    private val base: String = "https://html.duckduckgo.com",
+    segundos: Long = 8,
+    /** Tiempo total para leer páginas: pasado esto se contesta solo con los resúmenes de DuckDuckGo. */
+    private val plazoPaginasMs: Long = 6_000,
+) {
     private val cliente = cliente.newBuilder().callTimeout(segundos, TimeUnit.SECONDS).build()
 
     suspend fun buscar(consulta: String, paginasALeer: Int = 3): Busqueda = withContext(Dispatchers.IO) {
         val url = base.trimEnd('/').toHttpUrl().newBuilder().addPathSegment("html").addPathSegment("")
             .addQueryParameter("q", consulta).build()
         val html = try {
-            cliente.newCall(pedido(url.toString())).execute().use { r ->
+            cliente.newCall(pedido(url.toString())).esperar().use { r ->
                 if (!r.isSuccessful) return@withContext Busqueda.Bloqueado
                 r.body.string()
             }
@@ -99,8 +113,10 @@ class Buscador(cliente: OkHttpClient, private val base: String = "https://html.d
         }
         if ("anomaly" in html && "result__a" !in html) return@withContext Busqueda.Bloqueado
         val resultados = parsearDuckDuckGo(html).take(5)
-        val pagina = resultados.take(paginasALeer).firstNotNullOfOrNull { r ->
-            leer(r.url)?.let { textoUtil(it, consulta) }?.takeIf { it.isNotBlank() }?.let { r to it }
+        val pagina = withTimeoutOrNull(plazoPaginasMs) {
+            resultados.take(paginasALeer).firstNotNullOfOrNull { r ->
+                leer(r.url)?.let { textoUtil(it, consulta) }?.takeIf { it.isNotBlank() }?.let { r to it }
+            }
         }
         Busqueda.Ok(resultados, pagina)
     }
@@ -109,8 +125,8 @@ class Buscador(cliente: OkHttpClient, private val base: String = "https://html.d
         .header("User-Agent", NAVEGADOR).header("Accept-Language", "es-CO,es;q=0.9,en;q=0.5").build()
 
     /** El HTML de [url], o null si no es HTML, es muy grande o no responde. */
-    private fun leer(url: String): String? = runCatching {
-        cliente.newCall(pedido(url)).execute().use { r ->
+    private suspend fun leer(url: String): String? = try {
+        cliente.newCall(pedido(url)).esperar().use { r ->
             val tipo = r.body.contentType()
             if (!r.isSuccessful || tipo == null || tipo.subtype != "html") return null
             val fuente = r.body.source()
@@ -118,5 +134,19 @@ class Buscador(cliente: OkHttpClient, private val base: String = "https://html.d
             val bytes = fuente.buffer.let { b -> b.readByteArray(minOf(b.size, MAX_BYTES)) }
             String(bytes, tipo.charset() ?: Charsets.UTF_8)
         }
-    }.getOrNull()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/** Como execute(), pero se suelta (y cancela el pedido) si se cancela la corrutina. */
+private suspend fun Call.esperar(): Response = suspendCancellableCoroutine { c ->
+    c.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
+        override fun onResponse(call: Call, response: Response) =
+            c.resume(response) { _, r, _ -> r.close() }
+    })
 }

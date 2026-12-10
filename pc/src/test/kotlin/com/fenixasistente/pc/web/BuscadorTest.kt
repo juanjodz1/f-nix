@@ -116,4 +116,30 @@ class BuscadorTest {
         val r = Buscador(OkHttpClient(), servidor.url("/").toString()).buscar("xyzzy") as Busqueda.Ok
         assertTrue(r.resultados.isEmpty())
     }
+
+    @Test fun textoUtilAguantaPaginasGrandes() {
+        val html = "<html><body><p>uno</p>" + (1..20_000).joinToString("") { "<li>n$it</li>" } + "</body></html>"
+        val t0 = System.nanoTime()
+        textoUtil(html, "lista")
+        assertTrue("tardó ${(System.nanoTime() - t0) / 1_000_000} ms", System.nanoTime() - t0 < 2_000_000_000L)
+    }
+
+    @Test fun paginasLentasNoPasanDelPlazoTotal() = runBlocking {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.path!!.startsWith("/html") -> MockResponse().setBody(paginaDuckDuckGo(
+                    Triple("A", servidor.url("/a").toString(), "a"),
+                    Triple("B", servidor.url("/b").toString(), "b"),
+                    Triple("C", servidor.url("/c").toString(), "c"), anuncio = false))
+                else -> MockResponse().setHeader("Content-Type", "text/html")
+                    .setBody("<p>texto de una página que llega tarde</p>").setHeadersDelay(3, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        val t0 = System.nanoTime()
+        val r = Buscador(OkHttpClient(), servidor.url("/").toString(), plazoPaginasMs = 1500).buscar("hola") as Busqueda.Ok
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals(3, r.resultados.size)
+        assertEquals(null, r.pagina)
+        assertTrue("tardó $ms ms", ms < 2800)
+    }
 }
