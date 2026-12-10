@@ -1,4 +1,4 @@
-# Fénix para PC — etapas 1, 2 y 3
+# Fénix para PC — etapas 1 a 4
 
 Fénix vive como una bolita de fuego en una esquina, siempre encima y en todos los escritorios. Un clic abre la
 conversación. En esta etapa se le **escribe** (la voz llega en la etapa 2). Todo lo que piensa ocurre en tu PC.
@@ -118,6 +118,22 @@ modelo solo la próxima vez que le preguntes por la pantalla (esa vez tarda un p
    los 2 minutos sin hablarle.
 
 Prueba suelta, sin abrir Fénix: `./gradlew :pc:probarCaptura` (deja la foto en `/tmp/fenix-captura.png`).
+
+## Etapa 4 · Búsquedas
+
+```fish
+cd ~/f-nix
+git pull
+fish pc/fenix.fish
+```
+
+1. «Busca trucos de Minecraft» (o «búscame…», «busca … en Google»): se abre Firefox con la búsqueda.
+2. Una pregunta de datos: «¿cuándo sale Hollow Knight Silksong?», «¿cómo le gano a Malenia en Elden Ring?».
+   Fénix busca en DuckDuckGo, lee la primera página y responde corto, diciendo de qué página lo sacó.
+3. Si DuckDuckGo no deja buscar: «DuckDuckGo no me dejó buscar ahora. ¿Te lo abro en Firefox?…».
+4. Las noticias siguen igual: «dame las noticias de videojuegos».
+
+Solo sale a internet lo que buscas y las páginas de los resultados.
 
 ## Prueba del modelo (opcional)
 

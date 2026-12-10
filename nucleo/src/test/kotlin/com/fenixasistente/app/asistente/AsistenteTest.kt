@@ -99,6 +99,20 @@ class AsistenteTest {
     }
 
     @Test
+    fun resultadoExternoViejoSeRecortaEnElHistorial() = runTest {
+        val largo = "dato ".repeat(500) // 2500 caracteres, como una búsqueda grande
+        val motor = MotorFalso("""{"herramienta":"buscar","args":{}}""", "Primera.", """{"herramienta":"buscar","args":{}}""", "Segunda.")
+        val a = asistente(motor, HerramientaFalsa("buscar", resultado = ResultadoHerramienta.Ok(largo, externo = true)))
+        a.turno("busca uno").toList()
+        a.turno("busca dos").toList()
+        val ultimo = motor.prompts.last()
+        // El turno actual ve el resultado entero; el viejo queda recortado.
+        assertEquals(1, Regex(Regex.escape(largo)).findAll(ultimo).count())
+        assertTrue(ultimo.length < motor.prompts[1].length + 1000)
+        assertTrue(ultimo.contains("Primera."))
+    }
+
+    @Test
     fun sinInternetNoEjecutaLaHerramientaDeRed() = runTest {
         val clima = HerramientaFalsa("clima", necesitaInternet = true)
         val ev = asistente(MotorFalso("""{"herramienta":"clima","args":{}}"""), clima, internet = false).turno("clima").toList()

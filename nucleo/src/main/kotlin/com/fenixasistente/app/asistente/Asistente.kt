@@ -24,6 +24,8 @@ sealed interface EventoTurno {
 }
 
 private const val MAX_INTERCAMBIOS = 6
+/** Lo que se guarda de un resultado externo ya contestado: el entero no cabe en el contexto del modelo. */
+private const val MAX_EXTERNO_GUARDADO = 400
 private const val TOKENS_DECISION = 200
 private const val TOKENS_RESPUESTA = 256
 
@@ -146,7 +148,7 @@ class Asistente(
     private fun recordar(usuario: String, respuesta: String) {
         val intercambio = buildList {
             add(Turno(Rol.USUARIO, usuario))
-            addAll(turnosHerramienta)
+            turnosHerramienta.forEach { add(recortarExterno(it)) }
             // Si el resultado de la herramienta se dijo tal cual, no hace falta repetirlo como respuesta.
             if (turnosHerramienta.isEmpty() || turnosHerramienta.last().texto.startsWith("[CONTENIDO")) {
                 if (respuesta.isNotEmpty()) add(Turno(Rol.ASISTENTE, respuesta))
@@ -154,6 +156,14 @@ class Asistente(
         }
         historial.addLast(intercambio)
         while (historial.size > MAX_INTERCAMBIOS) historial.removeFirst()
+    }
+
+    private fun recortarExterno(t: Turno): Turno {
+        val marca = Externo.envolver("")
+        val inicio = marca.substringBefore("\n")
+        if (t.rol != Rol.HERRAMIENTA || !t.texto.startsWith(inicio) || t.texto.length <= MAX_EXTERNO_GUARDADO) return t
+        val cuerpo = t.texto.removePrefix(inicio + "\n").removeSuffix("\n[FIN]")
+        return t.copy(texto = Externo.envolver(cuerpo.take(MAX_EXTERNO_GUARDADO) + "…"))
     }
 
     private fun promptSistema(datos: List<String>, nombre: String, ciudad: String): String = buildString {

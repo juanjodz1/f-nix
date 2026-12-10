@@ -57,6 +57,9 @@ import com.fenixasistente.pc.herramientas.ProgramadorPc
 import com.fenixasistente.pc.herramientas.HerramientaMusica
 import com.fenixasistente.pc.herramientas.HerramientaVolumen
 import com.fenixasistente.pc.herramientas.HerramientaPantalla
+import com.fenixasistente.pc.herramientas.HerramientaAbrirBusqueda
+import com.fenixasistente.pc.herramientas.HerramientaBuscarWeb
+import com.fenixasistente.pc.web.Buscador
 import com.fenixasistente.pc.pantalla.BusPortalReal
 import com.fenixasistente.pc.pantalla.CapturaPortal
 import com.fenixasistente.pc.pantalla.esconderMientras
@@ -180,6 +183,9 @@ fun main() {
         HerramientaVerRecordatorios(almacen.recordatorios),
         HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }),
         HerramientaNoticias(red),
+        HerramientaAbrirBusqueda(comandos),
+        HerramientaBuscarWeb(Buscador(cliente)::buscar),
+        // Va última: con el modo pantalla activo toma cualquier frase, así que los atajos de las demás van antes.
         HerramientaPantalla(
             CapturaPortal(BusPortalReal::abrir),
             ver = { pregunta, png -> motor.verImagen(pregunta, png) },
