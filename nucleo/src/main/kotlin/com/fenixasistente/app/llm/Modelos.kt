@@ -25,7 +25,7 @@ object CatalogoModelos {
     )
     /**
      * Solo para Fénix en el PC (no sale en los Ajustes del celular): ve imágenes y cabe en 8 GB de VRAM.
-     * Apache 2.0. El proyector de visión (mmproj) se suma en la etapa 3.
+     * Apache 2.0. Para ver imágenes necesita además [QWEN_VL_7B_VISION].
      */
     val QWEN_VL_7B = ModeloInfo(
         id = "qwen2.5-vl-7b",
@@ -34,6 +34,15 @@ object CatalogoModelos {
         url = "https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
         bytes = 4_683_072_032L,
         sha256 = "9258bf05b12686d097ff3b6b18d968ab393649780aa2b3cd67fec43d50554392",
+    )
+    /** El «proyector de visión» (mmproj) de [QWEN_VL_7B]: con él, el modelo puede mirar la pantalla. Solo PC. */
+    val QWEN_VL_7B_VISION = ModeloInfo(
+        id = "qwen2.5-vl-7b-vision",
+        nombre = "Visión de Qwen2.5-VL 7B",
+        archivo = "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf",
+        url = "https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf",
+        bytes = 853_119_712L,
+        sha256 = "2ddb555391bae966e412deab9e07b58afa18bcc06930ba0f1c78a3695ab9e506",
     )
     val todos = listOf(QWEN_1_5B)
     val predeterminado = QWEN_1_5B

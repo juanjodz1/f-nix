@@ -13,7 +13,8 @@ import java.io.File
 
 /**
  * Qué archivos usa el motor y la descarga del modelo desde el globo.
- * Para pruebas se puede apuntar a otros archivos con FENIX_SERVIDOR y FENIX_MODELO_PC.
+ * Para pruebas se puede apuntar a otros archivos con FENIX_SERVIDOR, FENIX_MODELO_PC y FENIX_PROYECTOR.
+ * [vision] es la pieza opcional para mirar imágenes: sin ella el chat funciona igual.
  */
 class GestorModelo(
     private val descargador: Descargador,
@@ -22,10 +23,14 @@ class GestorModelo(
     private val alcance: CoroutineScope,
     private val entorno: Map<String, String> = System.getenv(),
     private val alTerminar: () -> Unit = {},
+    val vision: ModeloInfo? = null,
 ) {
     private val _progreso = MutableStateFlow<Progreso?>(null)
     /** null = sin descarga en curso. */
     val progreso: StateFlow<Progreso?> = _progreso.asStateFlow()
+    private val _bajando = MutableStateFlow<ModeloInfo?>(null)
+    /** Qué archivo se está bajando ahora (el modelo o la pieza de visión). */
+    val bajando: StateFlow<ModeloInfo?> = _bajando.asStateFlow()
     private var trabajo: Job? = null
 
     fun binario(): File? = (entorno["FENIX_SERVIDOR"]?.let(::File) ?: servidorPorDefecto).takeIf { it.canExecute() }
@@ -33,13 +38,30 @@ class GestorModelo(
     fun modelo(): File? = entorno["FENIX_MODELO_PC"]?.let(::File)?.takeIf { it.isFile }
         ?: descargador.ruta(info).takeIf { descargador.estaDescargado(info) }
 
+    fun proyector(): File? = entorno["FENIX_PROYECTOR"]?.let(::File)?.takeIf { it.isFile }
+        ?: vision?.let { v -> descargador.ruta(v).takeIf { descargador.estaDescargado(v) } }
+
+    val faltaVision: Boolean get() = vision != null && proyector() == null
+
+    /** Baja lo que falte: primero el modelo, después la pieza de visión. Si algo falla, se detiene ahí. */
     fun descargar() {
         if (trabajo?.isActive == true) return
         trabajo = alcance.launch {
-            descargador.descargar(info).collect { p ->
-                _progreso.value = p
-                if (p == Progreso.Listo) { _progreso.value = null; alTerminar() }
+            val faltan = buildList {
+                if (modelo() == null) add(info)
+                if (faltaVision) add(vision!!)
             }
+            for (m in faltan) {
+                _bajando.value = m
+                var listo = false
+                descargador.descargar(m).collect { p ->
+                    if (p == Progreso.Listo) listo = true else _progreso.value = p
+                }
+                if (!listo) { _bajando.value = null; return@launch }
+            }
+            _progreso.value = null
+            _bajando.value = null
+            if (faltan.isNotEmpty()) alTerminar()
         }
     }
 }

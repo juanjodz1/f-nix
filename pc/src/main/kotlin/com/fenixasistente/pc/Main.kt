@@ -140,8 +140,9 @@ fun main() {
     val gestor = GestorModelo(
         Descargador(Rutas.modelos, cliente), CatalogoModelos.QWEN_VL_7B, Rutas.llamaServer, alcance,
         alTerminar = { alcance.launch { motor.asegurarCargado() } },
+        vision = CatalogoModelos.QWEN_VL_7B_VISION,
     )
-    motor = MotorServidor(gestor::binario, gestor::modelo, { gestor.info }, LanzadorReal(Rutas.registroServidor, Rutas.pidServidor), cliente, alcance)
+    motor = MotorServidor(gestor::binario, gestor::modelo, gestor::proyector, { gestor.info }, LanzadorReal(Rutas.registroServidor, Rutas.pidServidor), cliente, alcance)
     // Carga el modelo de una vez, para que la primera pregunta no espere.
     alcance.launch { motor.asegurarCargado() }
     val comandos = ComandosReales()
@@ -221,6 +222,7 @@ fun main() {
     application {
         val chat by conversador.estado.collectAsState()
         val progreso by gestor.progreso.collectAsState()
+        val bajando by gestor.bajando.collectAsState()
         val estadoMotor by motor.estado.collectAsState()
         val globoAbierto by abierto.collectAsState()
         val misAjustes by ajustes.collectAsState()
@@ -270,7 +272,11 @@ fun main() {
                 ) {
                     // Se reevalúa cuando cambia el estado del motor o de la descarga.
                     estadoMotor.hashCode()
-                    AvisoModelo(gestor.binario() != null, gestor.modelo() != null, progreso, gestor.info.bytes / 1_000_000, gestor::descargar)
+                    AvisoModelo(
+                        gestor.binario() != null, gestor.modelo() != null, progreso, gestor.info.bytes / 1_000_000, gestor::descargar,
+                        faltaVision = gestor.faltaVision, megasVision = (gestor.vision?.bytes ?: 0) / 1_000_000,
+                        bajandoVision = bajando != null && bajando == gestor.vision,
+                    )
                 }
             }
         }

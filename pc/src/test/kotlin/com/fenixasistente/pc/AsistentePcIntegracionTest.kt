@@ -39,7 +39,7 @@ class AsistentePcIntegracionTest {
         private val servidor = System.getenv("FENIX_SERVIDOR")
         private val modelo = System.getenv("FENIX_MODELO_PC")
         private val motor by lazy {
-            MotorServidor({ File(servidor!!) }, { File(modelo!!) }, { CatalogoModelos.QWEN_VL_7B },
+            MotorServidor({ File(servidor!!) }, { File(modelo!!) }, { null }, { CatalogoModelos.QWEN_VL_7B },
                 LanzadorReal(Files.createTempFile("llama", ".log").toFile()), OkHttpClient(), GlobalScope)
         }
 

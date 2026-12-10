@@ -13,6 +13,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -35,14 +36,39 @@ class MotorServidorTest {
     }
 
     private val procesos = mutableListOf<ProcesoFalso>()
-    private val lanzador = LanzadorServidor { _, _, _ -> ProcesoFalso(servidor.port).also { procesos += it } }
+    private val proyectores = mutableListOf<File?>()
+    private val lanzador = LanzadorServidor { _, _, proyector, _ ->
+        proyectores += proyector
+        ProcesoFalso(servidor.port).also { procesos += it }
+    }
 
     private fun motor(
         binario: File? = File("/x/llama-server"), modelo: File? = File("/x/m.gguf"), inactividadMs: Long = 60_000,
+        proyector: () -> File? = { null },
     ) = MotorServidor(
-        { binario }, { modelo }, { info }, lanzador, OkHttpClient(), kotlinx.coroutines.GlobalScope,
+        { binario }, { modelo }, proyector, { info }, lanzador, OkHttpClient(), kotlinx.coroutines.GlobalScope,
         sondeoMs = 10, inactividadMs = inactividadMs,
     )
+
+    @Test fun lanzaConProyectorSiExiste() = runBlocking {
+        saludable()
+        assertTrue(motor(proyector = { File("/x/mmproj.gguf") }).asegurarCargado())
+        assertEquals(listOf(File("/x/mmproj.gguf")), proyectores)
+    }
+
+    @Test fun lanzaSinProyectorSiFalta() = runBlocking {
+        saludable()
+        assertTrue(motor().asegurarCargado())
+        assertEquals(listOf<File?>(null), proyectores)
+    }
+
+    @Test fun argumentosConProyector() {
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), File("/m/mmproj.gguf"), 8080)
+        val i = a.indexOf("--mmproj")
+        assertTrue(i > 0)
+        assertEquals("/m/mmproj.gguf", a[i + 1])
+        assertFalse("--mmproj" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
+    }
 
     private fun saludable() {
         servidor.dispatcher = object : Dispatcher() {

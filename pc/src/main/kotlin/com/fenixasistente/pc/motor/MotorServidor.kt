@@ -42,7 +42,8 @@ interface ProcesoServidor {
 
 /** Arranca llama-server; en los tests se reemplaza por uno falso. */
 fun interface LanzadorServidor {
-    fun lanzar(binario: File, modelo: File, puerto: Int): ProcesoServidor
+    /** [proyector]: la pieza de visión (`--mmproj`), o null para arrancar solo con texto. */
+    fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int): ProcesoServidor
 }
 
 const val MENSAJE_SIN_SERVIDOR =
@@ -61,6 +62,7 @@ private const val ESPERA_CAIDA_MS = 500L
 class MotorServidor(
     private val binario: () -> File?,
     private val modelo: () -> File?,
+    private val proyector: () -> File?,
     private val info: () -> ModeloInfo,
     private val lanzador: LanzadorServidor,
     cliente: OkHttpClient,
@@ -87,7 +89,7 @@ class MotorServidor(
         if (mod == null) { _estado.value = EstadoMotor.SinModelo; return false }
         _estado.value = EstadoMotor.Cargando
         val p = withContext(Dispatchers.IO) {
-            runCatching { lanzador.lanzar(bin, mod, puertoLibre()) }.getOrNull()
+            runCatching { lanzador.lanzar(bin, mod, proyector(), puertoLibre()) }.getOrNull()
         }
         if (p == null || !esperarSalud(p)) {
             p?.detener()
@@ -187,14 +189,18 @@ class MotorServidor(
     private fun puertoLibre(): Int = ServerSocket(0).use { it.localPort }
 }
 
+fun argumentosServidor(binario: File, modelo: File, proyector: File?, puerto: Int): List<String> = buildList {
+    addAll(listOf(binario.path, "-m", modelo.path))
+    if (proyector != null) addAll(listOf("--mmproj", proyector.path))
+    addAll(listOf("--host", "127.0.0.1", "--port", puerto.toString(), "-c", CONTEXTO.toString(), "-ngl", "99"))
+}
+
 /** Lanza el llama-server de verdad, con el registro en [registro] y su número de proceso en [archivoPid]. */
 class LanzadorReal(private val registro: File, private val archivoPid: File? = null) : LanzadorServidor {
-    override fun lanzar(binario: File, modelo: File, puerto: Int): ProcesoServidor {
+    override fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int): ProcesoServidor {
         registro.parentFile?.mkdirs()
-        val proc = ProcessBuilder(
-            binario.path, "-m", modelo.path, "--host", "127.0.0.1", "--port", puerto.toString(),
-            "-c", CONTEXTO.toString(), "-ngl", "99",
-        ).redirectErrorStream(true).redirectOutput(registro).start()
+        val proc = ProcessBuilder(argumentosServidor(binario, modelo, proyector, puerto))
+            .redirectErrorStream(true).redirectOutput(registro).start()
         archivoPid?.let { runCatching { it.writeText(proc.pid().toString()) } }
         val gancho = Thread { proc.destroy() }
         Runtime.getRuntime().addShutdownHook(gancho)
