@@ -126,6 +126,26 @@ class AsistenteTest {
     }
 
     @Test
+    fun avisoSeEmiteAntesDeEjecutar() = runTest {
+        val motor = MotorFalso("""{"herramienta":"revisar","args":{}}""")
+        val h = HerramientaFalsa("revisar", resultado = ResultadoHerramienta.Ok("Todo limpio."), avisar = "Revisando tus archivos.")
+        val ev = asistente(motor, h).turno("revisa").toList()
+        assertEquals(EventoTurno.UsandoHerramienta("revisar"), ev[0])
+        assertEquals(EventoTurno.Fragmento("Revisando tus archivos. "), ev[1])
+        assertTrue(texto(ev).endsWith("Todo limpio."))
+    }
+
+    @Test
+    fun avisoNoQuedaEnElHistorial() = runTest {
+        val motor = MotorFalso("""{"herramienta":"revisar","args":{}}""", "Hola.")
+        val h = HerramientaFalsa("revisar", resultado = ResultadoHerramienta.Ok("Todo limpio."), avisar = "Revisando tus archivos.")
+        val a = asistente(motor, h)
+        a.turno("revisa").toList()
+        a.turno("hola").toList()
+        assertFalse(motor.prompts.last().contains("Revisando tus archivos"))
+    }
+
+    @Test
     fun sinInternetNoEjecutaLaHerramientaDeRed() = runTest {
         val clima = HerramientaFalsa("clima", necesitaInternet = true)
         val ev = asistente(MotorFalso("""{"herramienta":"clima","args":{}}"""), clima, internet = false).turno("clima").toList()

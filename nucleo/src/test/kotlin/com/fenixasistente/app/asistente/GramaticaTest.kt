@@ -15,7 +15,9 @@ class HerramientaFalsa(
     private val resultado: ResultadoHerramienta = ResultadoHerramienta.Ok("ok"),
     override val ejemplos: List<Pair<String, String>> = emptyList(),
     private val conAtajo: (String) -> JsonObject? = { null },
+    private val avisar: String? = null,
 ) : Herramienta {
+    override fun aviso(args: JsonObject): String? = avisar
     override fun atajo(texto: String): JsonObject? = conAtajo(texto)
     override val descripcion = "herramienta $nombre"
     var llamadas = 0

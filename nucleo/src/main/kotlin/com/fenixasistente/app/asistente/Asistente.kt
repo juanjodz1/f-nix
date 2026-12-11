@@ -115,6 +115,8 @@ class Asistente(
             return
         }
         emit(EventoTurno.UsandoHerramienta(h.nombre))
+        // El aviso se dice mientras trabaja, pero no es parte de la respuesta ni del historial.
+        h.aviso(d.args)?.let { emit(EventoTurno.Fragmento("$it ")) }
         val llamada = Turno(Rol.ASISTENTE, "{\"herramienta\": \"${h.nombre}\", \"args\": ${d.args}}")
         when (val r = h.ejecutar(d.args)) {
             is ResultadoHerramienta.Error -> {

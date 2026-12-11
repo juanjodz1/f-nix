@@ -21,6 +21,8 @@ interface Herramienta {
      * devuelve los argumentos; si no, null y decide el modelo.
      */
     fun atajo(texto: String): JsonObject? = null
+    /** Frase corta que se dice antes de ejecutar algo lento (p. ej. «Revisando tus archivos.»); null = nada. */
+    fun aviso(args: JsonObject): String? = null
     suspend fun ejecutar(args: JsonObject): ResultadoHerramienta
 }
 
