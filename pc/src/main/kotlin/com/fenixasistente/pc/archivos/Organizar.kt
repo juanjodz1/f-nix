@@ -36,7 +36,9 @@ fun planOrganizar(carpeta: File, zonas: Zonas): Planeado {
         val tipo = tipoDe(f)
         val dir = carpetas.getOrPut(tipo) {
             val pedida = File(carpeta, tipo)
-            val d = if (pedida.isDirectory) pedida else destinoLibre(pedida, ocupados)
+            // Una subcarpeta que es enlace o proyecto no se usa (llevaría tus archivos fuera o dentro de un programa).
+            val usable = pedida.isDirectory && !Files.isSymbolicLink(pedida.toPath()) && zonas.tocable(pedida)
+            val d = if (usable) pedida else destinoLibre(pedida, ocupados)
             if (!d.exists()) { pasos += Paso.CrearCarpeta(d.path); ocupados += d }
             d
         }

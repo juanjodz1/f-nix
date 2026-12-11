@@ -19,7 +19,7 @@ class PapeleraTest {
         val f = File(home, "a.txt").apply { writeText("viejo") }
         val papelera = PapeleraFalsa(tmp.newFolder("Trash")) { LocalDateTime.now().minusHours(2) }
         papelera.mandar(f)
-        assertFalse(restaurarDePapelera(f, Instant.now().minusSeconds(60), papelera.carpeta))
+        assertFalse(IndicePapelera(papelera.carpeta).restaurar(f, Instant.now().minusSeconds(60), Instant.now()))
         assertFalse(f.exists())
     }
 
@@ -29,9 +29,16 @@ class PapeleraTest {
         val papelera = PapeleraFalsa(tmp.newFolder("Trash"))
         val desde = Instant.now().minusSeconds(1)
         papelera.mandar(f)
-        assertTrue(restaurarDePapelera(f, desde, papelera.carpeta))
+        assertTrue(IndicePapelera(papelera.carpeta).restaurar(f, desde, Instant.now().plusSeconds(1)))
         assertEquals("foto", f.readText())
         assertEquals(0, File(papelera.carpeta, "info").list()!!.size)
     }
-}
 
+    @Test fun restaurarIgnoraEntradasPosteriores() = runBlocking {
+        val home = tmp.newFolder("home")
+        val f = File(home, "a.txt").apply { writeText("despues") }
+        val papelera = PapeleraFalsa(tmp.newFolder("Trash")) { LocalDateTime.now().plusHours(1) }
+        papelera.mandar(f)
+        assertFalse(IndicePapelera(papelera.carpeta).restaurar(f, Instant.now().minusSeconds(60), Instant.now()))
+    }
+}

@@ -117,12 +117,14 @@ class Ejecutor(
                     val f = File(p.ruta)
                     val quedaBien = p.quedaCon == null ||
                         (File(p.quedaCon).isFile && p.firmaQueda != null && coincide(File(p.quedaCon), p.firmaQueda))
-                    if (!f.exists() || !coincide(f, p.firma) || !quedaBien || !papelera.mandar(f)) saltados += f.name
+                    // Una carpeta solo va a la papelera si sigue vacía (solo se botan carpetas vacías).
+                    val carpetaConCosas = f.isDirectory && f.list()?.isEmpty() != true
+                    if (!f.exists() || carpetaConCosas || !coincide(f, p.firma) || !quedaBien || !papelera.mandar(f)) saltados += f.name
                     else hechos += p
                 }
             }
         }
-        if (hechos.isNotEmpty()) guardar(descripcion, inicio, hechos)
+        if (hechos.isNotEmpty()) guardar(descripcion, inicio, ahora(), hechos)
         return Informe(hechos.size, saltados, renombrados)
     }
 
@@ -131,7 +133,9 @@ class Ejecutor(
         val datos = runCatching { Json.parseToJsonElement(registro.readText()).jsonObject }.getOrNull()
             ?: return "No hay nada que deshacer."
         val inicio = Instant.ofEpochMilli(datos["inicio"]!!.jsonPrimitive.long)
+        val fin = datos["fin"]?.jsonPrimitive?.long?.let(Instant::ofEpochMilli) ?: Instant.now()
         val pasos = datos["pasos"]!!.jsonArray.map { leerPaso(it.jsonObject) }
+        val indice = IndicePapelera(carpetaPapelera)
         var devueltos = 0
         var borrados = 0
         val fallos = mutableListOf<String>()
@@ -150,7 +154,7 @@ class Ejecutor(
                     if (f.isFile && runCatching { f.readText() }.getOrNull() == p.contenido && f.delete()) borrados++
                     else if (f.exists()) fallos += f.name
                 }
-                is Paso.Papelera -> if (restaurarDePapelera(File(p.ruta), inicio, carpetaPapelera)) devueltos++ else fallos += File(p.ruta).name
+                is Paso.Papelera -> if (indice.restaurar(File(p.ruta), inicio, fin)) devueltos++ else fallos += File(p.ruta).name
             }
         }
         registro.delete()
@@ -162,11 +166,12 @@ class Ejecutor(
         return listOf(base, fallo).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { "No había nada que deshacer." }
     }
 
-    private fun guardar(descripcion: String, inicio: Instant, pasos: List<Paso>) {
+    private fun guardar(descripcion: String, inicio: Instant, fin: Instant, pasos: List<Paso>) {
         registro.parentFile?.mkdirs()
         val json = buildJsonObject {
             put("descripcion", descripcion)
             put("inicio", inicio.toEpochMilli())
+            put("fin", fin.toEpochMilli())
             put("pasos", buildJsonArray { pasos.forEach { add(escribirPaso(it)) } })
         }
         val tmp = File(registro.path + ".tmp")

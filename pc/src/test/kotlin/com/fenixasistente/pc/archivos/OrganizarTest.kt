@@ -60,4 +60,14 @@ class OrganizarTest {
         casa.dir("Proyectos/.git"); casa.archivo("Proyectos/a.txt")
         assertTrue(planOrganizar(File(casa.home, "Proyectos"), casa.zonas) is Planeado.Rechazado)
     }
+
+    @Test fun organizarNoSigueEnlaceNiEntraEnProyecto() {
+        val fuera = tmp.newFolder("fuera")
+        java.nio.file.Files.createSymbolicLink(File(casa.descargas, "Imágenes").toPath(), fuera.toPath())
+        casa.dir("Descargas/Documentos/.git")
+        casa.archivo("Descargas/foto.jpg", "1"); casa.archivo("Descargas/doc.pdf", "2")
+        val pasos = (planOrganizar(casa.descargas, casa.zonas) as Planeado.Listo).pasos.filterIsInstance<Paso.Mover>()
+        assertEquals(File(casa.descargas, "Imágenes (2)/foto.jpg").path, pasos.single { it.origen.endsWith("foto.jpg") }.destino)
+        assertEquals(File(casa.descargas, "Documentos (2)/doc.pdf").path, pasos.single { it.origen.endsWith("doc.pdf") }.destino)
+    }
 }

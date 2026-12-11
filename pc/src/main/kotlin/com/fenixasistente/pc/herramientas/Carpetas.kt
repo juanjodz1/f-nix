@@ -22,6 +22,7 @@ import com.fenixasistente.pc.archivos.tarjetaEscaneo
 import com.fenixasistente.pc.archivos.tarjetaPasos
 import com.fenixasistente.pc.archivos.tipoDe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,6 +30,13 @@ import java.io.File
 
 private fun normalizar(texto: String) = simplificar(texto).replace(Regex("[^a-z0-9ñ ]"), " ")
     .replace(Regex("\\s+"), " ").trim().removePrefix("fenix ").removeSuffix(" por favor").trim()
+
+/**
+ * Para los atajos: solo si la carpeta existe con ese nombre exacto («organiza mis descargas»); si no («ordena una
+ * pizza», «limpia la pantalla»), decide el modelo.
+ */
+private fun carpetaExiste(zonas: suspend () -> Zonas, dicho: String): Boolean =
+    runCatching { runBlocking(Dispatchers.IO) { zonas().carpetaPorNombre(dicho, exacta = true) } != null }.getOrDefault(false)
 
 private fun argumentos(vararg p: Pair<String, String>) = JsonObject(p.associate { it.first to JsonPrimitive(it.second) })
 
@@ -70,7 +78,7 @@ class HerramientaEscanear(
     override fun atajo(texto: String): JsonObject? {
         val s = normalizar(texto)
         if (ESCANEAR.any { it.matches(s) }) return argumentos()
-        return LIMPIA.matchEntire(s)?.groupValues?.get(1)?.let { argumentos("carpeta" to it) }
+        return LIMPIA.matchEntire(s)?.groupValues?.get(1)?.takeIf { carpetaExiste(zonas, it) }?.let { argumentos("carpeta" to it) }
     }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
@@ -80,8 +88,10 @@ class HerramientaEscanear(
         else z.zonaEscaneo().ifEmpty { return ResultadoHerramienta.Error("No encontré tus carpetas de usuario.") }
         val e = withContext(Dispatchers.IO) { escaner(z).escanear(raices) }
         if (e.hallazgos.isEmpty()) return ResultadoHerramienta.Ok(lecturaEscaneo(e))
+        // Tamaño y fecha se toman ahora, al hacer el plan: si algo cambia antes del «sí», no se toca.
+        val pasos = withContext(Dispatchers.IO) { pasosLimpieza(e) }
         return ResultadoHerramienta.Confirmar(AccionPendiente(tarjetaEscaneo(e, z.home), lecturaEscaneo(e)) {
-            val inf = withContext(Dispatchers.IO) { ejecutor.ejecutar(pasosLimpieza(e), "limpieza") }
+            val inf = withContext(Dispatchers.IO) { ejecutor.ejecutar(pasos, "limpieza") }
             contar(inf, "Listo: mandé ${inf.hechos} a la papelera.")
         })
     }
@@ -94,7 +104,8 @@ class HerramientaOrganizar(private val zonas: suspend () -> Zonas, private val e
     override val nombre = "organizar_carpeta"
     override val descripcion = "Ordena los archivos sueltos de una carpeta en subcarpetas por tipo (Imágenes, Documentos…)."
     override val parametros = mapOf("carpeta" to "qué carpeta ordenar")
-    override fun atajo(texto: String) = ORGANIZA.matchEntire(normalizar(texto))?.groupValues?.get(1)?.let { argumentos("carpeta" to it) }
+    override fun atajo(texto: String) = ORGANIZA.matchEntire(normalizar(texto))?.groupValues?.get(1)
+        ?.takeIf { carpetaExiste(zonas, it) }?.let { argumentos("carpeta" to it) }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val pedida = args.texto("carpeta") ?: return ResultadoHerramienta.Error("¿Qué carpeta ordeno?")

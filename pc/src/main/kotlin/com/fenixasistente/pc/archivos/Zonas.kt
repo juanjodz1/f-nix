@@ -78,7 +78,7 @@ class Zonas(home: File, usuario: Map<CarpetaUsuario, File>) {
     fun zonaEscaneo(): List<File> = usuario.values.filter { it.isDirectory && tocable(it) }.distinct()
 
     /** La carpeta que Juan nombró («mis descargas», «la carpeta de fotos», «facturas»), o null. */
-    fun carpetaPorNombre(dicho: String): File? {
+    fun carpetaPorNombre(dicho: String, exacta: Boolean = false): File? {
         var q = simplificar(dicho)
         val prefijos = listOf("mis ", "mi ", "la ", "el ", "los ", "las ", "carpeta ", "de ", "del ")
         while (true) { val p = prefijos.firstOrNull { q.startsWith(it) } ?: break; q = q.removePrefix(p).trim() }
@@ -90,7 +90,7 @@ class Zonas(home: File, usuario: Map<CarpetaUsuario, File>) {
                 .filter { it.isDirectory && it != raiz }.forEach(::add) }
         }.filter { tocable(it) }.distinct()
         return candidatas.filter { simplificar(it.name) == q }.minByOrNull { it.path.length }
-            ?: candidatas.filter { simplificar(it.name).startsWith(q) }.minByOrNull { it.name.length }
+            ?: if (exacta) null else candidatas.filter { simplificar(it.name).startsWith(q) }.minByOrNull { it.name.length }
     }
 
     /** Menor = mejor sitio para quedarse con una copia. */

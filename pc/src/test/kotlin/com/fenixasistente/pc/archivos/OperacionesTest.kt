@@ -147,4 +147,37 @@ class OperacionesTest {
         ejecutor().deshacer()
         assertEquals("No hay nada que deshacer.", ejecutor().deshacer())
     }
+
+    @Test fun papeleraNoBotaCarpetaQueYaNoEstaVacia() = runBlocking {
+        val d = casa.dir("Documentos/vacia")
+        val paso = Paso.Papelera(d.path, firma(d))
+        casa.archivo("Documentos/vacia/importante.txt", "no me botes")
+        val inf = ejecutor().ejecutar(listOf(paso), "limpieza")
+        assertEquals(0, inf.hechos)
+        assertTrue(File(d, "importante.txt").exists())
+    }
+
+    @Test fun deshacerNoTraeUnaCopiaBotadaDespues() = runBlocking {
+        val x = casa.archivo("Descargas/x.pdf", "original")
+        ejecutor().ejecutar(listOf(Paso.Papelera(x.path, firma(x))), "limpieza")
+        casa.archivo("Descargas/x.pdf", "nuevo")
+        papelera.fecha = { java.time.LocalDateTime.now().plusHours(1) }
+        papelera.mandar(x) // Juan bota a mano otro x.pdf más tarde
+        ejecutor().deshacer()
+        assertEquals("original", x.readText())
+    }
+
+    @Test fun deshacerUnaLimpiezaGrandeEsRapido() = runBlocking {
+        val viejos = (1..2000).map { casa.archivo("Documentos/viejo$it.txt", "v$it") }
+        papelera.fecha = { java.time.LocalDateTime.now().minusDays(3) }
+        viejos.forEach { papelera.mandar(it) }
+        papelera.fecha = { java.time.LocalDateTime.now() }
+        val nuevos = (1..300).map { casa.archivo("Descargas/n$it.tmp", "n$it") }
+        ejecutor().ejecutar(nuevos.map { Paso.Papelera(it.path, firma(it)) }, "limpieza")
+        val t0 = System.nanoTime()
+        val msg = ejecutor().deshacer()
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals("Deshice: volvieron 300 archivos a su sitio.", msg)
+        assertTrue("tardó $ms ms", ms < 3000)
+    }
 }

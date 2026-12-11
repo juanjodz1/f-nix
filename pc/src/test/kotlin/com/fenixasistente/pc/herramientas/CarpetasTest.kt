@@ -149,4 +149,29 @@ class CarpetasTest {
     @Test fun deshacerSinNada() = runBlocking {
         assertEquals(ResultadoHerramienta.Ok("No hay nada que deshacer."), HerramientaDeshacer(ejecutor).ejecutar(args()))
     }
+
+    @Test fun escanearNoBotaSiCambioAntesDelSi() = runBlocking {
+        casa.archivo("Documentos/informe.pdf", "PDF"); val sobra = casa.archivo("Descargas/informe.pdf", "PDF")
+        val vacio = casa.archivo("Escritorio/notas.txt", "")
+        val r = HerramientaEscanear(zonas, ejecutor).ejecutar(args()) as ResultadoHerramienta.Confirmar
+        casa.archivo("Documentos/informe.pdf", "PDF editado")   // Juan edita la copia que se iba a quedar
+        casa.archivo("Escritorio/notas.txt", "ya no está vacío")
+        r.accion.ejecutar()
+        assertTrue(sobra.exists())
+        assertEquals("ya no está vacío", vacio.readText())
+        assertEquals(0, papelera.mandados.size)
+    }
+
+    @Test fun atajosNoRobanFrasesNormales() {
+        casa.dir("Documentos/Semana 3")
+        val o = HerramientaOrganizar(zonas, ejecutor)
+        val e = HerramientaEscanear(zonas, ejecutor)
+        assertNull(o.atajo("ordena una pizza"))
+        assertNull(o.atajo("organiza mi día"))
+        assertNull(o.atajo("organiza mi semana"))
+        assertNull(e.atajo("limpia la pantalla"))
+        assertEquals(args("carpeta" to "descargas"), o.atajo("organiza mis descargas"))
+        assertEquals(args("carpeta" to "semana 3"), o.atajo("organiza la carpeta semana 3"))
+        assertEquals(args("carpeta" to "descargas"), e.atajo("limpia mis descargas"))
+    }
 }

@@ -10,7 +10,7 @@ fun codificarRuta(ruta: String): String =
     ruta.split('/').joinToString("/") { URLEncoder.encode(it, Charsets.UTF_8).replace("+", "%20") }
 
 /** Papelera que imita el formato freedesktop: files/<nombre> e info/<nombre>.trashinfo. */
-class PapeleraFalsa(val carpeta: File, private val fecha: () -> LocalDateTime = { LocalDateTime.now() }) : PapeleraSistema {
+class PapeleraFalsa(val carpeta: File, var fecha: () -> LocalDateTime = { LocalDateTime.now() }) : PapeleraSistema {
     val mandados = mutableListOf<File>()
     override suspend fun mandar(f: File): Boolean {
         val files = File(carpeta, "files").apply { mkdirs() }
