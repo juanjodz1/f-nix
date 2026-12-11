@@ -121,7 +121,7 @@ class AsistenteTest {
         val a = asistente(motor, HerramientaFalsa("notas", resultado = ResultadoHerramienta.Ok(largo)))
         repeat(7) { a.turno("lee mis notas $it").toList() }
         val sinHistorial = motor.prompts[0].length
-        assertTrue("prompt ${motor.prompts.last().length}", motor.prompts.last().length <= sinHistorial + 4200)
+        assertTrue("prompt ${motor.prompts.last().length}", motor.prompts.last().length <= sinHistorial + 3200)
         assertTrue(motor.prompts.last().contains(largo)) // el intercambio más nuevo sigue entero
     }
 

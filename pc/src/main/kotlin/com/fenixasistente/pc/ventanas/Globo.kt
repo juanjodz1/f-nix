@@ -1,5 +1,8 @@
 package com.fenixasistente.pc.ventanas
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -134,7 +137,11 @@ fun Globo(
                 Modifier.fillMaxWidth().background(Colores.variante, RoundedCornerShape(12.dp)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(c.resumen, color = Colores.texto, fontSize = 14.sp)
+                // El plan de una limpieza puede tener 16 líneas: la tarjeta se desplaza en vez de tapar el globo.
+                Text(
+                    c.resumen, color = Colores.texto, fontSize = 14.sp,
+                    modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Boton("Sí, hazlo", confirmar, Colores.fuego)
                     Boton("No", cancelar)

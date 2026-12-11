@@ -27,7 +27,7 @@ private const val MAX_INTERCAMBIOS = 6
 /** Lo que se guarda de un resultado externo ya contestado: el entero no cabe en el contexto del modelo. */
 private const val MAX_EXTERNO_GUARDADO = 400
 /** Letras que puede ocupar el historial en el prompt: el contexto del modelo es de 4096 tokens. */
-private const val MAX_LETRAS_HISTORIAL = 4000
+private const val MAX_LETRAS_HISTORIAL = 3000
 private const val TOKENS_DECISION = 200
 private const val TOKENS_RESPUESTA = 256
 

@@ -1,5 +1,17 @@
 package com.fenixasistente.pc
 
+import com.fenixasistente.pc.archivos.Ejecutor
+import com.fenixasistente.pc.archivos.PapeleraGio
+import com.fenixasistente.pc.archivos.Zonas
+import com.fenixasistente.pc.archivos.leerCarpetasUsuario
+import com.fenixasistente.pc.herramientas.EleccionArchivo
+import com.fenixasistente.pc.herramientas.HerramientaCrearArchivo
+import com.fenixasistente.pc.herramientas.HerramientaCrearCarpeta
+import com.fenixasistente.pc.herramientas.HerramientaDeshacer
+import com.fenixasistente.pc.herramientas.HerramientaEscanear
+import com.fenixasistente.pc.herramientas.HerramientaMover
+import com.fenixasistente.pc.herramientas.HerramientaOrganizar
+import com.fenixasistente.pc.herramientas.HerramientaRenombrar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -169,6 +181,10 @@ fun main() {
         conversador.anunciar(if (texto.startsWith("Se te pasó")) texto else "Recordatorio: $texto")
         abierto.value = true
     }, alcance)
+    val casa = File(System.getProperty("user.home"))
+    val zonasArchivos: suspend () -> Zonas = { Zonas(casa, leerCarpetasUsuario(comandos, casa)) }
+    val ejecutorArchivos = Ejecutor(Rutas.ultimaOperacion, PapeleraGio(comandos), Rutas.papelera)
+    val eleccionArchivo = EleccionArchivo()
     val herramientas = listOf(
         HerramientaVolumen(comandos),
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos),
@@ -183,6 +199,14 @@ fun main() {
         HerramientaVerRecordatorios(almacen.recordatorios),
         HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }),
         HerramientaNoticias(red),
+        // Archivos (etapa 5): antes de abrir_busqueda, porque «busca repetidos» es para revisar carpetas.
+        HerramientaEscanear(zonasArchivos, ejecutorArchivos),
+        HerramientaOrganizar(zonasArchivos, ejecutorArchivos),
+        HerramientaMover(zonasArchivos, ejecutorArchivos, eleccionArchivo),
+        HerramientaRenombrar(zonasArchivos, ejecutorArchivos, eleccionArchivo),
+        HerramientaCrearCarpeta(zonasArchivos, ejecutorArchivos),
+        HerramientaCrearArchivo(zonasArchivos, ejecutorArchivos),
+        HerramientaDeshacer(ejecutorArchivos),
         HerramientaAbrirBusqueda(comandos),
         HerramientaBuscarWeb(Buscador(cliente)::buscar),
         // Va última: con el modo pantalla activo toma cualquier frase, así que los atajos de las demás van antes.

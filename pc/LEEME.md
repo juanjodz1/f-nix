@@ -149,3 +149,27 @@ env FENIX_SERVIDOR=$HOME/.local/share/fenix/llama/llama-server FENIX_MODELO_PC=$
 - Modelo, llama-server y tus notas/recordatorios: `~/.local/share/fenix/`
 - Voz (whisper, Piper, Vosk): `~/.local/share/fenix/voz/`
 - Ajustes: `~/.config/fenix/ajustes.json`
+
+## Etapa 5 · Tus archivos
+
+Fénix revisa, limpia y ordena tus carpetas. **Siempre** te dice primero qué va a hacer (en voz corta y con la lista en
+el globo) y solo lo hace con tu «sí». Lo que borra va a la **papelera** de GNOME, y «deshaz» devuelve la última
+operación (aunque hayas cerrado Fénix).
+
+Nunca toca: nada fuera de tu carpeta personal, carpetas ocultas (las que empiezan con punto) ni carpetas de
+proyectos (las que tienen `.git`, como `~/f-nix`), ni las carpetas que contienen una de esas.
+
+Para probarlo, mejor con una carpeta de prueba primero:
+
+```fish
+mkdir -p ~/Descargas/prueba-fenix; cd ~/Descargas/prueba-fenix
+echo hola > foto.jpg; cp foto.jpg "foto (1).jpg"; touch vacio.txt; echo x > peli.mkv.part; echo doc > informe.pdf
+```
+
+1. Di **«revisa mis archivos»** → «Revisando tus archivos.» y luego cuántos repetidos y cuánta basura encontró; en el
+   globo, la lista. Di «no» para cancelar, o «sí» para mandarlos a la papelera.
+2. **«deshaz»** → vuelven a su sitio (míralo en Archivos).
+3. **«organiza la carpeta prueba-fenix»** → propone ordenar en Imágenes, Documentos… Di «sí» y luego «deshaz».
+4. **«mueve informe a Documentos»**, **«cámbiale el nombre a informe por reporte»**.
+5. **«crea una carpeta Facturas en Documentos»**, **«crea un archivo lista con leche, pan y huevos»**.
+6. Si dos archivos se llaman parecido, pregunta «¿Cuál?»: responde «el primero» / «el 2».

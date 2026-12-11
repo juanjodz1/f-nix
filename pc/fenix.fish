@@ -7,4 +7,8 @@ if not test -e local.properties
     echo "sdk.dir=$HOME/Android/Sdk" > local.properties
     echo "Creé local.properties con sdk.dir=$HOME/Android/Sdk"
 end
+# Nombres de archivo con ñ, tildes o emojis (etapa 5): Java solo los maneja si el idioma del sistema es UTF-8.
+if not string match -qi '*utf*8*' -- "$LC_ALL$LC_CTYPE$LANG"
+    set -gx LC_ALL C.UTF-8
+end
 exec ./gradlew -q --console=plain :pc:run

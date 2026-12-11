@@ -39,6 +39,10 @@ compose.desktop {
 
 tasks.withType<Test>().configureEach {
     jvmArgs("-Djna.encoding=UTF-8")
+    // Las pruebas de archivos usan nombres con ñ y emojis: sin un idioma UTF-8, Java no los puede crear.
+    if (!(System.getenv("LC_ALL") ?: System.getenv("LANG") ?: "").contains("UTF-8", ignoreCase = true)) {
+        environment("LC_ALL", "C.UTF-8")
+    }
 }
 
 // Prueba suelta de la foto de pantalla por el portal de GNOME (etapa 3).
