@@ -235,7 +235,7 @@ fun main() {
         "whisper-server", LanzadorWhisper(Rutas.whisperServidor, Rutas.whisperModelo, Rutas.registroWhisper, Rutas.pidWhisper),
         cliente, alcance,
     )
-    val oido: Oido = if (estadoVoz.oido) OidoWhisper(microfono, whisper, cliente) else OidoSinVoz
+    val oido: Oido = if (estadoVoz.oido) OidoWhisper(microfono, whisper, cliente, idioma) else OidoSinVoz
     val voz: Voz = if (estadoVoz.voz) {
         VozOpcional(VozEnCola(LocutorPiper(Rutas.piper, Rutas.vozPiper), alcance)) { ajustes.value.responderEnVoz }
     } else VozMuda

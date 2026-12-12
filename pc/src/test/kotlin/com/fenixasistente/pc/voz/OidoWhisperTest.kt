@@ -1,5 +1,7 @@
 package com.fenixasistente.pc.voz
 
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.pc.motor.ProcesoServidor
 import com.fenixasistente.pc.motor.ServidorLocal
@@ -24,13 +26,15 @@ import org.junit.Test
 class OidoWhisperTest {
     private val web = MockWebServer()
     private var respuesta = "{\"text\":\" Sube el volumen.\"}"
+    /** Respuestas en orden para las primeras peticiones; después, [respuesta]. */
+    private val respuestas = ArrayDeque<String>()
     private val cuerpos = mutableListOf<String>()
 
     init {
         web.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = when (request.path) {
                 "/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
-                else -> { cuerpos += request.body.readUtf8(); MockResponse().setBody(respuesta) }
+                else -> { cuerpos += request.body.readUtf8(); MockResponse().setBody(respuestas.removeFirstOrNull() ?: respuesta) }
             }
         }
     }
@@ -59,7 +63,59 @@ class OidoWhisperTest {
         }
     }, OkHttpClient(), GlobalScope, sondeoMs = 10)
 
-    private fun oido(m: Microfono) = OidoWhisper(m, servidor(), OkHttpClient())
+    private fun oido(m: Microfono, idioma: IdiomaActual = IdiomaActual()) = OidoWhisper(m, servidor(), OkHttpClient(), idioma)
+    private fun todos(i: Idioma = Idioma.ES) = IdiomaActual(Idioma.entries.toSet()).apply { valor = i }
+
+    /** El valor de un campo del formulario multipart. */
+    private fun campo(cuerpo: String, nombre: String): String? =
+        Regex("name=\"$nombre\"[^\r]*\r\n(?:[^\r]+\r\n)*\r\n([^\r]*)\r\n").find(cuerpo)?.groupValues?.get(1)
+
+    @Test fun idiomaDeWhisperReconoceNombres() {
+        assertEquals(Idioma.EN, idiomaDeWhisper("english"))
+        assertEquals(Idioma.FR, idiomaDeWhisper("French"))
+        assertEquals(Idioma.IT, idiomaDeWhisper("it"))
+        assertNull(idiomaDeWhisper("unknown"))
+        assertNull(idiomaDeWhisper(null))
+        assertNull(idiomaDeWhisper("portuguese"))
+    }
+
+    @Test fun multilingueMandaAutoYVerbose() = runBlocking {
+        respuesta = "{\"text\":\" Hello there friend\",\"language\":\"english\"}"
+        assertEquals(ResultadoOido.Texto("Hello there friend", Idioma.EN), oido(microfono(frase), todos()).escuchar(5000))
+        val c = cuerpos.single()
+        assertEquals("auto", campo(c, "language"))
+        assertEquals("verbose_json", campo(c, "response_format"))
+        assertEquals("true", campo(c, "no_language_probabilities"))
+    }
+
+    @Test fun idiomaFueraDeLosCuatroVuelveATranscribir() = runBlocking {
+        respuestas += "{\"text\":\" ola que tal\",\"language\":\"portuguese\"}"
+        respuesta = "{\"text\":\" hola qué tal\"}"
+        assertEquals(ResultadoOido.Texto("hola qué tal", Idioma.ES), oido(microfono(frase), todos()).escuchar(5000))
+        assertEquals(2, cuerpos.size)
+        assertEquals("es", campo(cuerpos[1], "language"))
+    }
+
+    @Test fun idiomaRaroSeQuedaElActual() = runBlocking {
+        respuestas += "{\"text\":\" bonjour à tous\",\"language\":\"unknown\"}"
+        respuesta = "{\"text\":\" bonjour à tous\"}"
+        assertEquals(ResultadoOido.Texto("bonjour à tous", Idioma.FR), oido(microfono(frase), todos(Idioma.FR)).escuchar(5000))
+        assertEquals("fr", campo(cuerpos[1], "language"))
+    }
+
+    @Test fun androidYMonolingueSiguenIgual() = runBlocking {
+        val r = oido(microfono(frase)).escuchar(5000) as ResultadoOido.Texto
+        assertNull(r.idioma)
+        assertEquals("es", campo(cuerpos.single(), "language"))
+        assertEquals("json", campo(cuerpos.single(), "response_format"))
+    }
+
+    @Test fun alucinacionesEnOtrosIdiomasSonSilencio() {
+        for (t in listOf("Thank you.", "Thanks for watching!", "Thank you for watching.", "Merci.", "Merci d'avoir regardé !",
+            "Sous-titres réalisés par la communauté d'Amara.org", "Grazie.", "Grazie per la visione!",
+            "Sottotitoli creati dalla comunità Amara.org", "Bye.", "Au revoir.")) assertNull(t, limpiarTranscripcion(t))
+        assertEquals("Thank you, now open Firefox.", limpiarTranscripcion("Thank you, now open Firefox."))
+    }
     private val frase get() = silencio(0.3) + seno(1.0) + silencio(2.0)
 
     @Test fun transcribeLaFrase() = runBlocking {
