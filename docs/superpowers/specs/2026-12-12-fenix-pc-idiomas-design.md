@@ -157,6 +157,23 @@ Y para las frases fijas de las herramientas (≈150 frases):
 - Cada voz trae su `sample_rate` en su `.json`; `pw-play` debe usar el de la voz (hoy está fijo en 22050; las
   `medium`/`high` de estas voces usan 22050, pero se lee del json para no depender de eso).
 
+### 8. Decisiones tomadas al revisar (decisiones de Claude, Juan puede cambiarlas)
+
+- **Android queda en español también en atajos y «sí».** Atajos y `esSiClaro` reciben los idiomas aceptados; por
+  defecto solo español. El PC pasa los cuatro; Android no pasa nada y no cambia (sus pruebas siguen iguales). Así
+  «fallo» o «vai» nunca confirman nada en el celular.
+- **Un atajo que coincide en otro idioma manda.** Si la orden coincide con el atajo de un idioma, la respuesta va en
+  ese idioma y ese pasa a ser el idioma actual («volume up» después de hablar en español → responde en inglés), aunque
+  la frase tenga menos de 3 palabras. Si coincide en varios idiomas a la vez (p. ej. «pausa» es/it) y uno de ellos es
+  el actual, se queda el actual. Para eso `atajo()` informa en qué idioma coincidió (cambio de la interfaz
+  `Herramienta` en `:nucleo`, con valor por defecto para que Android no cambie).
+- **En los 10 s del «sí», Whisper sigue en automático** y se acepta el sí de cualquiera de los cuatro idiomas (con y
+  sin tilde, sin signos). El idioma actual no cambia por esa respuesta.
+- **Fechas, horas y números dichos se adaptan al idioma** con los formatos de Java (`es-CO`, `it-IT`, `fr-FR`,
+  `en-US`): nombres de días y meses, «de la tarde» → «in the afternoon/p.m.», separador decimal, y la lectura de
+  números de teléfono («más 5 7…» → «plus 5 7…», «più 5 7…»). La marca `[fecha hora]` que lee el modelo sigue en
+  español.
+
 ## Lo que se prueba
 
 - Unitarias: regla de idioma del turno, detector de texto escrito, `esSiClaro` en cuatro idiomas (y que «yes but…»,
