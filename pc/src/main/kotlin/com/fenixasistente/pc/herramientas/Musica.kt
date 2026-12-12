@@ -72,7 +72,7 @@ private val REGLAS_MUSICA = mapOf(
     ),
     Idioma.IT to ReglasMusica(
         queSuena = Regex("^(che canzone e( questa)?|cosa sta suonando|cosa suona|come si chiama questa canzone|che brano e( questo)?)$"),
-        pausar = Regex("^(pausa|metti (in )?pausa( la musica| la canzone)?|ferma la (musica|canzone)|stop)$"),
+        pausar = Regex("^(pausa|metti (in )?pausa( la musica| la canzone)?|ferma la (musica|canzone))$"),
         reanudar = Regex("^(riprendi( la musica| la canzone)?|riproduci|continua( la musica| la canzone)?|togli la pausa|play)$"),
         siguiente = Regex("^((la )?prossima( canzone)?|(la )?(canzone|traccia) successiva|successiva|passa alla prossima|salta( questa canzone| questa)?)$"),
         anterior = Regex("^((la )?(canzone|traccia) precedente|precedente|torna indietro|metti la precedente)$"),

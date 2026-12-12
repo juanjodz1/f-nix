@@ -5,6 +5,7 @@ import com.fenixasistente.app.idioma.Idioma.ES
 import com.fenixasistente.app.idioma.Idioma.FR
 import com.fenixasistente.app.idioma.Idioma.IT
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,5 +35,14 @@ class DetectorTextoTest {
     @Test
     fun soloEntreAceptados() {
         assertNull(DetectorTexto.detectar("what is the weather like today", setOf(ES)))
+    }
+
+    @Test
+    fun espanolConLeYQueNoEsFrances() {
+        val todos = Idioma.entries.toSet()
+        assertNotEquals(Idioma.FR, DetectorTexto.detectar("le dije a la vecina que le traiga la ropa", todos))
+        assertNotEquals(Idioma.FR, DetectorTexto.detectar("se lo dije a mi mamá pero no le importa", todos))
+        assertEquals(Idioma.FR, DetectorTexto.detectar("je ne sais pas ce que tu fais", todos))
+        assertEquals(Idioma.IT, DetectorTexto.detectar("che tempo fa oggi a Roma", todos))
     }
 }

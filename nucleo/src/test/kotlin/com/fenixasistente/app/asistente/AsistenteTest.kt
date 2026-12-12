@@ -5,6 +5,7 @@ import com.fenixasistente.app.herramientas.Atajo
 import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
 import com.fenixasistente.app.llm.EstadoMotor
 import com.fenixasistente.app.llm.MotorLlm
@@ -298,6 +299,29 @@ class AsistenteTest {
         i.valor = Idioma.FR
         asistente(MotorFalso(), conAtajo(setOf(Idioma.ES, Idioma.IT)), idioma = i).turno("orden").toList()
         assertEquals(Idioma.ES, i.valor)
+    }
+
+    /** Coincide en [cuales]; sus argumentos dicen con qué idioma se leyó la frase (como el clima con la ciudad). */
+    private fun ambigua(cuales: Set<Idioma>) = HerramientaFalsa("clima", resultado = ResultadoHerramienta.Ok("ok"),
+        conAtajoEn = { _, ids ->
+            val m = Idioma.entries.filter { it in cuales && it in ids }
+            if (m.isEmpty()) null else Atajo(JsonObject(mapOf("leido" to JsonPrimitive(m.first().codigo))), m.toSet())
+        })
+
+    @Test
+    fun atajoUsaLosArgumentosDelIdiomaActual() = runTest {
+        val h = ambigua(setOf(Idioma.ES, Idioma.IT))
+        asistente(MotorFalso(), h, idioma = idiomaEn(Idioma.IT)).turno("Che temperatura fa a Roma?").toList()
+        assertEquals("it", h.ultimosArgs?.get("leido")?.let { (it as JsonPrimitive).content })
+    }
+
+    @Test
+    fun atajoDesempataConLoQueSeOyo() = runTest {
+        val h = ambigua(setOf(Idioma.FR, Idioma.EN))
+        val i = idiomaEn(Idioma.ES).apply { oido = Idioma.EN }
+        asistente(MotorFalso(), h, idioma = i).turno("pause").toList()
+        assertEquals(Idioma.EN, i.valor)
+        assertEquals("en", h.ultimosArgs?.get("leido")?.let { (it as JsonPrimitive).content })
     }
 
     @Test

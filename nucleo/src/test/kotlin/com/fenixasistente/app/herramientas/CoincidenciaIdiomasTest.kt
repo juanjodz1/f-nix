@@ -25,5 +25,8 @@ class CoincidenciaIdiomasTest {
         assertNull(atajoAbrirApp("ouvre firefox et spotify", Idioma.FR))
         assertNull(atajoAbrirApp("apri firefox e spotify", Idioma.IT))
         assertNull(atajoAbrirApp("open firefox", Idioma.ES))
+        assertNull(atajoAbrirApp("start over", Idioma.EN))
+        assertNull(atajoAbrirApp("run the tests", Idioma.EN))
+        assertNull(atajoAbrirApp("start the music", Idioma.EN))
     }
 }

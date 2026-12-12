@@ -130,7 +130,11 @@ class Conversador(
         detener()
         lanzar {
             agregar(true, t)
-            if (idioma.multilingue) DetectorTexto.detectar(t, idioma.aceptados)?.let { idioma.valor = it }
+            if (idioma.multilingue) {
+                val leido = DetectorTexto.detectar(t, idioma.aceptados)
+                idioma.oido = leido
+                leido?.let { idioma.valor = it }
+            }
             responderYHablar(t)
             ponerEstado("listo")
         }
@@ -244,7 +248,10 @@ class Conversador(
             when (r) {
                 is ResultadoOido.Texto -> {
                     agregar(true, r.texto)
-                    if (idioma.multilingue) idioma.valor = ReglaIdioma.deTurno(idioma.valor, r.idioma, r.texto, idioma.aceptados)
+                    if (idioma.multilingue) {
+                        idioma.oido = r.idioma?.takeIf { it in idioma.aceptados }
+                        idioma.valor = ReglaIdioma.deTurno(idioma.valor, r.idioma, r.texto, idioma.aceptados)
+                    }
                     responderYHablar(r.texto)
                     primera = false
                 }

@@ -34,7 +34,7 @@ private val REGLAS_BUSCA = mapOf(
     Idioma.IT to ReglasBusca(
         Regex("^(?:cerca|cercami) (.+?)(?: (?:su|in) (?:internet|google|firefox|il web|la rete|duckduckgo))?$"),
         Regex("^(su|in) (internet|google|firefox|il web|la rete|duckduckgo)$"), " per favore",
-        noEs = Regex("^di "),   // «cerca di dormire» = «intenta dormir»
+        noEs = Regex("^d[ie] "),   // «cerca di dormire» = «intenta dormir»; «cerca de aquí…» es español
     ),
 )
 

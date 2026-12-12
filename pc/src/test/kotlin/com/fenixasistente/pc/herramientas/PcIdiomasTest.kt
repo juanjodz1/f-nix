@@ -161,6 +161,7 @@ class PcIdiomasTest {
         assertNull(musica("la semaine suivante", Idioma.FR))
         assertNull(musica("pausa pranzo", Idioma.IT))
         assertNull(musica("la prossima settimana", Idioma.IT))
+        assertNull(musica("stop", Idioma.IT)) // «stop» lo dice cualquiera: no es señal de italiano
     }
 
     @Test fun pausaEnEspanolEItalianoSeQuedaEnElActual() {
@@ -225,6 +226,8 @@ class PcIdiomasTest {
         assertNull(busca("cherche à comprendre", Idioma.FR))
         assertNull(busca("cerca di dormire di più", Idioma.IT))
         assertNull(busca("cerco lavoro", Idioma.IT))
+        assertNull(busca("Cerca de aquí hay un parque", Idioma.IT))
+        assertNull(busca("cerca de mi casa abrieron una panadería", Idioma.IT))
     }
 
     @Test fun webDiceSusFrases() = runBlocking {

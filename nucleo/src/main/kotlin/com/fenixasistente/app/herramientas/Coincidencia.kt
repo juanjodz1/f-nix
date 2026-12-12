@@ -24,7 +24,7 @@ fun mejorCoincidencia(nombre: String, apps: List<Pair<String, String>>): String?
 
 private val ORDEN_ABRIR = mapOf(
     Idioma.ES to Regex("^(?:f[eé]nix )?(?:abre|abreme|abrir|abri|abra|lanza|inicia) (?:(?:la|el) )?(?:(?:app|aplicacion) (?:de )?)?(.+?)(?: por favor)?$"),
-    Idioma.EN to Regex("^(?:fenix )?(?:open|launch|start|run) (?:the )?(?:(?:app|application) )?(.+?)(?: app)?(?: please)?$"),
+    Idioma.EN to Regex("^(?:fenix )?(?:open|launch) (?:the )?(?:(?:app|application) )?(.+?)(?: app)?(?: please)?$"),
     Idioma.FR to Regex("^(?:fenix )?(?:ouvre|ouvrir|lance|lancer|demarre) (?:(?:le|la|l) )?(?:(?:appli|application|app) )?(.+?)(?: s il te plait| stp)?$"),
     Idioma.IT to Regex("^(?:fenix )?(?:apri|aprimi|avvia|lancia) (?:(?:il|la|lo|l) )?(?:(?:app|applicazione) )?(.+?)(?: per favore)?$"),
 )

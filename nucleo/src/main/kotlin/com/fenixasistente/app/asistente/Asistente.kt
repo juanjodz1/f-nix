@@ -69,10 +69,19 @@ class Asistente(
         try {
             // Atajo: órdenes inequívocas (p. ej. «apaga la linterna») no pasan por el modelo. Se busca antes de armar
             // el mensaje: si la orden se dijo en otro idioma, la respuesta va en ese idioma.
+            // Si coincide en varios idiomas, manda el actual, luego el que se oyó, luego el orden de Idioma; y los
+            // argumentos se leen con las reglas de ese idioma («che temperatura fa a Roma» → Roma, no la ciudad de Ajustes).
             val atajo = herramientas.firstNotNullOfOrNull { h ->
                 h.atajoEn(texto, idioma.aceptados)?.let { a ->
-                    if (idioma.valor !in a.idiomas) idioma.valor = Idioma.entries.first { it in a.idiomas }
-                    Decision.Usar(h.nombre, a.args)
+                    val primero = Idioma.entries.first { it in a.idiomas }
+                    val elegido = when {
+                        idioma.valor in a.idiomas -> idioma.valor
+                        idioma.oido in a.idiomas -> idioma.oido!!
+                        else -> primero
+                    }
+                    idioma.valor = elegido
+                    val args = if (elegido == primero) a.args else h.atajoEn(texto, setOf(elegido))?.args ?: a.args
+                    Decision.Usar(h.nombre, args)
                 }
             }
             val sistema = promptSistema(memoria(), limpiarNombre(nombreUsuario()), ciudad().trim())

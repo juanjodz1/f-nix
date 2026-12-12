@@ -28,6 +28,11 @@ fun Idioma.elegir(es: String, it: String, fr: String, en: String): String = when
  */
 class IdiomaActual(val aceptados: Set<Idioma> = setOf(Idioma.ES)) {
     @Volatile var valor: Idioma = Idioma.ES
+    /**
+     * El idioma que se oyó (o leyó) en la frase de este turno, aunque fuera muy corta para cambiar [valor].
+     * Sirve para desempatar un atajo que coincide en varios idiomas («pause» es francés e inglés).
+     */
+    @Volatile var oido: Idioma? = null
     val multilingue: Boolean get() = aceptados.size > 1
 
     /** La frase en el idioma actual. */

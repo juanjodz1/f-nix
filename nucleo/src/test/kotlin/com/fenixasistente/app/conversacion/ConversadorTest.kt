@@ -192,6 +192,19 @@ class ConversadorSinModeloTest {
     }
 
     @Test
+    fun vozCortaDejaLaPistaDeLoQueSeOyo() = runTest(UnconfinedTestDispatcher()) {
+        val i = todos(Idioma.ES); val pistas = mutableListOf<Idioma?>()
+        val vm = Conversador(
+            oido = OidoFalso(ResultadoOido.Texto("pause", Idioma.EN)), voz = VozFalsa(),
+            responder = { _ -> pistas += i.oido; flowOf(EventoTurno.Fragmento("ok"), EventoTurno.Fin) },
+            segundosConversacion = { 7 }, alcance = backgroundScope, idioma = i,
+        )
+        vm.microfono(); advanceUntilIdle()
+        assertEquals(listOf<Idioma?>(Idioma.EN), pistas)
+        assertEquals(Idioma.ES, i.valor)
+    }
+
+    @Test
     fun vozCortaNoCambia() = runTest(UnconfinedTestDispatcher()) {
         val i = todos(Idioma.FR); val vistos = mutableListOf<Idioma>()
         val vm = conIdioma(OidoFalso(ResultadoOido.Texto("ok", Idioma.EN)), VozFalsa(), this, i, vistos)
