@@ -1,5 +1,7 @@
 package com.fenixasistente.pc
 
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.pc.archivos.Ejecutor
 import com.fenixasistente.pc.archivos.PapeleraGio
 import com.fenixasistente.pc.archivos.Zonas
@@ -186,6 +188,8 @@ fun main() {
     val zonasArchivos: suspend () -> Zonas = { Zonas(casa, leerCarpetasUsuario(comandos, casa)) }
     val ejecutorArchivos = Ejecutor(Rutas.ultimaOperacion, PapeleraGio(comandos), Rutas.papelera)
     val eleccionArchivo = EleccionArchivo()
+    // Fénix responde en el idioma en que se le habla (español, italiano, francés o inglés).
+    val idioma = IdiomaActual(Idioma.entries.toSet())
     val herramientas = listOf(
         HerramientaVolumen(comandos),
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos),
@@ -222,7 +226,7 @@ fun main() {
     val memoria = Memoria(almacen.datos)
     val asistente = Asistente(
         motor, herramientas = herramientas, memoria = { memoria.recientes() }, hayInternet = { true },
-        nombreUsuario = { ajustes.value.nombre }, ciudad = { ajustes.value.ciudad },
+        nombreUsuario = { ajustes.value.nombre }, ciudad = { ajustes.value.ciudad }, idioma = idioma,
     )
     // Voz: whisper-server para oír, Piper para hablar, Vosk para «Fénix, despierta». Lo que falte, se avisa.
     val estadoVoz = revisarVoz(Rutas.voz)
@@ -239,6 +243,7 @@ fun main() {
         oido = oido, voz = voz, responder = asistente::turno, segundosConversacion = { SEGUNDOS_CONVERSACION }, alcance = alcance,
         precargarModelo = { motor.asegurarCargado() },
         modeloListo = { motor.estado.value is EstadoMotor.Listo },
+        idioma = idioma,
     )
     alcance.launch { programador.rearmarAlIniciar() }
     // «Fénix, despierta»: pitido, globo abierto y a escuchar.

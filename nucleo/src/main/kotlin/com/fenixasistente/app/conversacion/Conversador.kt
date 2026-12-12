@@ -1,5 +1,9 @@
 package com.fenixasistente.app.conversacion
 
+import com.fenixasistente.app.idioma.DetectorTexto
+import com.fenixasistente.app.idioma.IdiomaActual
+import com.fenixasistente.app.idioma.ReglaIdioma
+
 import com.fenixasistente.app.asistente.EventoTurno
 import com.fenixasistente.app.herramientas.AccionPendiente
 import com.fenixasistente.app.herramientas.Confirmaciones
@@ -64,6 +68,8 @@ class Conversador(
     private val hoy: () -> LocalDate = { LocalDate.now() },
     /** true si el modelo ya está en memoria; si no, mientras se responde se muestra «cargando el modelo…». */
     private val modeloListo: () -> Boolean = { true },
+    /** En qué idioma habla Fénix; por defecto solo español (Android). Aquí se actualiza con lo que dice el usuario. */
+    private val idioma: IdiomaActual = IdiomaActual(),
 ) {
     private val _estado = MutableStateFlow(EstadoChat())
     val estado: StateFlow<EstadoChat> = _estado.asStateFlow()
@@ -124,6 +130,7 @@ class Conversador(
         detener()
         lanzar {
             agregar(true, t)
+            if (idioma.multilingue) DetectorTexto.detectar(t, idioma.aceptados)?.let { idioma.valor = it }
             responderYHablar(t)
             ponerEstado("listo")
         }
@@ -141,6 +148,9 @@ class Conversador(
         }
     }
 
+    /** Una línea de Fénix que solo se muestra en el chat, sin decirla (p. ej. que falta una voz). */
+    fun mostrar(texto: String) = agregar(false, texto)
+
     fun permisoDenegado() = ponerEstado("necesito permiso de micrófono")
 
     /** Botón «Confirmar» de la tarjeta: ejecuta la acción aunque Fénix esté escuchando el «sí». */
@@ -154,7 +164,7 @@ class Conversador(
     fun cancelar() {
         tomarConfirmacion() ?: return
         detener()
-        lanzar { decirYMostrar("Cancelado."); ponerEstado("listo") }
+        lanzar { decirYMostrar(cancelado()); ponerEstado("listo") }
     }
 
     /**
@@ -195,12 +205,12 @@ class Conversador(
     private suspend fun pedirConfirmacion(a: AccionPendiente) {
         _estado.update { it.copy(confirmacion = a) }
         decirYMostrar(a.lectura)
-        _estado.update { it.copy(escuchando = true, estado = "¿confirmas?") }
+        _estado.update { it.copy(escuchando = true, estado = idioma.t("¿confirmas?", "confermi?", "tu confirmes ?", "confirm?")) }
         val r = oido.escuchar(ESPERA_CONFIRMACION_MS)
         _estado.update { it.copy(escuchando = false) }
         if (r is ResultadoOido.Texto) agregar(true, r.texto)
         val tomada = tomarConfirmacion() ?: return
-        if (r is ResultadoOido.Texto && Confirmaciones.esSiClaro(r.texto)) ejecutar(tomada) else decirYMostrar("Cancelado.")
+        if (r is ResultadoOido.Texto && Confirmaciones.esSiClaro(r.texto, idioma.aceptados)) ejecutar(tomada) else decirYMostrar(cancelado())
     }
 
     private suspend fun ejecutar(a: AccionPendiente) {
@@ -210,10 +220,12 @@ class Conversador(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            "No pude hacerlo: ${e.message ?: e.javaClass.simpleName}"
+            idioma.t("No pude hacerlo", "Non sono riuscito a farlo", "Je n'ai pas pu le faire", "I couldn't do it") + ": ${e.message ?: e.javaClass.simpleName}"
         }
         decirYMostrar(resultado)
     }
+
+    private fun cancelado() = idioma.t("Cancelado.", "Annullato.", "Annulé.", "Cancelled.")
 
     private suspend fun decirYMostrar(t: String) {
         agregar(false, t)
@@ -232,6 +244,7 @@ class Conversador(
             when (r) {
                 is ResultadoOido.Texto -> {
                     agregar(true, r.texto)
+                    if (idioma.multilingue) idioma.valor = ReglaIdioma.deTurno(idioma.valor, r.idioma, r.texto, idioma.aceptados)
                     responderYHablar(r.texto)
                     primera = false
                 }

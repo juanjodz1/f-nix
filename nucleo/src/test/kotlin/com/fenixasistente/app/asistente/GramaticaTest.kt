@@ -1,5 +1,8 @@
 package com.fenixasistente.app.asistente
 
+import com.fenixasistente.app.herramientas.Atajo
+import com.fenixasistente.app.idioma.Idioma
+
 import com.fenixasistente.app.herramientas.Herramienta
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
 import kotlinx.serialization.json.JsonObject
@@ -16,7 +19,10 @@ class HerramientaFalsa(
     override val ejemplos: List<Pair<String, String>> = emptyList(),
     private val conAtajo: (String) -> JsonObject? = { null },
     private val avisar: String? = null,
+    private val conAtajoEn: ((String, Set<Idioma>) -> Atajo?)? = null,
 ) : Herramienta {
+    override fun atajoEn(texto: String, idiomas: Set<Idioma>): Atajo? =
+        conAtajoEn?.invoke(texto, idiomas) ?: super.atajoEn(texto, idiomas)
     override fun aviso(args: JsonObject): String? = avisar
     override fun atajo(texto: String): JsonObject? = conAtajo(texto)
     override val descripcion = "herramienta $nombre"

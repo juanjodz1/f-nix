@@ -1,6 +1,8 @@
 package com.fenixasistente.app.conversacion
 
 import com.fenixasistente.app.asistente.EventoTurno
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
 import com.fenixasistente.app.voz.Voz
@@ -158,7 +160,7 @@ class ConversadorSinModeloTest {
 
     private class Contador { var veces = 0 }
 
-    private fun conConfirmacion(oido: Oido, voz: Voz, alcance: TestScope, c: Contador) = Conversador(
+    private fun conConfirmacion(oido: Oido, voz: Voz, alcance: TestScope, c: Contador, idioma: IdiomaActual = IdiomaActual()) = Conversador(
         oido = oido, voz = voz,
         responder = { _ ->
             flowOf(EventoTurno.UsandoHerramienta("borrar_nota"),
@@ -167,7 +169,80 @@ class ConversadorSinModeloTest {
         },
         segundosConversacion = { 7 },
         alcance = alcance.backgroundScope,
+        idioma = idioma,
     )
+
+    private fun todos(i: Idioma) = IdiomaActual(Idioma.entries.toSet()).apply { valor = i }
+
+    /** Conversador que apunta en qué idioma estaba Fénix cuando se le pidió responder. */
+    private fun conIdioma(oido: Oido, voz: Voz, alcance: TestScope, idioma: IdiomaActual, vistos: MutableList<Idioma>) = Conversador(
+        oido = oido, voz = voz,
+        responder = { _ -> vistos += idioma.valor; flowOf(EventoTurno.Fragmento("ok"), EventoTurno.Fin) },
+        segundosConversacion = { 7 },
+        alcance = alcance.backgroundScope,
+        idioma = idioma,
+    )
+
+    @Test
+    fun vozCambiaElIdioma() = runTest(UnconfinedTestDispatcher()) {
+        val i = todos(Idioma.ES); val vistos = mutableListOf<Idioma>()
+        val vm = conIdioma(OidoFalso(ResultadoOido.Texto("what time is it now", Idioma.EN)), VozFalsa(), this, i, vistos)
+        vm.microfono(); advanceUntilIdle()
+        assertEquals(listOf(Idioma.EN), vistos)
+    }
+
+    @Test
+    fun vozCortaNoCambia() = runTest(UnconfinedTestDispatcher()) {
+        val i = todos(Idioma.FR); val vistos = mutableListOf<Idioma>()
+        val vm = conIdioma(OidoFalso(ResultadoOido.Texto("ok", Idioma.EN)), VozFalsa(), this, i, vistos)
+        vm.microfono(); advanceUntilIdle()
+        assertEquals(listOf(Idioma.FR), vistos)
+    }
+
+    @Test
+    fun textoEscritoDetectaIdioma() = runTest(UnconfinedTestDispatcher()) {
+        val i = todos(Idioma.ES); val vistos = mutableListOf<Idioma>()
+        val vm = conIdioma(OidoFalso(), VozFalsa(), this, i, vistos)
+        vm.enviarTexto("what is the weather like today"); advanceUntilIdle()
+        assertEquals(listOf(Idioma.EN), vistos)
+    }
+
+    @Test
+    fun confirmacionAceptaYesYNoCambiaIdioma() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val i = todos(Idioma.FR)
+        val vm = conConfirmacion(OidoFalso(ResultadoOido.Texto("yes please", Idioma.EN)), VozFalsa(), this, c, i)
+        vm.enviarTexto("efface la note un"); advanceUntilIdle()
+        assertEquals(1, c.veces)
+        assertEquals(Idioma.FR, i.valor)
+    }
+
+    @Test
+    fun canceladoEnElIdioma() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val voz = VozFalsa()
+        val vm = conConfirmacion(OidoFalso(ResultadoOido.Texto("no", Idioma.IT)), voz, this, c, todos(Idioma.IT))
+        vm.enviarTexto("cancella la nota uno"); advanceUntilIdle()
+        assertEquals(0, c.veces)
+        assertEquals("Annullato.", voz.dicho.last())
+    }
+
+    @Test
+    fun androidNoAceptaYes() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val voz = VozFalsa()
+        val vm = conConfirmacion(OidoFalso(ResultadoOido.Texto("yes")), voz, this, c)
+        vm.enviarTexto("borra la nota 1"); advanceUntilIdle()
+        assertEquals(0, c.veces)
+        assertEquals("Cancelado.", voz.dicho.last())
+    }
+
+    @Test
+    fun mostrarNoHabla() = runTest(UnconfinedTestDispatcher()) {
+        val voz = VozFalsa()
+        val vm = conIdioma(OidoFalso(), voz, this, IdiomaActual(), mutableListOf())
+        vm.mostrar("Falta la voz")
+        advanceUntilIdle()
+        assertEquals(listOf("Falta la voz"), vm.estado.value.mensajes.map { it.texto })
+        assertTrue(voz.dicho.isEmpty())
+    }
 
     @Test
     fun confirmacionConSiEjecutaUnaVez() = runTest(UnconfinedTestDispatcher()) {

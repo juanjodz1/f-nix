@@ -1,6 +1,10 @@
 package com.fenixasistente.app.asistente
 
 import com.fenixasistente.app.herramientas.AccionPendiente
+import com.fenixasistente.app.herramientas.Atajo
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.IdiomaActual
+import kotlinx.serialization.json.JsonObject
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
 import com.fenixasistente.app.llm.EstadoMotor
 import com.fenixasistente.app.llm.MotorLlm
@@ -36,9 +40,11 @@ class AsistenteTest {
     private val ahora = LocalDateTime.of(2026, 12, 8, 15, 4)
 
     private fun asistente(motor: MotorLlm, vararg h: HerramientaFalsa, internet: Boolean = true, memoria: List<String> = emptyList(),
-                          nombre: String = "", ciudad: String = "") =
+                          nombre: String = "", ciudad: String = "", idioma: IdiomaActual = IdiomaActual()) =
         Asistente(motor, h.toList(), memoria = { memoria }, hayInternet = { internet }, ahora = { ahora },
-            nombreUsuario = { nombre }, ciudad = { ciudad })
+            nombreUsuario = { nombre }, ciudad = { ciudad }, idioma = idioma)
+
+    private fun idiomaEn(i: Idioma) = IdiomaActual(Idioma.entries.toSet()).apply { valor = i }
 
     private suspend fun promptSistema(nombre: String, ciudad: String = ""): String {
         val motor = MotorFalso("Hola.")
@@ -239,5 +245,69 @@ class AsistenteTest {
         assertEquals(args, h.ultimosArgs)
         assertTrue(motor.prompts.isEmpty())
         assertTrue(ev.any { it is EventoTurno.UsandoHerramienta })
+    }
+
+    @Test
+    fun marcaDeIdiomaEnElMensaje() = runTest {
+        val motor = MotorFalso("Bonjour.")
+        asistente(motor, idioma = idiomaEn(Idioma.FR)).turno("salut toi").toList()
+        val usuario = motor.prompts[0].substringAfterLast("<|im_start|>user\n")
+        assertTrue(usuario, usuario.startsWith("["))
+        assertTrue(usuario, usuario.contains("] [responde en francés] salut toi"))
+    }
+
+    @Test
+    fun sinMarcaEnAndroid() = runTest {
+        val motor = MotorFalso("Hola.")
+        asistente(motor).turno("hola").toList()
+        assertFalse(motor.prompts[0].contains("[responde en"))
+    }
+
+    @Test
+    fun historialSinMarca() = runTest {
+        val motor = MotorFalso("Bonjour.", "Au revoir.")
+        val a = asistente(motor, idioma = idiomaEn(Idioma.FR))
+        a.turno("salut toi").toList()
+        a.turno("au revoir").toList()
+        assertEquals(1, Regex("\\[responde en").findAll(motor.prompts[1]).count())
+        assertTrue(motor.prompts[1].contains("salut toi"))
+    }
+
+    @Test
+    fun promptConReglaDeIdioma() = runTest {
+        val p = promptSistema("Ana")
+        assertTrue(p.contains("- El texto va en el idioma que indica el mensaje del usuario (en español si no indica ninguno), breve y natural (se lee en voz alta): una o dos frases, sin listas, emojis ni formato."))
+        assertFalse(p.contains("El texto va en español"))
+    }
+
+    private fun conAtajo(idiomas: Set<Idioma>) = HerramientaFalsa("volumen", resultado = ResultadoHerramienta.Ok("ok"),
+        conAtajoEn = { t, _ -> if (t == "orden") Atajo(JsonObject(emptyMap()), idiomas) else null })
+
+    @Test
+    fun atajoEnOtroIdiomaCambiaElIdioma() = runTest {
+        val i = idiomaEn(Idioma.ES)
+        asistente(MotorFalso(), conAtajo(setOf(Idioma.EN)), idioma = i).turno("orden").toList()
+        assertEquals(Idioma.EN, i.valor)
+    }
+
+    @Test
+    fun atajoQueCoincideTambienEnElActualNoCambia() = runTest {
+        val i = idiomaEn(Idioma.IT)
+        asistente(MotorFalso(), conAtajo(setOf(Idioma.ES, Idioma.IT)), idioma = i).turno("orden").toList()
+        assertEquals(Idioma.IT, i.valor)
+        i.valor = Idioma.FR
+        asistente(MotorFalso(), conAtajo(setOf(Idioma.ES, Idioma.IT)), idioma = i).turno("orden").toList()
+        assertEquals(Idioma.ES, i.valor)
+    }
+
+    @Test
+    fun frasesFijasTraducidas() = runTest {
+        val clima = HerramientaFalsa("clima", necesitaInternet = true)
+        val ev = asistente(MotorFalso("""{"herramienta":"clima","args":{}}"""), clima, internet = false, idioma = idiomaEn(Idioma.EN))
+            .turno("weather").toList()
+        assertEquals("I don't have internet for that.", texto(ev))
+        val ev2 = asistente(MotorFalso("""{"herramienta":"volar","args":{}}"""), HerramientaFalsa("hora"), idioma = idiomaEn(Idioma.EN))
+            .turno("x").toList()
+        assertEquals("I didn't quite catch that, can you say it again?", texto(ev2))
     }
 }
