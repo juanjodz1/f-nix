@@ -26,7 +26,9 @@ sealed interface Paso {
     data class Mover(val origen: String, val destino: String, val firma: Firma) : Paso
     data class CrearCarpeta(val ruta: String) : Paso
     data class CrearArchivo(val ruta: String, val contenido: String) : Paso
-    data class Papelera(val ruta: String, val firma: Firma, val quedaCon: String? = null, val firmaQueda: Firma? = null) : Paso
+    /** [carpetaEntera]: Juan pidió botar esa carpeta con lo que tenga; si no, solo se bota si sigue vacía. */
+    data class Papelera(val ruta: String, val firma: Firma, val quedaCon: String? = null, val firmaQueda: Firma? = null,
+                        val carpetaEntera: Boolean = false) : Paso
 }
 
 sealed interface Planeado {
@@ -118,7 +120,7 @@ class Ejecutor(
                     val quedaBien = p.quedaCon == null ||
                         (File(p.quedaCon).isFile && p.firmaQueda != null && coincide(File(p.quedaCon), p.firmaQueda))
                     // Una carpeta solo va a la papelera si sigue vacía (solo se botan carpetas vacías).
-                    val carpetaConCosas = f.isDirectory && f.list()?.isEmpty() != true
+                    val carpetaConCosas = !p.carpetaEntera && f.isDirectory && f.list()?.isEmpty() != true
                     if (!f.exists() || carpetaConCosas || !coincide(f, p.firma) || !quedaBien || !papelera.mandar(f)) saltados += f.name
                     else hechos += p
                 }

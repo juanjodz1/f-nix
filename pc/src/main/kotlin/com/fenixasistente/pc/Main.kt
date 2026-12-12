@@ -11,6 +11,7 @@ import com.fenixasistente.pc.herramientas.HerramientaDeshacer
 import com.fenixasistente.pc.herramientas.HerramientaEscanear
 import com.fenixasistente.pc.herramientas.HerramientaMover
 import com.fenixasistente.pc.herramientas.HerramientaOrganizar
+import com.fenixasistente.pc.herramientas.HerramientaPapelera
 import com.fenixasistente.pc.herramientas.HerramientaRenombrar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -204,6 +205,7 @@ fun main() {
         HerramientaOrganizar(zonasArchivos, ejecutorArchivos),
         HerramientaMover(zonasArchivos, ejecutorArchivos, eleccionArchivo),
         HerramientaRenombrar(zonasArchivos, ejecutorArchivos, eleccionArchivo),
+        HerramientaPapelera(zonasArchivos, ejecutorArchivos, eleccionArchivo),
         HerramientaCrearCarpeta(zonasArchivos, ejecutorArchivos),
         HerramientaCrearArchivo(zonasArchivos, ejecutorArchivos),
         HerramientaDeshacer(ejecutorArchivos),

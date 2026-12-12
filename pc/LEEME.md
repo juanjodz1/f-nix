@@ -171,5 +171,6 @@ echo hola > foto.jpg; cp foto.jpg "foto (1).jpg"; touch vacio.txt; echo x > peli
 2. **«deshaz»** → vuelven a su sitio (míralo en Archivos).
 3. **«organiza la carpeta prueba-fenix»** → propone ordenar en Imágenes, Documentos… Di «sí» y luego «deshaz».
 4. **«mueve informe a Documentos»**, **«cámbiale el nombre a informe por reporte»**.
-5. **«crea una carpeta Facturas en Documentos»**, **«crea un archivo lista con leche, pan y huevos»**.
-6. Si dos archivos se llaman parecido, pregunta «¿Cuál?»: responde «el primero» / «el 2».
+5. **«borra peli.mkv.part»** (o «manda X a la papelera») → pregunta y la manda a la papelera.
+6. **«crea una carpeta Facturas en Documentos»**, **«crea un archivo lista con leche, pan y huevos»**.
+7. Si dos archivos se llaman parecido, pregunta «¿Cuál?»: responde «el primero» / «el 2».

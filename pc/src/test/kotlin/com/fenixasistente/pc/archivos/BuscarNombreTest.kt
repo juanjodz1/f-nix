@@ -37,4 +37,11 @@ class BuscarNombreTest {
         (1..5).forEach { casa.archivo("Documentos/nota $it.txt") }
         assertEquals(3, buscar("nota").size)
     }
+
+    @Test fun nombreDichoConExtension() {
+        val dat = casa.archivo("Descargas/user1.dat")
+        val txt = casa.archivo("Descargas/archivo_descargado_2026-12-11_21-28.txt")
+        assertEquals(listOf(dat), buscar("user1.dat"))
+        assertEquals(listOf(txt), buscar("archivo_descargado_2026-12-11_21-28.txt"))
+    }
 }

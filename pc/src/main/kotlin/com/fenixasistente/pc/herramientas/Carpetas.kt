@@ -165,7 +165,8 @@ abstract class HerramientaConArchivo(
         }
         val dicho = args.texto("nombre") ?: return ResultadoHerramienta.Error("¿Qué archivo?")
         val donde = z.zonaEscaneo() + listOfNotNull(args.texto("desde")?.let { z.carpetaPorNombre(it) })
-        val hallados = withContext(Dispatchers.IO) { buscarPorNombre(dicho, donde, z) }
+        val sueltos = z.home.listFiles()?.toList().orEmpty()
+        val hallados = withContext(Dispatchers.IO) { buscarPorNombre(dicho, donde, z, sueltos = sueltos) }
         return when (hallados.size) {
             0 -> ResultadoHerramienta.Error("No encontré «$dicho».")
             1 -> { eleccion.olvidar(); conArchivo(hallados[0], args, z) }
@@ -199,6 +200,7 @@ class HerramientaMover(zonas: suspend () -> Zonas, ejecutor: Ejecutor, eleccion:
 
     override suspend fun conArchivo(f: File, args: JsonObject, z: Zonas): ResultadoHerramienta {
         val destino = args.texto("destino") ?: return ResultadoHerramienta.Error("¿A qué carpeta lo muevo?")
+        if (esPapelera(destino)) return planPapelera(f, z, ejecutor)
         val dir = z.carpetaPorNombre(destino)
             ?: File(carpetaParaTipo(f, z) ?: return ResultadoHerramienta.Error("No encontré la carpeta $destino."), destino.trim())
         return when (val p = planMover(f, dir, zonas = z)) {
@@ -233,6 +235,28 @@ class HerramientaRenombrar(zonas: suspend () -> Zonas, ejecutor: Ejecutor, elecc
             }
         }
     }
+}
+
+private val PAPELERA = Regex("^(?:la |a la )?(?:papelera|basura|caneca|trash|reciclaje)$")
+private fun esPapelera(destino: String) = PAPELERA.matches(normalizar(destino))
+
+private fun planPapelera(f: File, z: Zonas, ejecutor: Ejecutor): ResultadoHerramienta {
+    if (!z.movible(f)) return ResultadoHerramienta.Error("${f.name} no lo puedo botar: es de un programa, está oculto o fuera de tu carpeta.")
+    val paso = Paso.Papelera(f.path, com.fenixasistente.pc.archivos.firma(f), carpetaEntera = f.isDirectory)
+    return confirmar(listOf(paso), z.home, "¿Mando ${f.name} a la papelera?", ejecutor, "papelera") {
+        if (it.hechos > 0) "Listo, mandé ${f.name} a la papelera." else "No pude mandar ${f.name} a la papelera."
+    }
+}
+
+/** Manda un archivo o carpeta a la papelera de GNOME (se puede sacar de ahí o con «deshaz»). */
+class HerramientaPapelera(zonas: suspend () -> Zonas, ejecutor: Ejecutor, eleccion: EleccionArchivo) :
+    HerramientaConArchivo(zonas, ejecutor, eleccion) {
+    override val nombre = "mandar_a_papelera"
+    override val descripcion = "Borra un archivo o carpeta del usuario mandándolo a la papelera."
+    override val parametros = mapOf("nombre" to "el archivo, como lo dijo", "desde" to "carpeta donde está (opcional)")
+    override val opcionales = setOf("desde")
+    override val ejemplos = listOf("Borra el archivo user1.dat" to """{"nombre": "user1.dat"}""")
+    override suspend fun conArchivo(f: File, args: JsonObject, z: Zonas) = planPapelera(f, z, ejecutor)
 }
 
 /** Dónde crear algo: la carpeta dicha o Documentos. */

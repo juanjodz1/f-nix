@@ -174,4 +174,44 @@ class CarpetasTest {
         assertEquals(args("carpeta" to "semana 3"), o.atajo("organiza la carpeta semana 3"))
         assertEquals(args("carpeta" to "descargas"), e.atajo("limpia mis descargas"))
     }
+
+    @Test fun papeleraPideConfirmacionYSeDeshace() = runBlocking {
+        val f = casa.archivo("Descargas/user1.dat", "datos")
+        val h = HerramientaPapelera(zonas, ejecutor, eleccion)
+        val c = h.ejecutar(args("nombre" to "user1.dat")) as ResultadoHerramienta.Confirmar
+        assertEquals("¿Mando user1.dat a la papelera?", c.accion.lectura)
+        assertEquals("Listo, mandé user1.dat a la papelera.", c.accion.ejecutar())
+        assertFalse(f.exists())
+        HerramientaDeshacer(ejecutor).ejecutar(args())
+        assertEquals("datos", f.readText())
+    }
+
+    @Test fun papeleraDeCarpetaConCosas() = runBlocking {
+        casa.archivo("Descargas/prueba-fenix/a.txt", "1")
+        val c = HerramientaPapelera(zonas, ejecutor, eleccion).ejecutar(args("nombre" to "prueba fenix")) as ResultadoHerramienta.Confirmar
+        c.accion.ejecutar()
+        assertFalse(File(casa.descargas, "prueba-fenix").exists())
+    }
+
+    @Test fun papeleraNoTocaProyectos() = runBlocking {
+        casa.dir("Documentos/Proyectos/repo/.git")
+        val r = HerramientaPapelera(zonas, ejecutor, eleccion).ejecutar(args("nombre" to "proyectos"))
+        assertTrue("$r", r is ResultadoHerramienta.Error)
+        assertTrue(File(casa.documentos, "Proyectos").exists())
+    }
+
+    @Test fun moverALaPapeleraLaManda() = runBlocking {
+        casa.archivo("Descargas/viejo.txt", "x")
+        val c = HerramientaMover(zonas, ejecutor, eleccion).ejecutar(args("nombre" to "viejo", "destino" to "la papelera")) as ResultadoHerramienta.Confirmar
+        assertEquals("¿Mando viejo.txt a la papelera?", c.accion.lectura)
+        c.accion.ejecutar()
+        assertFalse(File(casa.documentos, "papelera").exists())
+        assertEquals(1, papelera.mandados.size)
+    }
+
+    @Test fun buscaTambienSueltosEnLaCarpetaPersonal() = runBlocking {
+        casa.archivo("suelto.txt", "x")
+        val c = HerramientaPapelera(zonas, ejecutor, eleccion).ejecutar(args("nombre" to "suelto.txt"))
+        assertTrue("$c", c is ResultadoHerramienta.Confirmar)
+    }
 }

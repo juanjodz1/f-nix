@@ -24,10 +24,12 @@ private fun sinExtension(nombre: String) =
  * Archivos o carpetas cuyo nombre encaja con lo dicho: exacto > empieza por > contiene (y, a igualdad, el más corto).
  * Solo dentro de [donde], sin ocultos ni proyectos.
  */
-fun buscarPorNombre(dicho: String, donde: List<File>, zonas: Zonas, max: Int = 3): List<File> {
+fun buscarPorNombre(dicho: String, donde: List<File>, zonas: Zonas, max: Int = 3, sueltos: List<File> = emptyList()): List<File> {
     val q = claveNombre(dicho)
     if (q.isEmpty()) return emptyList()
     val hallados = mutableListOf<Pair<Int, File>>()
+    // [sueltos]: se miran solo ellos, sin entrar (p. ej. lo que está directo en la carpeta personal).
+    for (f in sueltos) if (!f.name.startsWith(".") && zonas.tocable(f)) puntaje(q, f)?.let { hallados += it to f }
     for (raiz in donde.distinct()) {
         if (!raiz.isDirectory || !zonas.tocable(raiz)) continue
         Files.walkFileTree(raiz.toPath(), object : SimpleFileVisitor<Path>() {
@@ -42,12 +44,14 @@ fun buscarPorNombre(dicho: String, donde: List<File>, zonas: Zonas, max: Int = 3
                 return FileVisitResult.CONTINUE
             }
             override fun visitFileFailed(file: Path, exc: IOException) = FileVisitResult.CONTINUE
-            private fun puntuar(f: File) {
-                val k = claveNombre(sinExtension(f.name))
-                val p = when { k == q -> 0; k.startsWith(q) -> 1; q in k -> 2; else -> return }
-                hallados += p to f
-            }
+            private fun puntuar(f: File) { puntaje(q, f)?.let { hallados += it to f } }
         })
     }
     return hallados.sortedWith(compareBy({ it.first }, { it.second.name.length })).map { it.second }.distinct().take(max)
 }
+
+/** 0 exacto, 1 empieza por, 2 contiene, null no encaja. Lo dicho puede traer la extensión («user1.dat») o no. */
+private fun puntaje(q: String, f: File): Int? =
+    listOf(claveNombre(sinExtension(f.name)), claveNombre(f.name)).minOf { k ->
+        when { k == q -> 0; k.startsWith(q) -> 1; q in k -> 2; else -> 3 }
+    }.takeIf { it < 3 }
