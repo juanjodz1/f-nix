@@ -1,5 +1,6 @@
 package com.fenixasistente.pc.voz
 
+import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.voz.Voz
 import com.fenixasistente.pc.sistema.Rutas
 import kotlinx.coroutines.CoroutineScope
@@ -18,12 +19,19 @@ import kotlin.concurrent.thread
 
 /** Dice una frase en voz alta y vuelve cuando terminó de sonar. Si se cancela, se calla en el acto. */
 fun interface Locutor {
-    suspend fun hablar(texto: String, velocidad: Float)
+    suspend fun hablar(texto: String, velocidad: Float, idioma: Idioma)
 }
 
-/** [Voz] del PC: las frases suenan en orden, una a la vez; [callar] vacía la cola y corta la que suena. */
-class VozEnCola(private val locutor: Locutor, private val alcance: CoroutineScope) : Voz {
-    private class Frase(val texto: String, val generacion: Int)
+/**
+ * [Voz] del PC: las frases suenan en orden, una a la vez; [callar] vacía la cola y corta la que suena.
+ * Cada frase guarda el [idioma] que había al encolarla, así no cambia de voz a medio responder.
+ */
+class VozEnCola(
+    private val locutor: Locutor,
+    private val alcance: CoroutineScope,
+    private val idioma: () -> Idioma = { Idioma.ES },
+) : Voz {
+    private class Frase(val texto: String, val generacion: Int, val idioma: Idioma)
 
     private val cola = Channel<Frase>(Channel.UNLIMITED)
     private val pendientes = MutableStateFlow(0)
@@ -35,7 +43,7 @@ class VozEnCola(private val locutor: Locutor, private val alcance: CoroutineScop
         alcance.launch {
             for (f in cola) {
                 if (f.generacion == generacion) {
-                    val j = alcance.launch { runCatching { locutor.hablar(f.texto, velocidad) } }
+                    val j = alcance.launch { runCatching { locutor.hablar(f.texto, velocidad, f.idioma) } }
                     actual = j
                     j.join()
                     actual = null
@@ -47,7 +55,7 @@ class VozEnCola(private val locutor: Locutor, private val alcance: CoroutineScop
 
     override fun decir(frase: String) {
         pendientes.update { it + 1 }
-        cola.trySend(Frase(frase, generacion))
+        cola.trySend(Frase(frase, generacion, idioma()))
     }
 
     override suspend fun esperarFin() {
@@ -60,24 +68,49 @@ class VozEnCola(private val locutor: Locutor, private val alcance: CoroutineScop
     }
 }
 
-val PW_PLAY = listOf("pw-play", "--raw", "--rate", "22050", "--channels", "1", "--format", "s16", "-")
+/** `pw-play` para audio crudo mono de 16 bits a [muestreo] Hz. */
+fun pwPlay(muestreo: Int): List<String> =
+    listOf("pw-play", "--raw", "--rate", muestreo.toString(), "--channels", "1", "--format", "s16", "-")
 
-/** Piper escribe el audio crudo y `pw-play` lo suena. Al cancelar se matan los dos procesos. */
+val PW_PLAY = pwPlay(22050)
+
+/** Un modelo de Piper y la frecuencia a la que suena (sale de su .onnx.json). */
+data class ArchivoVoz(val onnx: File, val muestreo: Int)
+
+/** Lee `audio.sample_rate` del .onnx.json de una voz; si no se puede, 22050. */
+fun leerMuestreo(json: File): Int = runCatching {
+    kotlinx.serialization.json.Json.parseToJsonElement(json.readText())
+        .let { it as kotlinx.serialization.json.JsonObject }["audio"]
+        .let { it as kotlinx.serialization.json.JsonObject }["sample_rate"]!!
+        .let { (it as kotlinx.serialization.json.JsonPrimitive).content.toInt() }
+}.getOrDefault(22050)
+
+/**
+ * Piper escribe el audio crudo y `pw-play` lo suena. Al cancelar se matan los dos procesos.
+ * Usa la voz del idioma; si falta, la española, y avisa con [alFaltar] una vez por idioma.
+ */
 class LocutorPiper(
     private val piper: File,
-    private val voz: File,
-    private val reproductor: List<String> = PW_PLAY,
+    private val voces: Map<Idioma, ArchivoVoz>,
+    private val reproductor: (Int) -> List<String> = ::pwPlay,
     private val registro: File = File(Rutas.datos, "piper.log"),
+    private val alFaltar: (Idioma) -> Unit = {},
 ) : Locutor {
-    override suspend fun hablar(texto: String, velocidad: Float) {
+    private val avisados = java.util.concurrent.ConcurrentHashMap.newKeySet<Idioma>()
+
+    override suspend fun hablar(texto: String, velocidad: Float, idioma: Idioma) {
+        val voz = voces[idioma] ?: run {
+            if (avisados.add(idioma)) alFaltar(idioma)
+            voces[Idioma.ES] ?: voces.values.firstOrNull() ?: throw IOException("No hay voces de Piper")
+        }
         val (sintesis, salida) = withContext(Dispatchers.IO) {
             registro.parentFile?.mkdirs()
             val s = ProcessBuilder(
-                piper.path, "--model", voz.path, "--output_raw", "-q",
+                piper.path, "--model", voz.onnx.path, "--output_raw", "-q",
                 "--length_scale", "%.2f".format(java.util.Locale.ROOT, 1f / velocidad.coerceIn(0.5f, 2f)),
             ).redirectError(ProcessBuilder.Redirect.appendTo(registro)).start()
             val p = try {
-                ProcessBuilder(reproductor).redirectError(ProcessBuilder.Redirect.appendTo(registro))
+                ProcessBuilder(reproductor(voz.muestreo)).redirectError(ProcessBuilder.Redirect.appendTo(registro))
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             } catch (e: IOException) { s.destroyForcibly(); throw e }
             s to p

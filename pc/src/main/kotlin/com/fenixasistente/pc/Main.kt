@@ -55,6 +55,8 @@ import com.fenixasistente.pc.voz.DetectorPc
 import com.fenixasistente.pc.voz.EstadoVoz
 import com.fenixasistente.pc.voz.FabricaVosk
 import com.fenixasistente.pc.voz.LocutorPiper
+import com.fenixasistente.pc.voz.avisoVozFaltante
+import com.fenixasistente.pc.voz.vocesInstaladas
 import com.fenixasistente.pc.voz.OidoSinVoz
 import com.fenixasistente.pc.voz.OidoWhisper
 import com.fenixasistente.pc.voz.VozEnCola
@@ -237,7 +239,12 @@ fun main() {
     )
     val oido: Oido = if (estadoVoz.oido) OidoWhisper(microfono, whisper, cliente, idioma) else OidoSinVoz
     val voz: Voz = if (estadoVoz.voz) {
-        VozOpcional(VozEnCola(LocutorPiper(Rutas.piper, Rutas.vozPiper), alcance)) { ajustes.value.responderEnVoz }
+        VozOpcional(
+            VozEnCola(
+                LocutorPiper(Rutas.piper, vocesInstaladas(Rutas.voz), alFaltar = { i -> conversador.mostrar(avisoVozFaltante(i)) }),
+                alcance,
+            ) { idioma.valor },
+        ) { ajustes.value.responderEnVoz }
     } else VozMuda
     conversador = Conversador(
         oido = oido, voz = voz, responder = asistente::turno, segundosConversacion = { SEGUNDOS_CONVERSACION }, alcance = alcance,
