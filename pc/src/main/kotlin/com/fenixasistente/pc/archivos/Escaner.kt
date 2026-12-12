@@ -11,15 +11,24 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
 
-enum class Motivo(val texto: String) {
-    REPETIDO("repetido"),
-    A_MEDIAS("descarga a medias"),
-    VACIO("archivo vacío"),
-    CARPETA_VACIA("carpeta vacía"),
-    TEMPORAL("temporal"),
-    YA_DESCOMPRIMIDO("ya descomprimido"),
-    INSTALADOR_VIEJO("instalador viejo"),
-    CAPTURA_VIEJA("captura vieja"),
+enum class Motivo(val texto: String, private val italiano: String, private val frances: String, private val ingles: String) {
+    REPETIDO("repetido", "doppione", "doublon", "duplicate"),
+    A_MEDIAS("descarga a medias", "download a metà", "téléchargement incomplet", "unfinished download"),
+    VACIO("archivo vacío", "file vuoto", "fichier vide", "empty file"),
+    CARPETA_VACIA("carpeta vacía", "cartella vuota", "dossier vide", "empty folder"),
+    TEMPORAL("temporal", "temporaneo", "temporaire", "temporary"),
+    YA_DESCOMPRIMIDO("ya descomprimido", "già estratto", "déjà décompressé", "already extracted"),
+    INSTALADOR_VIEJO("instalador viejo", "installer vecchio", "vieil installateur", "old installer"),
+    CAPTURA_VIEJA("captura vieja", "screenshot vecchio", "vieille capture", "old screenshot"),
+    ;
+
+    /** Cómo se llama el motivo en [idioma] (para la tarjeta del globo). */
+    fun textoEn(idioma: com.fenixasistente.app.idioma.Idioma) = when (idioma) {
+        com.fenixasistente.app.idioma.Idioma.ES -> texto
+        com.fenixasistente.app.idioma.Idioma.IT -> italiano
+        com.fenixasistente.app.idioma.Idioma.FR -> frances
+        com.fenixasistente.app.idioma.Idioma.EN -> ingles
+    }
 }
 
 /** Algo que se puede mandar a la papelera; [quedaCon] es la copia que se conserva si es un repetido. */

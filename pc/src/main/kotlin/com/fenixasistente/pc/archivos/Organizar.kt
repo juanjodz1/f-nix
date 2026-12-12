@@ -1,5 +1,7 @@
 package com.fenixasistente.pc.archivos
 
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.elegir
 import java.io.File
 import java.nio.file.Files
 
@@ -23,12 +25,15 @@ fun tipoDe(f: File): String {
 }
 
 /** Plan para ordenar los archivos sueltos de [carpeta] en subcarpetas por tipo (no entra en subcarpetas). */
-fun planOrganizar(carpeta: File, zonas: Zonas): Planeado {
-    if (!carpeta.isDirectory || !zonas.tocable(carpeta)) return Planeado.Rechazado("No puedo ordenar ${carpeta.name}.")
+fun planOrganizar(carpeta: File, zonas: Zonas, idioma: Idioma = Idioma.ES): Planeado {
+    val n = carpeta.name
+    if (!carpeta.isDirectory || !zonas.tocable(carpeta))
+        return Planeado.Rechazado(idioma.elegir("No puedo ordenar $n.", "Non posso riordinare $n.", "Je ne peux pas ranger $n.", "I can't sort $n."))
     val sueltos = carpeta.listFiles().orEmpty()
         .filter { it.isFile && !it.name.startsWith(".") && !Files.isSymbolicLink(it.toPath()) }
         .sortedBy { it.name }
-    if (sueltos.isEmpty()) return Planeado.Rechazado("No hay archivos sueltos en ${carpeta.name}.")
+    if (sueltos.isEmpty()) return Planeado.Rechazado(idioma.elegir("No hay archivos sueltos en $n.", "Non ci sono file sparsi in $n.",
+        "Il n'y a pas de fichiers en vrac dans $n.", "There are no loose files in $n."))
     val pasos = mutableListOf<Paso>()
     val carpetas = mutableMapOf<String, File>()
     val ocupados = mutableSetOf<File>()

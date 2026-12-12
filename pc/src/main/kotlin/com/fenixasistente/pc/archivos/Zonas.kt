@@ -12,12 +12,13 @@ import java.nio.file.attribute.BasicFileAttributes
 
 /** Las carpetas de usuario de GNOME que Fénix revisa; [clave] es la de `xdg-user-dir`, [nombres] cómo se dicen. */
 enum class CarpetaUsuario(val clave: String, val nombres: List<String>) {
-    ESCRITORIO("DESKTOP", listOf("escritorio")),
-    DESCARGAS("DOWNLOAD", listOf("descargas")),
-    DOCUMENTOS("DOCUMENTS", listOf("documentos")),
-    IMAGENES("PICTURES", listOf("imagenes", "fotos")),
-    MUSICA("MUSIC", listOf("musica")),
-    VIDEOS("VIDEOS", listOf("videos")),
+    // Cómo se le dice a cada carpeta en español, italiano, francés e inglés (sin tildes, en minúscula).
+    ESCRITORIO("DESKTOP", listOf("escritorio", "scrivania", "desktop", "bureau")),
+    DESCARGAS("DOWNLOAD", listOf("descargas", "scaricati", "download", "downloads", "telechargements")),
+    DOCUMENTOS("DOCUMENTS", listOf("documentos", "documenti", "documents")),
+    IMAGENES("PICTURES", listOf("imagenes", "fotos", "immagini", "foto", "images", "photos", "pictures")),
+    MUSICA("MUSIC", listOf("musica", "musique", "music")),
+    VIDEOS("VIDEOS", listOf("videos", "video")),
 }
 
 /** Lee las carpetas de usuario con `xdg-user-dir`; omite las que faltan o apuntan a la carpeta personal misma. */
@@ -79,18 +80,30 @@ class Zonas(home: File, usuario: Map<CarpetaUsuario, File>) {
 
     /** La carpeta que Juan nombró («mis descargas», «la carpeta de fotos», «facturas»), o null. */
     fun carpetaPorNombre(dicho: String, exacta: Boolean = false): File? {
-        var q = simplificar(dicho)
-        val prefijos = listOf("mis ", "mi ", "la ", "el ", "los ", "las ", "carpeta ", "de ", "del ")
+        fun norma(t: String) = simplificar(t).replace(Regex("[^a-z0-9ñ ]"), " ").replace(Regex("\\s+"), " ").trim()
+        var q = norma(dicho)
+        val prefijos = listOf(
+            "mis ", "mi ", "la ", "el ", "los ", "las ", "carpeta ", "de ", "del ",
+            "i miei ", "le mie ", "il mio ", "la mia ", "il ", "lo ", "i ", "gli ", "cartella ", "dei ", "delle ",
+            "mes ", "mon ", "ma ", "le ", "les ", "l ", "dossier ", "des ", "du ",
+            "my ", "the ", "folder ", "of ",
+        )
+        val sufijos = listOf(" folder", " carpeta", " cartella", " dossier")
         while (true) { val p = prefijos.firstOrNull { q.startsWith(it) } ?: break; q = q.removePrefix(p).trim() }
-        if (q.isEmpty()) return null
+        sufijos.firstOrNull { q.endsWith(it) }?.let { q = q.removeSuffix(it).trim() }
+        val candidatas by lazy {
+            buildList {
+                home.listFiles()?.filter { it.isDirectory }?.let(::addAll)
+                zonaEscaneo().forEach { raiz -> raiz.walkTopDown().maxDepth(4).onEnter { !it.name.startsWith(".") }
+                    .filter { it.isDirectory && it != raiz }.forEach(::add) }
+            }.filter { tocable(it) }.distinct()
+        }
         CarpetaUsuario.entries.firstOrNull { q in it.nombres }?.let { c -> usuario[c]?.let { return it } }
-        val candidatas = buildList {
-            home.listFiles()?.filter { it.isDirectory }?.let(::addAll)
-            zonaEscaneo().forEach { raiz -> raiz.walkTopDown().maxDepth(4).onEnter { !it.name.startsWith(".") }
-                .filter { it.isDirectory && it != raiz }.forEach(::add) }
-        }.filter { tocable(it) }.distinct()
-        return candidatas.filter { simplificar(it.name) == q }.minByOrNull { it.path.length }
-            ?: if (exacta) null else candidatas.filter { simplificar(it.name).startsWith(q) }.minByOrNull { it.name.length }
+        // Una carpeta que se llama tal cual lo dicho («The Witcher», «Le Petit Prince») gana antes de quitar artículos.
+        norma(dicho).let { entero -> candidatas.filter { norma(it.name) == entero }.minByOrNull { it.path.length }?.let { return it } }
+        if (q.isEmpty()) return null
+        return candidatas.filter { norma(it.name) == q }.minByOrNull { it.path.length }
+            ?: if (exacta) null else candidatas.filter { norma(it.name).startsWith(q) }.minByOrNull { it.name.length }
     }
 
     /** Menor = mejor sitio para quedarse con una copia. */

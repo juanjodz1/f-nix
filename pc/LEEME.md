@@ -174,3 +174,35 @@ echo hola > foto.jpg; cp foto.jpg "foto (1).jpg"; touch vacio.txt; echo x > peli
 5. **«borra peli.mkv.part»** (o «manda X a la papelera») → pregunta y la manda a la papelera.
 6. **«crea una carpeta Facturas en Documentos»**, **«crea un archivo lista con leche, pan y huevos»**.
 7. Si dos archivos se llaman parecido, pregunta «¿Cuál?»: responde «el primero» / «el 2».
+
+## Idiomas · español, italiano, francés e inglés
+
+Fénix entiende y responde en el idioma en que le hables. Si le hablas en inglés, contesta en inglés y con voz
+inglesa; si luego le hablas en español, vuelve al español. Una palabra suelta («ok», «sí», «yes») no le cambia el
+idioma: sigue en el que iba.
+
+### Instalar las voces (una vez más)
+
+Las voces de italiano, francés e inglés son unos 250 MB más. Corre otra vez el instalador de la voz (lo que ya tienes
+no se vuelve a bajar):
+
+```fish
+fish ~/f-nix/pc/instalar-voz.fish
+```
+
+Si falta la voz de un idioma, Fénix contesta con la voz española y te lo dice en el chat una sola vez.
+
+### Qué probar (y qué debería pasar)
+
+1. En cada idioma, una pregunta y una orden:
+   - inglés: **«what time is it in Tokyo?»**, **«turn the volume up»**;
+   - francés: **«quel temps fait-il à Paris ?»**, **«mets la musique en pause»**;
+   - italiano: **«che ore sono a Roma?»**, **«alza il volume»**.
+   Responde en ese idioma, con la voz de ese idioma.
+2. Di una frase en francés y luego **«ok»** → sigue en francés.
+3. **«delete user1.dat»** → pregunta en inglés «Move user1.dat to the trash?»; contesta **«yes»** → la manda a la
+   papelera. (Con «no» o cualquier otra cosa, cancela.)
+4. Escribe en inglés en la caja del chat (**«what's on my screen?»**) → responde en inglés.
+
+Lo que sigue en español: la ventana (botones, ajustes, la línea de estado) y la palabra para despertarlo, «Fénix».
+Los recordatorios suenan en el idioma del momento («Reminder: comprar pan»), pero el texto va tal cual lo dictaste.

@@ -9,6 +9,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.elegir
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
@@ -60,19 +62,32 @@ fun destinoLibre(f: File, ocupados: Set<File> = emptySet()): File {
 }
 
 /** Plan para mover [origen] a [carpetaDestino] (con [nuevoNombre] si se renombra). */
-fun planMover(origen: File, carpetaDestino: File, nuevoNombre: String? = null, zonas: Zonas): Planeado {
-    if (!origen.exists()) return Planeado.Rechazado("No encontré ${origen.name}.")
-    if (!zonas.movible(origen)) return Planeado.Rechazado("${origen.name} no lo puedo mover: es de un programa, está oculto o fuera de tu carpeta.")
-    if (!zonas.tocable(carpetaDestino)) return Planeado.Rechazado("No puedo poner cosas en ${carpetaDestino.name}.")
-    if (carpetaDestino.exists() && !carpetaDestino.isDirectory) return Planeado.Rechazado("${carpetaDestino.name} no es una carpeta.")
+fun planMover(origen: File, carpetaDestino: File, nuevoNombre: String? = null, zonas: Zonas, idioma: Idioma = Idioma.ES): Planeado {
+    fun no(es: String, it: String, fr: String, en: String) = Planeado.Rechazado(idioma.elegir(es, it, fr, en))
+    val n = origen.name
+    if (!origen.exists()) return no("No encontré $n.", "Non ho trovato $n.", "Je n'ai pas trouvé $n.", "I couldn't find $n.")
+    if (!zonas.movible(origen)) return no(
+        "$n no lo puedo mover: es de un programa, está oculto o fuera de tu carpeta.",
+        "$n non posso spostarlo: è di un programma, è nascosto o fuori dalla tua cartella.",
+        "Je ne peux pas déplacer $n : il appartient à un programme, il est caché ou hors de ton dossier.",
+        "I can't move $n: it belongs to a program, it's hidden, or it's outside your folder.",
+    )
+    val dn = carpetaDestino.name
+    if (!zonas.tocable(carpetaDestino)) return no("No puedo poner cosas en $dn.", "Non posso mettere cose in $dn.",
+        "Je ne peux rien mettre dans $dn.", "I can't put things in $dn.")
+    if (carpetaDestino.exists() && !carpetaDestino.isDirectory) return no("$dn no es una carpeta.", "$dn non è una cartella.",
+        "$dn n'est pas un dossier.", "$dn isn't a folder.")
     val o = origen.canonicalFile
     val d = carpetaDestino.canonicalFile
     if (origen.isDirectory && (d == o || d.path.startsWith(o.path + File.separator)))
-        return Planeado.Rechazado("No puedo meter una carpeta dentro de sí misma.")
+        return no("No puedo meter una carpeta dentro de sí misma.", "Non posso mettere una cartella dentro se stessa.",
+            "Je ne peux pas mettre un dossier dans lui-même.", "I can't put a folder inside itself.")
     val nombre = nuevoNombre?.trim()?.takeIf { it.isNotEmpty() } ?: origen.name
-    if (nombre.contains('/') || nombre.startsWith(".")) return Planeado.Rechazado("Ese nombre no sirve: $nombre.")
+    if (nombre.contains('/') || nombre.startsWith(".")) return no("Ese nombre no sirve: $nombre.", "Quel nome non va bene: $nombre.",
+        "Ce nom ne marche pas : $nombre.", "That name won't work: $nombre.")
     val pretendido = File(d, nombre)
-    if (pretendido.canonicalFile == o) return Planeado.Rechazado("${origen.name} ya está ahí con ese nombre.")
+    if (pretendido.canonicalFile == o) return no("$n ya está ahí con ese nombre.", "$n è già lì con quel nome.",
+        "$n est déjà là avec ce nom.", "$n is already there with that name.")
     val pasos = mutableListOf<Paso>()
     if (!d.exists()) pasos += Paso.CrearCarpeta(d.path)
     pasos += Paso.Mover(o.path, destinoLibre(pretendido).path, firma(o))
@@ -131,9 +146,9 @@ class Ejecutor(
     }
 
     /** Deshace la última operación guardada. */
-    fun deshacer(): String {
+    fun deshacer(idioma: Idioma = Idioma.ES): String {
         val datos = runCatching { Json.parseToJsonElement(registro.readText()).jsonObject }.getOrNull()
-            ?: return "No hay nada que deshacer."
+            ?: return idioma.elegir("No hay nada que deshacer.", "Non c'è niente da annullare.", "Il n'y a rien à annuler.", "There's nothing to undo.")
         val inicio = Instant.ofEpochMilli(datos["inicio"]!!.jsonPrimitive.long)
         val fin = datos["fin"]?.jsonPrimitive?.long?.let(Instant::ofEpochMilli) ?: Instant.now()
         val pasos = datos["pasos"]!!.jsonArray.map { leerPaso(it.jsonObject) }
@@ -161,11 +176,19 @@ class Ejecutor(
         }
         registro.delete()
         val partes = mutableListOf<String>()
-        if (devueltos > 0) partes += if (devueltos == 1) "volvió 1 archivo a su sitio" else "volvieron $devueltos archivos a su sitio"
-        if (borrados > 0 && devueltos == 0) partes += "quité lo que había creado"
-        val base = if (partes.isEmpty()) "" else "Deshice: ${partes.joinToString(" y ")}."
-        val fallo = if (fallos.isEmpty()) "" else "No pude devolver: ${fallos.distinct().joinToString(", ")}."
-        return listOf(base, fallo).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { "No había nada que deshacer." }
+        if (devueltos > 0) partes += if (devueltos == 1) idioma.elegir("volvió 1 archivo a su sitio", "1 file è tornato al suo posto",
+            "1 fichier est revenu à sa place", "1 file went back to where it was")
+        else idioma.elegir("volvieron $devueltos archivos a su sitio", "$devueltos file sono tornati al loro posto",
+            "$devueltos fichiers sont revenus à leur place", "$devueltos files went back to where they were")
+        if (borrados > 0 && devueltos == 0) partes += idioma.elegir("quité lo que había creado", "ho tolto quello che avevo creato",
+            "j'ai enlevé ce que j'avais créé", "I removed what I had created")
+        val base = if (partes.isEmpty()) "" else
+            idioma.elegir("Deshice: ", "Annullato: ", "Annulé : ", "Undone: ") + partes.joinToString(idioma.elegir(" y ", " e ", " et ", " and ")) + "."
+        val fallo = if (fallos.isEmpty()) "" else idioma.elegir("No pude devolver: ", "Non sono riuscito a rimettere: ",
+            "Je n'ai pas pu remettre : ", "I couldn't put back: ") + fallos.distinct().joinToString(", ") + "."
+        return listOf(base, fallo).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty {
+            idioma.elegir("No había nada que deshacer.", "Non c'era niente da annullare.", "Il n'y avait rien à annuler.", "There was nothing to undo.")
+        }
     }
 
     private fun guardar(descripcion: String, inicio: Instant, fin: Instant, pasos: List<Paso>) {
