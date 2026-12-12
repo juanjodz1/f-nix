@@ -180,22 +180,22 @@ fun main() {
     val oculto = MutableStateFlow(false)
     val modoPantalla = ModoPantalla(alcance)
     lateinit var conversador: Conversador
+    // Fénix responde en el idioma en que se le habla (español, italiano, francés o inglés).
+    val idioma = IdiomaActual(Idioma.entries.toSet())
     val notificadorGnome = NotificadorGnome(comandos, alcance)
     val programador = ProgramadorPc(almacen.recordatorios, { titulo, texto ->
         notificadorGnome.avisar(titulo, texto)
-        conversador.anunciar(if (texto.startsWith("Se te pasó")) texto else "Recordatorio: $texto")
+        conversador.anunciar(texto)
         abierto.value = true
-    }, alcance)
+    }, alcance, idioma)
     val casa = File(System.getProperty("user.home"))
     val zonasArchivos: suspend () -> Zonas = { Zonas(casa, leerCarpetasUsuario(comandos, casa)) }
     val ejecutorArchivos = Ejecutor(Rutas.ultimaOperacion, PapeleraGio(comandos), Rutas.papelera)
     val eleccionArchivo = EleccionArchivo()
-    // Fénix responde en el idioma en que se le habla (español, italiano, francés o inglés).
-    val idioma = IdiomaActual(Idioma.entries.toSet())
     val herramientas = listOf(
-        HerramientaVolumen(comandos),
-        HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos),
-        HerramientaMusica(comandos),
+        HerramientaVolumen(comandos, idioma),
+        HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos, idioma),
+        HerramientaMusica(comandos, idioma),
         HerramientaCalcular(idioma),
         HerramientaAnotar(almacen.notas, idioma),
         HerramientaLeerNotas(almacen.notas, idioma),
@@ -215,14 +215,15 @@ fun main() {
         HerramientaCrearCarpeta(zonasArchivos, ejecutorArchivos),
         HerramientaCrearArchivo(zonasArchivos, ejecutorArchivos),
         HerramientaDeshacer(ejecutorArchivos),
-        HerramientaAbrirBusqueda(comandos),
-        HerramientaBuscarWeb(Buscador(cliente)::buscar),
+        HerramientaAbrirBusqueda(comandos, idioma),
+        HerramientaBuscarWeb(idioma, Buscador(cliente)::buscar),
         // Va última: con el modo pantalla activo toma cualquier frase, así que los atajos de las demás van antes.
         HerramientaPantalla(
             CapturaPortal(BusPortalReal::abrir),
             ver = { pregunta, png -> motor.verImagen(pregunta, png) },
             esconder = { tomar -> esconderMientras(oculto) { tomar() } },
             modo = modoPantalla,
+            idioma = idioma,
         ),
     )
     val memoria = Memoria(almacen.datos)

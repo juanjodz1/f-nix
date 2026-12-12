@@ -26,7 +26,7 @@ class ProgramadorPcTest {
         advanceTimeBy(59_000); runCurrent()
         assertTrue(avisos.isEmpty())
         advanceTimeBy(2_000); runCurrent()
-        assertEquals(listOf("apagar la estufa"), avisos)
+        assertEquals(listOf("Recordatorio: apagar la estufa"), avisos)
         assertTrue(dao.pendientes().isEmpty())
     }
 
@@ -40,7 +40,7 @@ class ProgramadorPcTest {
         p.rearmarAlIniciar(); runCurrent()
         assertEquals(listOf("Se te pasó: llamar a mamá"), avisos)
         advanceTimeBy(400_001); runCurrent()
-        assertEquals(listOf("Se te pasó: llamar a mamá", "más tarde"), avisos)
+        assertEquals(listOf("Se te pasó: llamar a mamá", "Recordatorio: más tarde"), avisos)
     }
 
     /** Al suspender el PC, la espera se detiene pero el reloj sigue: al despertar debe sonar sin esperar de más. */
@@ -54,6 +54,6 @@ class ProgramadorPcTest {
         advanceTimeBy(5 * 60_000L); runCurrent()
         suspendido = 50 * 60_000L          // el PC durmió 50 minutos
         advanceTimeBy(6 * 60_000L); runCurrent()  // ya son las 61 min en el reloj
-        assertEquals(listOf("reunión"), avisos)
+        assertEquals(listOf("Recordatorio: reunión"), avisos)
     }
 }
