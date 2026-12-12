@@ -1,5 +1,6 @@
 package com.fenixasistente.app.herramientas
 
+import com.fenixasistente.app.idioma.Idioma
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
@@ -99,11 +100,24 @@ class ClienteRed(private val base: String? = null, timeoutSeg: Long = 8) {
 /** Frases que piden otra cosa aunque nombren el clima o las noticias («Anota que mañana veo las noticias»). */
 private val OTRA_ORDEN = Regex("""\b(anota|apunta|recuerd\w*|alarma|mensaje|whatsapp|escrib\w*|llam\w*|dile|marca\w*)\b""")
 internal val PIDE_CLIMA = Regex("""\b(clima|temperatura|pronostico|va a llover|llovera|que tiempo hace)\b""")
+/** Lo mismo que [PIDE_CLIMA] en cada idioma (texto sin tildes). */
+internal val PIDE_CLIMA_POR = mapOf(
+    Idioma.ES to PIDE_CLIMA,
+    Idioma.EN to Regex("""\b(weather|temperature|forecast|going to rain|will it rain|is it raining|how hot|how cold)\b"""),
+    Idioma.FR to Regex("""\b(meteo|quel temps|temps qu il fait|temperature|previsions?|pleuvoir|va pleuvoir)\b"""),
+    Idioma.IT to Regex("""\b(meteo|che tempo|tempo fa|temperatura|previsioni|piovera|piovere)\b"""),
+)
 /** «¿A qué temperatura hierve el agua?», «pronóstico del partido»: no es el clima. */
 private val NO_ES_CLIMA = Regex("""\b(agua|hierve|cuerpo|corporal|horno|nevera|motor|fiebre|partido)\b""")
 /** «en Bogotá», «en Santa Marta», «en San José del Guaviare»: palabras con mayúscula tras «en» (corta en «hoy», «,»…). */
 private val CIUDAD = Regex("""\b[Ee]n\s+(\p{Lu}\p{L}*(?:\s+(?:(?:de|del|la|las|los)\s+)?\p{Lu}\p{L}*)*)""")
 internal val PIDE_NOTICIAS = Regex("""\b(noticias?|titulares)\b""")
+internal val PIDE_NOTICIAS_POR = mapOf(
+    Idioma.ES to PIDE_NOTICIAS,
+    Idioma.EN to Regex("""\b(news|headlines)\b"""),
+    Idioma.FR to Regex("""\b(nouvelles|actualites|actus|infos|gros titres)\b"""),
+    Idioma.IT to Regex("""\b(notizie|notizia|titoli|telegiornale)\b"""),
+)
 private val TEMA = Regex("""\b(?:noticias?|titulares)\s+(?:sobre|de|del|acerca\s+de)\s+(.+?)[.?!]*$""", RegexOption.IGNORE_CASE)
 private val SIN_TEMA = setOf(
     "hoy", "ahora", "ultima hora", "el dia", "dia", "la manana", "esta manana", "la tarde", "esta tarde", "la noche",

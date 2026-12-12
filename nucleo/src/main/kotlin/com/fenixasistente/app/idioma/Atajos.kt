@@ -15,3 +15,7 @@ fun <T : Any> coincidir(texto: String, idiomas: Set<Idioma>, porIdioma: Map<Idio
     }
     return valor?.let { it to cuales }
 }
+
+/** Un mapa idioma → atajo a partir de una función que recibe el idioma (para [coincidir]). */
+fun <T : Any> porIdioma(f: (String, Idioma) -> T?): Map<Idioma, (String) -> T?> =
+    Idioma.entries.associateWith { i -> { t: String -> f(t, i) } }
