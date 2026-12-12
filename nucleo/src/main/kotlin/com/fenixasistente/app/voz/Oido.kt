@@ -1,8 +1,10 @@
 package com.fenixasistente.app.voz
 
+import com.fenixasistente.app.idioma.Idioma
 
 sealed interface ResultadoOido {
-    data class Texto(val texto: String) : ResultadoOido
+    /** @param idioma el que detectó el reconocimiento de voz, si lo sabe. */
+    data class Texto(val texto: String, val idioma: Idioma? = null) : ResultadoOido
     data object Silencio : ResultadoOido
     data class Error(val mensaje: String) : ResultadoOido
 }

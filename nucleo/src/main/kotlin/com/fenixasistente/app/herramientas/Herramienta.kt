@@ -1,5 +1,6 @@
 package com.fenixasistente.app.herramientas
 
+import com.fenixasistente.app.idioma.Idioma
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -21,10 +22,19 @@ interface Herramienta {
      * devuelve los argumentos; si no, null y decide el modelo.
      */
     fun atajo(texto: String): JsonObject? = null
+    /**
+     * Como [atajo], en los idiomas de [idiomas]: devuelve los argumentos y en qué idiomas coincidió la orden.
+     * Por defecto, el atajo en español.
+     */
+    fun atajoEn(texto: String, idiomas: Set<Idioma>): Atajo? =
+        if (Idioma.ES in idiomas) atajo(texto)?.let { Atajo(it, setOf(Idioma.ES)) } else null
     /** Frase corta que se dice antes de ejecutar algo lento (p. ej. «Revisando tus archivos.»); null = nada. */
     fun aviso(args: JsonObject): String? = null
     suspend fun ejecutar(args: JsonObject): ResultadoHerramienta
 }
+
+/** Un atajo que coincidió: sus argumentos y los idiomas en que la orden vale. */
+data class Atajo(val args: JsonObject, val idiomas: Set<Idioma>)
 
 /** Una acción hacia fuera (llamar, enviar, borrar) que espera el «sí» del usuario. */
 data class AccionPendiente(val resumen: String, val lectura: String, val ejecutar: suspend () -> String)
