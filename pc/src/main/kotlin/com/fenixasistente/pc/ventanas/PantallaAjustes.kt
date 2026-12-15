@@ -66,7 +66,7 @@ fun PantallaAjustes(
         SiNo("Responder en voz alta", ajustes.responderEnVoz) { cambiar(ajustes.copy(responderEnVoz = it)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Atajo de teclado", color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Boton("Crear atajo Super+F", crearAtajo, Colores.primario)
+            Boton("Crear atajos Super+F y Super+J", crearAtajo, Colores.primario)
         }
         avisoAtajo?.let { Text(it, color = Colores.suave, fontSize = 12.sp) }
         Text("Modelo: $estadoModelo", color = Colores.suave, fontSize = 12.sp)

@@ -70,6 +70,8 @@ import com.fenixasistente.pc.ajustes.guardar
 import com.fenixasistente.pc.datos.AlmacenJson
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
 import com.fenixasistente.pc.correo.CarteroSmtp
+import com.fenixasistente.pc.ventanas.ControlVentanas
+import com.fenixasistente.pc.ventanas.VentanaGrande
 import com.fenixasistente.pc.correo.HerramientaEscribirCorreo
 import com.fenixasistente.pc.correo.LlaveroGnome
 import com.fenixasistente.pc.herramientas.NotificadorGnome
@@ -177,19 +179,21 @@ fun main() {
     val comandos = ComandosReales()
     val almacen = AlmacenJson(File(Rutas.datos, "datos.json"))
     val red = ClienteRed()
-    // El globo se abre solo cuando suena un recordatorio.
-    val abierto = MutableStateFlow(false)
+    lateinit var conversador: Conversador
+    // El globo se abre solo al tocar la bolita; Super+J abre la pantalla grande.
+    // Super+F: si ya escucha, deja de escuchar; si no (o si está hablando), se calla y escucha.
+    val ventanas = ControlVentanas(hablar = {
+        if (conversador.estado.value.escuchando) conversador.microfono() else conversador.inicioRapido()
+    })
     // true mientras se toma la foto de la pantalla: la bolita y el globo se esconden.
     val oculto = MutableStateFlow(false)
     val modoPantalla = ModoPantalla(alcance)
-    lateinit var conversador: Conversador
     // Fénix responde en el idioma en que se le habla (español, italiano, francés o inglés).
     val idioma = IdiomaActual(Idioma.entries.toSet())
     val notificadorGnome = NotificadorGnome(comandos, alcance)
     val programador = ProgramadorPc(almacen.recordatorios, { titulo, texto ->
         notificadorGnome.avisar(titulo, texto)
         conversador.anunciar(texto)
-        abierto.value = true
     }, alcance, idioma)
     val casa = File(System.getProperty("user.home"))
     val zonasArchivos: suspend () -> Zonas = { Zonas(casa, leerCarpetasUsuario(comandos, casa)) }
@@ -259,7 +263,7 @@ fun main() {
         idioma = idioma,
     )
     alcance.launch { programador.rearmarAlIniciar() }
-    // «Fénix, despierta»: pitido, globo abierto y a escuchar.
+    // «Fénix, despierta»: pitido y a escuchar (el globo no se abre: solo con la bolita).
     val carpetaVosk = ModeloVosk.carpetaModelo(Rutas.vosk)
     if (estadoVoz.frase && carpetaVosk != null) {
         val registroVosk = registroEnArchivo(File(Rutas.datos, "vosk.log"))
@@ -268,20 +272,15 @@ fun main() {
         )
         ControlEscucha(detector, ajustes, { true }, conversador.ocupado, alcance) {
             sonarTono(tono())
-            abierto.value = true
+            ventanas.despertado()
             conversador.activadoPorVoz()
         }
     }
-    // Atajo Super+F: si ya escucha, deja de escuchar; si no (o si está hablando), se calla y escucha.
+    // Atajos de GNOME: Super+F (hablar) y Super+J (pantalla grande).
     val buzon = Buzon(Rutas.buzon, alcance)
-    alcance.launch {
-        buzon.ordenes.collect { orden ->
-            if (orden != "hablar") return@collect
-            if (conversador.estado.value.escuchando) conversador.microfono()
-            else { abierto.value = true; conversador.inicioRapido() }
-        }
-    }
+    alcance.launch { buzon.ordenes.collect(ventanas::orden) }
     val pantalla: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    val pantallaEntera: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
     val inicio = Point(pantalla.x + pantalla.width - LADO_BOLITA - MARGEN, pantalla.y + pantalla.height - LADO_BOLITA - MARGEN)
 
     application {
@@ -289,11 +288,12 @@ fun main() {
         val progreso by gestor.progreso.collectAsState()
         val bajando by gestor.bajando.collectAsState()
         val estadoMotor by motor.estado.collectAsState()
-        val globoAbierto by abierto.collectAsState()
+        val globoAbierto by ventanas.globo.collectAsState()
+        val grandeAbierta by ventanas.grande.collectAsState()
         val escondido by oculto.collectAsState()
         val mirando by modoPantalla.activo.collectAsState()
         // Cerrar el globo apaga el modo pantalla (abierto sigue en true mientras solo se esconde para la foto).
-        LaunchedEffect(globoAbierto) { if (!globoAbierto) modoPantalla.apagar() }
+        LaunchedEffect(globoAbierto, grandeAbierta) { if (!globoAbierto && !grandeAbierta) modoPantalla.apagar() }
         val misAjustes by ajustes.collectAsState()
         var verAjustes by remember { mutableStateOf(false) }
         var avisoAtajo by remember { mutableStateOf<String?>(null) }
@@ -302,12 +302,22 @@ fun main() {
         VentanaBolita(
             inicio = inicio,
             estado = estadoBolita(chat),
-            alTocar = { abierto.value = !abierto.value },
+            alTocar = ventanas::tocarBolita,
             alMover = { bolita = it },
             alCerrar = ::salir,
-            visible = !escondido,
+            // Con la pantalla grande abierta, su orbe ocupa el lugar de la bolita.
+            visible = !escondido && !grandeAbierta,
         )
-        VentanaGlobo(globoAbierto && !escondido, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = { abierto.value = false }) {
+        VentanaGrande(
+            visible = grandeAbierta && !escondido,
+            area = pantallaEntera,
+            estado = chat,
+            hablar = conversador::microfono,
+            confirmar = conversador::confirmar,
+            cancelar = conversador::cancelar,
+            cerrar = ventanas::cerrarGrande,
+        )
+        VentanaGlobo(globoAbierto && !escondido, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = ventanas::cerrarGlobo) {
             if (verAjustes) {
                 PantallaAjustes(
                     misAjustes,
@@ -323,7 +333,7 @@ fun main() {
                     crearAtajo = {
                         avisoAtajo = "Creando el atajo…"
                         alcance.launch {
-                            avisoAtajo = if (crearAtajo(comandos)) "Listo: Super+F para hablarme." else "No pude crear el atajo en GNOME."
+                            avisoAtajo = if (crearAtajo(comandos)) "Listo: Super+F para hablarme y Super+J para la pantalla grande." else "No pude crear el atajo en GNOME."
                         }
                     },
                     avisoAtajo = avisoAtajo,
@@ -336,7 +346,7 @@ fun main() {
                     enviar = conversador::enviarTexto,
                     confirmar = conversador::confirmar,
                     cancelar = conversador::cancelar,
-                    cerrar = { abierto.value = false },
+                    cerrar = ventanas::cerrarGlobo,
                     abrirAjustes = { verAjustes = true },
                     microfono = conversador::microfono,
                     mirando = mirando,

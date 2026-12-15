@@ -27,11 +27,28 @@ class AtajoGnomeTest {
         }
         assertTrue(crearAtajo(conOk))
         val sets = llamadas.filter { it[1] == "set" }
-        assertTrue(sets.toString(), sets.any { it == listOf("gsettings", "set", esquema, "custom-keybindings", "['$RUTA_ATAJO']") })
+        assertTrue(sets.toString(), sets.any { it == listOf("gsettings", "set", esquema, "custom-keybindings", "['$RUTA_ATAJO', '$RUTA_ATAJO_GRANDE']") })
         val propio = "$esquema.custom-keybinding:$RUTA_ATAJO"
         assertTrue(sets.any { it == listOf("gsettings", "set", propio, "binding", "<Super>f") })
         assertTrue(sets.any { it == listOf("gsettings", "set", propio, "name", "Hablar con Fénix") })
         assertTrue(sets.any { it == listOf("gsettings", "set", propio, "command", COMANDO_ATAJO) })
+    }
+
+    @Test fun creaElAtajoDeLaPantallaGrande() = runBlocking {
+        val llamadas = mutableListOf<List<String>>()
+        val conOk = object : Comandos {
+            override suspend fun correr(vararg args: String): Salida {
+                llamadas += args.toList()
+                return if (args[1] == "get") ok("['/otro/']") else ok()
+            }
+        }
+        assertTrue(crearAtajo(conOk))
+        val propio = "$esquema.custom-keybinding:$RUTA_ATAJO_GRANDE"
+        assertTrue(llamadas.any { it == listOf("gsettings", "set", propio, "binding", "<Super>j") })
+        assertTrue(llamadas.any { it == listOf("gsettings", "set", propio, "name", "Pantalla grande de Fénix") })
+        val comando = llamadas.single { it.take(4) == listOf("gsettings", "set", propio, "command") }[4]
+        assertTrue(comando, comando.contains("fenix/grande"))
+        assertTrue(llamadas.any { it == listOf("gsettings", "set", esquema, "custom-keybindings", "['/otro/', '$RUTA_ATAJO', '$RUTA_ATAJO_GRANDE']") })
     }
 
     @Test fun sinGsettingsFalla() = runBlocking {

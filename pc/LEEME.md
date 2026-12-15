@@ -38,7 +38,7 @@ solo (unos segundos). En ⚙ puedes poner tu nombre, tu ciudad y «Abrir Fénix 
    esta?» → título y artista. Sin nada abierto: «No hay nada sonando.»
 6. **Calcular:** «cuánto es 15 por 23» → 345.
 7. **Recordatorio:** «recuérdame en 2 minutos mirar la estufa» → a los 2 minutos sale una notificación de GNOME y
-   el globo se abre con el aviso.
+   Fénix lo dice en voz alta y sale el aviso de GNOME (el globo ya no se abre solo).
 8. **Memoria:** «recuerda que mi color favorito es el azul» y luego «¿qué sabes de mí?».
 9. **Clima:** «¿qué clima hace en Cali?».
 10. **Una sola copia:** abre Fénix otra vez en otra terminal → dice «Fénix ya está abierto.» y no abre otra bolita.
@@ -68,10 +68,11 @@ pásame el error.
 
 1. **Micrófono 🎤:** abre el globo, toca 🎤 (se pone naranja) y di «sube el volumen» → lo escribe, lo hace y te lo
    dice en voz alta. Luego tienes 7 segundos para decirle otra cosa sin tocar nada.
-2. **«Fénix, despierta»** con el globo cerrado y sin música → suena un pitido, se abre el globo y escucha.
+2. **«Fénix, despierta»** con el globo cerrado y sin música → suena un pitido y escucha (el globo sigue cerrado: solo
+   se abre con un clic en la bolita).
    Repite con música sonando a volumen normal.
-3. **Atajo:** ⚙ → «Crear atajo Super+F» → «Listo: Super+F para hablarme.». Cierra el globo y aprieta Super+F →
-   se abre y escucha. Si aprietas Super+F mientras escucha, deja de escuchar.
+3. **Atajos:** ⚙ → «Crear atajos Super+F y Super+J» → «Listo: Super+F para hablarme y Super+J para la pantalla
+   grande.». Cierra el globo y aprieta Super+F → escucha sin abrir el globo. Si aprietas Super+F mientras escucha, deja de escuchar.
 4. **Callarlo:** hazle una pregunta larga («cuéntame un chiste largo») y, mientras habla, aprieta Super+F → se calla
    en el acto y te escucha. (Tocar 🎤 mientras habla solo lo calla.) «Fénix, despierta» no sirve para cortarlo:
    mientras conversa, Fénix no escucha la frase, para no oírse a sí mismo.
@@ -226,3 +227,17 @@ Qué probar (mándate el primero a ti mismo):
 - Alguien sin dirección guardada → «No sé el correo de …» y cómo enseñársela.
 
 Todavía no: leer, resumir, buscar ni borrar correos (siguiente parte de la etapa 7).
+
+## Pantalla grande (Super+J)
+
+El globo solo se abre con un clic en la bolita. Para ver a Fénix en grande, como en los videos de «Jarvis»:
+
+1. Si ya habías creado el atajo antes, vuelve a tocar ⚙ → «Crear atajos Super+F y Super+J» (crea el nuevo).
+2. Aprieta **Super+J** → la pantalla se oscurece con el orbe de fuego al centro, la hora arriba a la derecha y
+   «F É N I X · EN LÍNEA» arriba a la izquierda. La bolita de la esquina se esconde mientras tanto.
+3. Clic en el orbe y habla → el orbe cambia (escuchando, pensando, hablando); abajo sale lo que dijiste y lo que
+   respondió.
+4. Pídele algo que necesite tu «sí» (un correo, mover archivos) → la tarjeta sale bajo el orbe con «Sí, hazlo» y «No».
+5. **Esc** o **Super+J** otra vez → se cierra y vuelve la bolita.
+
+Si Super+J ya lo usa otra cosa en tu GNOME, cámbialo en Configuración → Teclado → Atajos personalizados.
