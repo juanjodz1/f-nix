@@ -22,10 +22,14 @@ dependencies {
     runtimeOnly(libs.slf4j.nop)
     // Leer resultados de búsqueda y el texto de las páginas (etapa 4).
     implementation(libs.jsoup)
+    // Enviar correo por el SMTP de Gmail (etapa 7).
+    implementation(libs.angus.mail)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    // Servidor de correo de mentira para probar el envío sin internet.
+    testImplementation(libs.greenmail)
 }
 
 compose.desktop {

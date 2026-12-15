@@ -206,3 +206,23 @@ Si falta la voz de un idioma, Fénix contesta con la voz española y te lo dice 
 
 Lo que sigue en español: la ventana (botones, ajustes, la línea de estado) y la palabra para despertarlo, «Fénix».
 Los recordatorios suenan en el idioma del momento («Reminder: comprar pan»), pero el texto va tal cual lo dictaste.
+
+## Etapa 7 · Correo (primera parte: escribir y enviar)
+
+Como en los videos de «Jarvis»: le pides un correo y Fénix lo redacta, te lo muestra y solo lo envía si dices «sí».
+
+1. Una sola vez, en tu cuenta de Google: activa la verificación en dos pasos y crea una **contraseña de aplicación**
+   en https://myaccount.google.com/apppasswords (16 letras; no es tu contraseña normal).
+2. En una terminal: `fish ~/f-nix/pc/configurar-gmail.fish`. Te pide tu dirección y esa contraseña y las guarda en el
+   llavero de GNOME (no en archivos). **Nunca la pegues en un chat.**
+3. Enséñale direcciones: «Fénix, recuerda que el correo de mi jefe es nombre@empresa.com».
+
+Qué probar (mándate el primero a ti mismo):
+- «Escríbeme un correo a mí diciendo hola» (antes: «recuerda que mi correo es …») → el globo muestra Para, Asunto y el
+  texto; Fénix lee a quién va y pregunta «¿Lo envío?». Di «sí» → «Enviado.» y te llega el correo.
+- Responde «no» → no se envía nada.
+- «Escríbele a mi jefe que hoy no puedo ir porque estoy enfermo» → usa la dirección que le enseñaste.
+- Una dirección que no conoce → la tarjeta dice «⚠ Dirección nueva: revísala».
+- Alguien sin dirección guardada → «No sé el correo de …» y cómo enseñársela.
+
+Todavía no: leer, resumir, buscar ni borrar correos (siguiente parte de la etapa 7).

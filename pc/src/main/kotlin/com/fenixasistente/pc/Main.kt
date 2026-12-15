@@ -69,6 +69,9 @@ import com.fenixasistente.pc.ajustes.cargar
 import com.fenixasistente.pc.ajustes.guardar
 import com.fenixasistente.pc.datos.AlmacenJson
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
+import com.fenixasistente.pc.correo.CarteroSmtp
+import com.fenixasistente.pc.correo.HerramientaEscribirCorreo
+import com.fenixasistente.pc.correo.LlaveroGnome
 import com.fenixasistente.pc.herramientas.NotificadorGnome
 import com.fenixasistente.pc.herramientas.ProgramadorPc
 import com.fenixasistente.pc.herramientas.HerramientaMusica
@@ -206,6 +209,8 @@ fun main() {
         HerramientaVerRecordatorios(almacen.recordatorios, idioma),
         HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }, idioma = idioma),
         HerramientaNoticias(red, idioma),
+        // Correo (etapa 7): la dirección y la contraseña de aplicación salen del llavero de GNOME.
+        HerramientaEscribirCorreo(LlaveroGnome(comandos), CarteroSmtp(), { almacen.datos.todos().map { it.texto } }, idioma),
         // Archivos (etapa 5): antes de abrir_busqueda, porque «busca repetidos» es para revisar carpetas.
         HerramientaEscanear(zonasArchivos, ejecutorArchivos, idioma = idioma),
         HerramientaOrganizar(zonasArchivos, ejecutorArchivos, idioma),
