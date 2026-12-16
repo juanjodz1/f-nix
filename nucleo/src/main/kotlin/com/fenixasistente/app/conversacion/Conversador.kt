@@ -216,7 +216,7 @@ class Conversador(
         _estado.update { it.copy(confirmacion = a) }
         decirYMostrar(a.lectura)
         _estado.update { it.copy(escuchando = true, estado = idioma.t("¿confirmas?", "confermi?", "tu confirmes ?", "confirm?")) }
-        val r = oido.escuchar(ESPERA_CONFIRMACION_MS)
+        val r = oido.escucharEn(ESPERA_CONFIRMACION_MS, idioma.valor)
         _estado.update { it.copy(escuchando = false) }
         if (r is ResultadoOido.Texto) agregar(true, r.texto)
         val tomada = tomarConfirmacion() ?: return

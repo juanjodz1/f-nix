@@ -13,5 +13,10 @@ sealed interface ResultadoOido {
 interface Oido {
     /** Si en [maxSilencioMs] no empieza a hablar nadie, devuelve [ResultadoOido.Silencio]. */
     suspend fun escuchar(maxSilencioMs: Long): ResultadoOido
+    /**
+     * Como [escuchar], pero sin adivinar el idioma: para la respuesta a una pregunta (un «sí» corto se confunde con
+     * el «see» inglés). Quien no distingue idiomas escucha como siempre.
+     */
+    suspend fun escucharEn(maxSilencioMs: Long, idioma: Idioma): ResultadoOido = escuchar(maxSilencioMs)
     fun cancelar()
 }

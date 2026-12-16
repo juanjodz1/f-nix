@@ -88,6 +88,13 @@ class OidoWhisperTest {
         assertEquals("true", campo(c, "no_language_probabilities"))
     }
 
+    /** Para la respuesta a una pregunta: un «sí» corto no debe salir «See» por adivinar el idioma. */
+    @Test fun escucharEnFuerzaElIdioma() = runBlocking {
+        respuesta = "{\"text\":\" Sí.\"}"
+        assertEquals(ResultadoOido.Texto("Sí.", Idioma.ES), oido(microfono(frase), todos(Idioma.EN)).escucharEn(5000, Idioma.ES))
+        assertEquals("es", campo(cuerpos.single(), "language"))
+    }
+
     @Test fun idiomaFueraDeLosCuatroVuelveATranscribir() = runBlocking {
         respuestas += "{\"text\":\" ola que tal\",\"language\":\"portuguese\"}"
         respuesta = "{\"text\":\" hola qué tal\"}"

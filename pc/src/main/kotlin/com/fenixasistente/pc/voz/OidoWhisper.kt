@@ -85,7 +85,12 @@ class OidoWhisper(
     @Volatile private var llamada: Call? = null
     @Volatile private var cancelado = false
 
-    override suspend fun escuchar(maxSilencioMs: Long): ResultadoOido = coroutineScope {
+    override suspend fun escuchar(maxSilencioMs: Long): ResultadoOido = escucharFrase(maxSilencioMs, null)
+
+    override suspend fun escucharEn(maxSilencioMs: Long, idioma: Idioma): ResultadoOido = escucharFrase(maxSilencioMs, idioma)
+
+    /** Con [forzado], whisper transcribe en ese idioma sin detectarlo. */
+    private suspend fun escucharFrase(maxSilencioMs: Long, forzado: Idioma?): ResultadoOido = coroutineScope {
         cancelado = false
         val c = microfono.abrir() ?: return@coroutineScope ResultadoOido.Error(MENSAJE_SIN_MICROFONO)
         canal = c
@@ -107,13 +112,17 @@ class OidoWhisper(
             Grabacion.Fallo -> ResultadoOido.Error(MENSAJE_SIN_MICROFONO)
             is Grabacion.Frase -> {
                 val p = puerto.await() ?: return@coroutineScope ResultadoOido.Error(MENSAJE_SIN_WHISPER)
-                transcribir(p, grabacion.muestras)
+                transcribir(p, grabacion.muestras, forzado)
             }
         }
     }
 
-    private suspend fun transcribir(puerto: Int, muestras: ShortArray): ResultadoOido = withContext(Dispatchers.IO) {
+    private suspend fun transcribir(puerto: Int, muestras: ShortArray, forzado: Idioma?): ResultadoOido = withContext(Dispatchers.IO) {
         try {
+            if (forzado != null) {
+                val (texto, _) = pedir(puerto, muestras, forzado.codigo, detectar = false) ?: return@withContext fallo
+                return@withContext resultado(texto, forzado)
+            }
             if (!idioma.multilingue) {
                 val (texto, _) = pedir(puerto, muestras, "es", detectar = false) ?: return@withContext fallo
                 return@withContext resultado(texto, null)

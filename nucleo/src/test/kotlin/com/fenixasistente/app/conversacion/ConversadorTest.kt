@@ -289,6 +289,20 @@ class ConversadorSinModeloTest {
     }
 
     @Test
+    fun laConfirmacionSeEscuchaEnElIdiomaDeLaPregunta() = runTest(UnconfinedTestDispatcher()) {
+        val c = Contador(); val pedidos = mutableListOf<Idioma?>()
+        val oido = object : Oido {
+            override suspend fun escuchar(maxSilencioMs: Long): ResultadoOido { pedidos += null; return ResultadoOido.Texto("See.") }
+            override suspend fun escucharEn(maxSilencioMs: Long, idioma: Idioma): ResultadoOido { pedidos += idioma; return ResultadoOido.Texto("sí") }
+            override fun cancelar() {}
+        }
+        val vm = conConfirmacion(oido, VozFalsa(), this, c, todos(Idioma.ES))
+        vm.enviarTexto("borra la nota 1"); advanceUntilIdle()
+        assertEquals(listOf<Idioma?>(Idioma.ES), pedidos)
+        assertEquals(1, c.veces)
+    }
+
+    @Test
     fun microfonoDuranteConfirmacionLlamaAlCancelar() = runTest(UnconfinedTestDispatcher()) {
         var canceladas = 0; var hechas = 0
         val oido = object : Oido {
