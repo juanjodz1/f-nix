@@ -70,7 +70,7 @@ class HerramientaEscritorio(
             is Paso.Permiso -> { control.pausarEscucha(); ResultadoHerramienta.Confirmar(accion(t, p)) }
             is Paso.Falla -> { control.cerrar(t.soltar); ResultadoHerramienta.Error(p.mensaje) }
             null -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(parado()) }
-            else -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(frase(p), externo = p is Paso.Fin) }
+            else -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(frase(p)) }
         }
     }
 

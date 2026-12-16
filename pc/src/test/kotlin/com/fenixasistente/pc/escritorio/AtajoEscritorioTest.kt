@@ -20,6 +20,16 @@ class AtajoEscritorioTest {
         for ((i, frases) in si) for (f in frases) assertEquals(f, f.removePrefix("Fénix, "), tarea(f, i))
     }
 
+    @Test fun conPosesivoOComa() {
+        mapOf(
+            Idioma.ES to listOf("Usa mi escritorio para abrir la calculadora.", "usa mi PC para abrir los ajustes",
+                "usa el escritorio, para abrir la calculadora"),
+            Idioma.IT to listOf("usa il mio computer per aprire la calcolatrice"),
+            Idioma.FR to listOf("utilise mon ordinateur pour ouvrir la calculatrice"),
+            Idioma.EN to listOf("use my computer to open the calculator", "use my desktop to open files"),
+        ).forEach { (i, frases) -> frases.forEach { assertEquals(it, it, tarea(it, i)) } }
+    }
+
     @Test fun noRobaOtrasOrdenes() {
         val no = mapOf(
             Idioma.ES to listOf("abre el escritorio", "muestra el escritorio", "apaga el PC", "reinicia el computador",

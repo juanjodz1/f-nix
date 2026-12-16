@@ -51,7 +51,7 @@ class HerramientaNavegador(
         return when (val p = agente.empezar(tarea)) {
             is Paso.Permiso -> ResultadoHerramienta.Confirmar(accion(agente, p))
             is Paso.Falla -> ResultadoHerramienta.Error(p.mensaje)
-            else -> ResultadoHerramienta.Ok(frase(p), externo = p is Paso.Fin)
+            else -> ResultadoHerramienta.Ok(frase(p))
         }
     }
 
