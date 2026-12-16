@@ -81,6 +81,19 @@ import com.fenixasistente.pc.correo.HerramientaEscribirCorreo
 import com.fenixasistente.pc.correo.LlaveroGnome
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.fenixasistente.pc.navegador.AgenteNavegador
+import com.fenixasistente.pc.navegador.AgenteClaude
+import com.fenixasistente.pc.escritorio.BusEscritorioReal
+import com.fenixasistente.pc.escritorio.ControlEscritorio
+import com.fenixasistente.pc.escritorio.Escena
+import com.fenixasistente.pc.escritorio.EscritorioGnome
+import com.fenixasistente.pc.escritorio.FRASE_PARA
+import com.fenixasistente.pc.escritorio.GRAMATICA_PARA
+import com.fenixasistente.pc.escritorio.HerramientaEscritorio
+import com.fenixasistente.pc.escritorio.PortalEscritorio
+import com.fenixasistente.pc.escritorio.PortapapelesWayland
+import com.fenixasistente.pc.escritorio.TareaEscritorio
+import com.fenixasistente.pc.ventanas.VentanaBarra
+import com.fenixasistente.pc.ventanas.rectBarra
 import com.fenixasistente.pc.navegador.HerramientaNavegador
 import com.fenixasistente.pc.navegador.NavegadorPlaywright
 import com.fenixasistente.pc.correo.redactarCorreo
@@ -156,6 +169,26 @@ fun registroEnArchivo(archivo: File): (String) -> Unit = { linea ->
 /** Qué decir en los ajustes sobre la voz. */
 fun textoEstadoVoz(e: EstadoVoz): String = e.falta ?: "lista"
 
+/**
+ * Lo que se ve mientras Fénix maneja el PC: la barra (con su paso), las ventanas de Fénix escondidas y el detector de
+ * «Fénix, para» encendido. [detectorPara] es null sin modelo de Vosk: entonces solo se para con la barra.
+ */
+class EscenaMain(private val detectorPara: () -> DetectorPc?) : Escena {
+    /** null: barra oculta; si no, el paso que muestra. */
+    val barra = MutableStateFlow<Int?>(null)
+    /** true mientras se toma una foto de la pantalla (la barra no debe salir en ella). */
+    val barraOculta = MutableStateFlow(false)
+    /** true durante una tarea: bolita, globo y pantalla grande se esconden. */
+    val activo = MutableStateFlow(false)
+    override fun mostrarBarra(paso: Int) { barra.value = paso }
+    override fun ocultarBarra() { barra.value = null }
+    override fun esconderFenix(si: Boolean) { activo.value = si }
+    override fun escucharPara(si: Boolean) {
+        val d = detectorPara() ?: return
+        if (si) d.empezar() else d.parar()
+    }
+}
+
 fun main() {
     // Sin esto JNA le pasa «fénix» a Vosk con la codificación del sistema y Vosk no reconoce la frase.
     System.setProperty("jna.encoding", "UTF-8")
@@ -220,10 +253,27 @@ fun main() {
     // Navegador con Claude: un solo Chromium, que se abre con la primera tarea y se cierra al salir.
     val navegador = NavegadorPlaywright()
     val notasLeidas = NotasLeidas()
+    val pantallaEntera: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
+    // Escritorio con Claude: una sesión a la vez, con barra arriba y «Fénix, para».
+    var detectorPara: DetectorPc? = null
+    val escena = EscenaMain { detectorPara }
+    val controlEscritorio = ControlEscritorio(escena)
+    val capturaPortal = CapturaPortal(BusPortalReal::abrir)
     val herramientas = listOf(
         // Primero: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
         HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
             AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
+        },
+        // «Usa el escritorio para…»: el ratón y el teclado de verdad, con el permiso de GNOME.
+        HerramientaEscritorio(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }, controlEscritorio) { clave, modelo ->
+            val control = PortalEscritorio({ BusEscritorioReal() }, File(Rutas.datos, "escritorio-permiso"))
+            val pc = EscritorioGnome(
+                control, capturaPortal, PortapapelesWayland(comandos), idioma,
+                rectBarra = { rectBarra(pantallaEntera.width) },
+                esconderBarraMientras = { tomar -> esconderMientras(escena.barraOculta, 100) { tomar() } },
+                alActuar = controlEscritorio::accion,
+            )
+            TareaEscritorio(control, AgenteClaude(AnthropicOkHttpClient.builder().apiKey(clave).build(), pc, modelo, idioma), pc::soltarTodo)
         },
         HerramientaVolumen(comandos, idioma),
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos, idioma),
@@ -254,7 +304,7 @@ fun main() {
         HerramientaBuscarWeb(idioma, Buscador(cliente)::buscar),
         // Va última: con el modo pantalla activo toma cualquier frase, así que los atajos de las demás van antes.
         HerramientaPantalla(
-            CapturaPortal(BusPortalReal::abrir),
+            capturaPortal,
             ver = { pregunta, png -> motor.verImagen(pregunta, png) },
             esconder = { tomar -> esconderMientras(oculto) { tomar() } },
             modo = modoPantalla,
@@ -302,12 +352,18 @@ fun main() {
             ventanas.despertado()
             conversador.activadoPorVoz()
         }
+        // «Fénix, para»: solo escucha mientras Fénix maneja el PC (lo enciende y apaga la escena).
+        val para = DetectorPc(
+            microfono, FabricaVosk(carpetaVosk, registroVosk, GRAMATICA_PARA), { ajustes.value.sensibilidad }, alcance,
+            registro = registroVosk, frase = FRASE_PARA,
+        )
+        detectorPara = para
+        alcance.launch { para.detecciones.collect { controlEscritorio.parar() } }
     }
     // Atajos de GNOME: Super+F (hablar) y Super+J (pantalla grande).
     val buzon = Buzon(Rutas.buzon, alcance)
     alcance.launch { buzon.ordenes.collect(ventanas::orden) }
     val pantalla: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-    val pantallaEntera: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
     val inicio = Point(pantalla.x + pantalla.width - LADO_BOLITA - MARGEN, pantalla.y + pantalla.height - LADO_BOLITA - MARGEN)
 
     application {
@@ -319,12 +375,17 @@ fun main() {
         val grandeAbierta by ventanas.grande.collectAsState()
         val escondido by oculto.collectAsState()
         val mirando by modoPantalla.activo.collectAsState()
+        val pasoBarra by escena.barra.collectAsState()
+        val barraOculta by escena.barraOculta.collectAsState()
+        val usandoPc by escena.activo.collectAsState()
+        // Durante una tarea en el escritorio, las ventanas de Fénix no estorban ni salen en las fotos.
+        val fuera = escondido || usandoPc
         // Cerrar el globo apaga el modo pantalla (abierto sigue en true mientras solo se esconde para la foto).
         LaunchedEffect(globoAbierto, grandeAbierta) { if (!globoAbierto && !grandeAbierta) modoPantalla.apagar() }
         val misAjustes by ajustes.collectAsState()
         var verAjustes by remember { mutableStateOf(false) }
         var avisoAtajo by remember { mutableStateOf<String?>(null) }
-        fun salir() { runCatching { navegador.cerrar() }; motor.liberar(); whisper.liberar(); buzon.cerrar(); instancia.close(); exitApplication() }
+        fun salir() { controlEscritorio.cerrarAlSalir(); runCatching { navegador.cerrar() }; motor.liberar(); whisper.liberar(); buzon.cerrar(); instancia.close(); exitApplication() }
         var bolita by remember { mutableStateOf(Rectangle(inicio.x, inicio.y, LADO_BOLITA, LADO_BOLITA)) }
         VentanaBolita(
             inicio = inicio,
@@ -333,10 +394,17 @@ fun main() {
             alMover = { bolita = it },
             alCerrar = ::salir,
             // Con la pantalla grande abierta, su orbe ocupa el lugar de la bolita.
-            visible = !escondido && !grandeAbierta,
+            visible = !fuera && !grandeAbierta,
+        )
+        VentanaBarra(
+            visible = pasoBarra != null && !barraOculta,
+            paso = pasoBarra ?: 0,
+            idioma = idioma.valor,
+            area = rectBarra(pantallaEntera.width),
+            alTocar = controlEscritorio::parar,
         )
         VentanaGrande(
-            visible = grandeAbierta && !escondido,
+            visible = grandeAbierta && !fuera,
             area = pantallaEntera,
             estado = chat,
             hablar = conversador::microfono,
@@ -344,7 +412,7 @@ fun main() {
             cancelar = conversador::cancelar,
             cerrar = ventanas::cerrarGrande,
         )
-        VentanaGlobo(globoAbierto && !escondido, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = ventanas::cerrarGlobo) {
+        VentanaGlobo(globoAbierto && !fuera, posicionGlobo(bolita, TAMANO_GLOBO, pantalla), cerrar = ventanas::cerrarGlobo) {
             if (verAjustes) {
                 PantallaAjustes(
                     misAjustes,

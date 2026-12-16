@@ -292,3 +292,31 @@ Qué probar:
 
 Para usar otra carpeta: ⚙ → «Carpeta de Obsidian». Nada del vault viaja a la nube. Los recordatorios no están en
 Obsidian (siguen como antes).
+
+## Escritorio con Claude
+
+Como el navegador con Claude, pero en tu escritorio de verdad: Claude ve tu pantalla y mueve el ratón y el teclado de
+GNOME hasta terminar la tarea. Usa la misma clave y el mismo modelo que el navegador (⚙ → «Claude (navegador)»).
+
+1. Para escribir tildes, ñ y emoji: `sudo pacman -S wl-clipboard` (Fénix los pega por el portapapeles y luego te deja
+   el tuyo como estaba).
+2. Prueba el permiso sin gastar nada: `cd ~/f-nix; and ./gradlew :pc:probarControl`. GNOME pregunta si dejas
+   controlar el ratón y el teclado: marca **«Recordar»** y acepta. El ratón va al centro y luego arriba a la izquierda.
+   Desde ahí GNOME no vuelve a preguntar (el permiso queda en `~/.local/share/fenix/escritorio-permiso`).
+
+Qué probar:
+- «Usa el escritorio para abrir la calculadora y sumar 2 más 2» → dice «Voy al escritorio.», la bolita se esconde y
+  arriba aparece la barra «🔥 Fénix está usando el PC · paso N · di «Fénix, para»». Al final la barra se va, vuelve la
+  bolita y Fénix dice el resultado con el costo, p. ej. «(≈ US$ 0.20)».
+- «Hazlo en el PC: crea una carpeta llamada Pruebas en Documentos», «use the computer to open the settings».
+- Di **«Fénix, para»** (o haz clic en la barra) a mitad de tarea → suelta todo y dice «Paré.».
+- Algo delicado (borrar, la terminal, la configuración del sistema, enviar o pagar) → Fénix pregunta «¿Puedo hacer
+  esto: …?». Con «no» para ahí.
+- Si GNOME te muestra que alguien controla el PC y lo cortas desde ahí → «Cortaste el control desde GNOME; paré.»
+- Si niegas el permiso de GNOME → «Necesito tu permiso de GNOME para usar el ratón y el teclado.» (sin gastar nada).
+
+Qué viaja a la nube: la tarea que dijiste y fotos de tu pantalla en cada paso. Las fotos viven solo en memoria, nunca
+en el disco. Mientras Fénix trabaja, no toques el ratón ni el teclado.
+
+Costo: más que el navegador, porque cada paso manda una foto de la pantalla; una tarea sencilla con Opus suele costar
+de 10 a 50 centavos de dólar. Lo dice al final. El límite de gasto de console.anthropic.com es tu seguro.
