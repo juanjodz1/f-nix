@@ -53,6 +53,16 @@ class AsistenteTest {
         return motor.prompts[0].substringBefore("<|im_end|>")
     }
 
+    @Test fun promptDiceDondeFunciona() = runTest {
+        assertTrue(promptSistema("Ana").contains("que funciona dentro de su celular."))
+        val motor = MotorFalso("Hola.")
+        Asistente(motor, emptyList(), memoria = { emptyList() }, hayInternet = { true }, ahora = { ahora },
+            nombreUsuario = { "Juan" }, dispositivo = "su computador").turno("hola").toList()
+        val sistema = motor.prompts[0].substringBefore("<|im_end|>")
+        assertTrue(sistema, sistema.contains("Eres Fénix, el asistente de voz de Juan, que funciona dentro de su computador."))
+        assertFalse(sistema.contains("celular"))
+    }
+
     @Test fun promptUsaElNombre() = runTest {
         assertTrue(promptSistema("Ana").contains("Eres Fénix, el asistente de voz de Ana"))
     }

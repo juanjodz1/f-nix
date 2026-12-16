@@ -95,6 +95,19 @@ class PcIdiomasTest {
         )) assertEquals(f, f, atajoPantalla(f, i)?.texto("pregunta"))
     }
 
+    @Test fun pantallaConFrasesSueltas() {
+        for ((f, i) in listOf(
+            "look at my screen and tell me what you think" to Idioma.EN, "what do you think about this video?" to Idioma.EN,
+            "look at this" to Idioma.EN, "can you see my screen?" to Idioma.EN, "summarize this page" to Idioma.EN,
+            "regarde l'écran" to Idioma.FR, "qu'est-ce que tu penses de cette vidéo ?" to Idioma.FR, "regarde ça" to Idioma.FR,
+            "guarda lo schermo" to Idioma.IT, "cosa ne pensi di questo video?" to Idioma.IT, "guarda questo" to Idioma.IT,
+        )) assertEquals(f, f, atajoPantalla(f, i)?.texto("pregunta"))
+        for ((f, i) in listOf(
+            "turn up the screen brightness" to Idioma.EN, "lock the screen" to Idioma.EN, "play this video" to Idioma.EN,
+            "verrouille l'écran" to Idioma.FR, "blocca lo schermo" to Idioma.IT,
+        )) assertNull(f, atajoPantalla(f, i))
+    }
+
     @Test fun pantallaNoRobaFrasesNormales() {
         assertNull(atajoPantalla("what does the fox say", Idioma.EN))
         assertNull(atajoPantalla("explain quantum physics", Idioma.EN))

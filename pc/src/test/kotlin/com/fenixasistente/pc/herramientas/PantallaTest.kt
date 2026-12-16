@@ -47,7 +47,29 @@ class PantallaTest {
         }
     }
 
+    @Test fun atajoReconoceFrasesSueltas() {
+        // Las que Juan usó y Fénix no entendió (respondió que no podía ver la pantalla).
+        for (f in listOf(
+            "Mirame pantalla", "Mírame la pantalla", "¿Qué opinas sobre este video?", "mira esto", "Mírame esto",
+            "mira la pantalla y dime qué opinas", "¿Qué ves en la pantalla?", "resúmeme esta página",
+            "ayúdame con este ejercicio", "¿de qué trata este video?", "tradúceme lo que hay en la pantalla",
+            "lee lo que dice la pantalla", "¿Puedes ver mi pantalla?", "ve la pantalla",
+        )) {
+            assertEquals(f, f, atajoPantalla(f)?.texto("pregunta"))
+        }
+    }
+
     @Test fun atajoIgnoraOtrasCosas() {
+        for (f in listOf(
+            "abre la pantalla de ajustes", "sube el brillo de la pantalla", "apaga la pantalla", "bloquea la pantalla",
+            "toma una captura de pantalla", "cambia el fondo de pantalla", "pon el video en pantalla completa",
+            "anota este mensaje", "borra este correo", "pon este video de salsa", "busca este video en youtube",
+        )) {
+            assertNull(f, atajoPantalla(f))
+        }
+    }
+
+    @Test fun atajoIgnoraOtrasCosasDeAntes() {
         for (f in listOf("¿Qué hora es?", "pon música", "¿qué dice el clima?", "abre la pantalla de ajustes", "esto es todo")) {
             assertNull(f, atajoPantalla(f))
         }

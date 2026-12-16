@@ -239,6 +239,7 @@ fun main() {
     val asistente = Asistente(
         motor, herramientas = herramientas, memoria = { memoria.recientes() }, hayInternet = { true },
         nombreUsuario = { ajustes.value.nombre }, ciudad = { ajustes.value.ciudad }, idioma = idioma,
+        dispositivo = "su computador",
     )
     // Voz: whisper-server para oír, Piper para hablar, Vosk para «Fénix, despierta». Lo que falte, se avisa.
     val estadoVoz = revisarVoz(Rutas.voz)

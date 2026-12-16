@@ -41,6 +41,56 @@ private val PREGUNTA_PANTALLA_POR = mapOf(
             "|(leggi|guarda) (lo|il mio) schermo|spiegami (questo|quest errore|questo errore|cosa c e sul(lo)? (mio )?schermo))$",
     ),
 )
+/**
+ * Frases más sueltas («Mírame pantalla», «¿Qué opinas de este video?», «mira esto»): nombran la pantalla, o algo que se
+ * ve en ella («este video», «esta página»), con un verbo de mirar/leer/explicar/opinar. Las órdenes para controlar
+ * la pantalla (brillo, abrir, bloquear, captura, fondo…) quedan fuera: esas no son para mirarla.
+ */
+private class ReglasSueltas(val pantalla: Regex, val excluir: Regex, val verbo: Regex, val cosa: Regex, val esto: Regex) {
+    fun coincide(s: String) = !excluir.containsMatchIn(s) &&
+        (esto.matches(s) || ((pantalla.containsMatchIn(s) || cosa.containsMatchIn(s)) && verbo.containsMatchIn(s)))
+}
+
+private val SUELTAS = mapOf(
+    Idioma.ES to ReglasSueltas(
+        Regex("\\bpantalla\\b"),
+        Regex("\\b(abre|abrir|cierra|brillo|apag\\w*|enciende|prende|bloque\\w*|grab\\w*|comparte|compartir|captura|pantallazo" +
+            "|fondo|protector|resolucion|ajustes|configuracion|completa|pon|ponme|sube|subele|baja|bajale)\\b"),
+        Regex("\\b(mira\\w*|ve|ver|ves|veme|puedes|lee|leeme|lees|revisa\\w*|explica\\w*|resum\\w*|traduc\\w*|opinas|piensas" +
+            "|dime|ayuda\\w*|resuelv\\w*|corrig\\w*|analiza\\w*|trata|dice|hay|que)\\b"),
+        Regex("\\b(este|esta|ese|esa|estos|estas) (videos?|imagen|foto|pagina|web|error|codigo|texto|documento|correo|mensaje" +
+            "|ejercicios?|problema|grafico|tabla|pdf|articulo|archivo|meme|juego|partida|jugada)\\b"),
+        Regex("^(mira|mirame|ve|veme|lee|leeme|revisa|revisame|checa) (esto|eso|aqui|ahi)$"),
+    ),
+    Idioma.EN to ReglasSueltas(
+        Regex("\\bscreen\\b"),
+        Regex("\\b(brightness|turn|lock|record|share|screenshot|wallpaper|saver|resolution|settings|fullscreen|full|open|close" +
+            "|play|put)\\b"),
+        Regex("\\b(look|see|read|check|explain|summari[sz]e|translate|think|tell|help|solve|fix|analy[sz]e|what|whats)\\b"),
+        Regex("\\b(this|that) (videos?|image|picture|photo|page|website|error|code|text|document|email|message|exercise|problem" +
+            "|chart|table|pdf|article|file|meme|game|move)\\b"),
+        Regex("^(look at|read|check|see) (this|that)$"),
+    ),
+    Idioma.FR to ReglasSueltas(
+        Regex("\\becran\\b"),
+        Regex("\\b(luminosite|eteins|allume|verrouille|enregistre|partage|capture|fond|ouvre|ferme|plein|parametres|mets)\\b"),
+        Regex("\\b(regarde\\w*|vois|voir|lis|lire|explique\\w*|resume\\w*|tradui\\w*|penses|dis|aide\\w*|resous|corrige" +
+            "|analyse|que|qu|quoi)\\b"),
+        Regex("\\b(cette|ce|cet) (videos?|image|photo|page|site|erreur|code|texte|document|mail|email|message|exercice|probleme" +
+            "|graphique|tableau|pdf|article|fichier|jeu|partie)\\b"),
+        Regex("^(regarde|lis|vois) (ca|ceci|cela)$"),
+    ),
+    Idioma.IT to ReglasSueltas(
+        Regex("\\bschermo\\b"),
+        Regex("\\b(luminosita|spegni|accendi|blocca|registra|condividi|screenshot|sfondo|apri|chiudi|intero|impostazioni|metti)\\b"),
+        Regex("\\b(guarda\\w*|vedi|vedere|leggi\\w*|spiega\\w*|riassum\\w*|tradu\\w*|pensi|dimmi|aiuta\\w*|risolv\\w*" +
+            "|correggi|analizza|cosa|che)\\b"),
+        Regex("\\b(questo|questa|quest|quel|quella) (video|immagine|foto|pagina|sito|errore|codice|testo|documento|email|messaggio" +
+            "|esercizio|problema|grafico|tabella|pdf|articolo|file|gioco|partita)\\b"),
+        Regex("^(guarda|guardami|leggi) (questo|qui|qua)$"),
+    ),
+)
+
 private val POR_FAVOR = mapOf(Idioma.ES to " por favor", Idioma.IT to " per favore", Idioma.FR to " s il te plait", Idioma.EN to " please")
 
 private val ATAJO_PANTALLA = porIdioma(::atajoPantalla)
@@ -50,7 +100,7 @@ fun atajoPantalla(texto: String, idioma: Idioma = Idioma.ES): JsonObject? {
     val s = simplificar(texto).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
         .removePrefix("fenix ").removeSuffix(POR_FAVOR.getValue(idioma))
     val regla = if (idioma == Idioma.ES) PREGUNTA_PANTALLA else PREGUNTA_PANTALLA_POR.getValue(idioma)
-    return if (regla.matches(s)) JsonObject(mapOf("pregunta" to JsonPrimitive(texto.trim()))) else null
+    return if (regla.matches(s) || SUELTAS.getValue(idioma).coincide(s)) JsonObject(mapOf("pregunta" to JsonPrimitive(texto.trim()))) else null
 }
 
 const val MENSAJE_PANTALLA_NEGADA = "GNOME no me dejó ver la pantalla. Si alguna vez le dijiste que no, GNOME lo recuerda: " +
@@ -88,12 +138,14 @@ class HerramientaPantalla(
 ) : Herramienta {
     override val nombre = "ver_pantalla"
     override val descripcion = "Mira lo que hay ahora en la pantalla del computador y responde una pregunta sobre eso " +
-        "(leer un texto, explicar un error, decir qué es algo)."
+        "(leer un texto, explicar un error, decir qué es algo, opinar de un video o una página que el usuario tiene abierta). " +
+        "Sí puedes ver la pantalla con esta herramienta: nunca digas que no puedes."
     override val parametros = mapOf("pregunta" to "lo que el usuario quiere saber de su pantalla")
     override val opcionales = setOf("pregunta")
     override val ejemplos = listOf(
         "¿Qué dice esto?" to """{"pregunta": "¿Qué dice esto?"}""",
         "Tradúceme lo que hay en la pantalla" to """{"pregunta": "Tradúceme lo que hay en la pantalla"}""",
+        "¿Qué opinas de este video?" to """{"pregunta": "¿Qué opinas de este video?"}""",
     )
     // Esta herramienta va última en la lista: los atajos de las demás («pon música») se revisan antes.
     override fun atajo(texto: String) = atajoEn(texto, setOf(Idioma.ES))?.args

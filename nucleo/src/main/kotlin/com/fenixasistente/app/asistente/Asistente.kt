@@ -50,6 +50,8 @@ class Asistente(
     private val ciudad: suspend () -> String = { "" },
     /** En qué idioma responde; por defecto solo español (Android). */
     private val idioma: IdiomaActual = IdiomaActual(),
+    /** Dónde funciona Fénix, para el prompt («su celular» en Android, «su computador» en el PC). */
+    private val dispositivo: String = "su celular",
 ) {
     private val porNombre = herramientas.associateBy { it.nombre }
     private val gramatica = Gramatica.decision(herramientas)
@@ -196,8 +198,8 @@ class Asistente(
     }
 
     private fun promptSistema(datos: List<String>, nombre: String, ciudad: String): String = buildString {
-        append(if (nombre.isEmpty()) "Eres Fénix, el asistente de voz del usuario, que funciona dentro de su celular."
-            else "Eres Fénix, el asistente de voz de $nombre, que funciona dentro de su celular.")
+        append(if (nombre.isEmpty()) "Eres Fénix, el asistente de voz del usuario, que funciona dentro de $dispositivo."
+            else "Eres Fénix, el asistente de voz de $nombre, que funciona dentro de $dispositivo.")
         if (ciudad.isNotEmpty()) append(" Vive en ").append(ciudad).append('.')
         append('\n')
         append(
