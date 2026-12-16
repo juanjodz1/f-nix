@@ -53,6 +53,13 @@ tasks.withType<Test>().configureEach {
 }
 
 // Prueba suelta de la foto de pantalla por el portal de GNOME (etapa 3).
+tasks.register<JavaExec>("probarControl") {
+    group = "fenix"
+    description = "Pide el permiso de GNOME y mueve el ratón al centro y a (100, 100)"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.fenixasistente.pc.escritorio.ProbarControlKt")
+}
+
 tasks.register<JavaExec>("probarCaptura") {
     group = "fenix"
     description = "Toma una foto de la pantalla por el portal de GNOME y la deja en /tmp/fenix-captura.png"
