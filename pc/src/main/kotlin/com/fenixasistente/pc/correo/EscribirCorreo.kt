@@ -1,6 +1,8 @@
 package com.fenixasistente.pc.correo
 
 import com.fenixasistente.app.herramientas.AccionPendiente
+import com.fenixasistente.app.herramientas.Atajo
+import com.fenixasistente.app.idioma.coincidir
 import com.fenixasistente.app.herramientas.Herramienta
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
 import com.fenixasistente.app.herramientas.simplificar
@@ -33,15 +35,22 @@ class HerramientaEscribirCorreo(
     /** Lo que Fénix recuerda del usuario (de ahí sale «el correo de mi jefe es …»). */
     private val recuerdos: suspend () -> List<String>,
     private val idioma: IdiomaActual = IdiomaActual(),
+    /**
+     * Pide al modelo un correo a partir de una idea («hola, ¿cómo estás?»): devuelve «Asunto: …», línea vacía y texto.
+     * Si falta o falla, la idea va tal cual.
+     */
+    private val redactar: (suspend (idea: String, idioma: Idioma) -> String)? = null,
 ) : Herramienta {
     override val nombre = "escribir_correo"
     override val descripcion = "Escribe un correo desde el Gmail del usuario y lo deja listo para que él diga si se envía. " +
         "Redacta tú el asunto y el cuerpo completos, cortos y amables, en el idioma de la conversación, a partir de lo que pidió."
     override val parametros = mapOf(
-        "para" to "dirección de correo del destinatario; si el usuario nombró a alguien («mi jefe»), pon ese nombre tal cual",
+        "para" to "dirección de correo del destinatario; si el usuario nombró a alguien («mi jefe»), pon ese nombre tal cual; " +
+            "si es para él mismo, pon «yo»",
         "asunto" to "asunto del correo",
         "cuerpo" to "texto completo del correo, con saludo y despedida",
     )
+    override val opcionales = setOf("asunto")
     override val necesitaInternet = true
     override val ejemplos = listOf(
         "escríbele a mi jefe que hoy no puedo ir porque estoy enfermo" to
@@ -50,22 +59,19 @@ class HerramientaEscribirCorreo(
             """{"para": "ana@mail.com", "asunto": "Running late", "cuerpo": "Hi Ana,\n\nI'll be a little late today.\n\nThanks."}""",
     )
 
+    // «Mándame un correo diciendo hola»: sin pasar por la decisión del modelo.
+    override fun atajo(texto: String) = atajoEn(texto, setOf(Idioma.ES))?.args
+    override fun atajoEn(texto: String, idiomas: Set<Idioma>) =
+        coincidir(texto, idiomas, ATAJO_CORREO)?.let { (args, en) -> Atajo(args, en) }
+
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val i = idioma.valor
         val pedido = args.texto("para") ?: return error(i.elegir("¿A quién se lo mando?", "A chi la mando?",
             "À qui je l'envoie ?", "Who should I send it to?"))
-        val cuerpo = args.texto("cuerpo") ?: return error(i.elegir("¿Qué le digo en el correo?", "Cosa scrivo nell'email?",
-            "Qu'est-ce que je mets dans l'e-mail ?", "What should the email say?"))
-        val asunto = args.texto("asunto") ?: cuerpo.lineSequence().first().take(60)
+        val idea = args.texto("idea")
+        if (args.texto("cuerpo") == null && idea == null) return error(i.elegir("¿Qué le digo en el correo?",
+            "Cosa scrivo nell'email?", "Qu'est-ce que je mets dans l'e-mail ?", "What should the email say?"))
 
-        val datos = recuerdos()
-        val para = when {
-            '@' !in pedido -> buscarDireccion(pedido, datos) ?: return error(sinDireccion(pedido, i))
-            DIRECCION.matchEntire(pedido) != null -> pedido
-            else -> return error(i.elegir("«$pedido» no parece una dirección de correo.",
-                "«$pedido» non sembra un indirizzo email.", "« $pedido » ne ressemble pas à une adresse e-mail.",
-                "\"$pedido\" doesn't look like an email address."))
-        }
         // Se revisa antes de pedir el «sí»: no tiene gracia confirmar un correo que luego no se puede enviar.
         val correo = llavero.leer(GMAIL_CUENTA)
         val clave = llavero.leer(GMAIL_CLAVE)
@@ -75,8 +81,19 @@ class HerramientaEscribirCorreo(
             "Je n'ai pas encore accès à ton Gmail. Dans un terminal, lance : fish ~/f-nix/pc/configurar-gmail.fish",
             "I don't have access to your Gmail yet. In a terminal run: fish ~/f-nix/pc/configurar-gmail.fish"))
 
+        val datos = recuerdos()
+        val para = when {
+            esParaMi(pedido) -> correo
+            '@' !in pedido -> buscarDireccion(pedido, datos) ?: return error(sinDireccion(pedido, i))
+            DIRECCION.matchEntire(pedido) != null -> pedido
+            else -> return error(i.elegir("«$pedido» no parece una dirección de correo.",
+                "«$pedido» non sembra un indirizzo email.", "« $pedido » ne ressemble pas à une adresse e-mail.",
+                "\"$pedido\" doesn't look like an email address."))
+        }
+        val (asunto, cuerpo) = args.texto("cuerpo")?.let { c -> (args.texto("asunto") ?: c.lineSequence().first().take(60)) to c }
+            ?: redaccion(idea!!, i)
         val borrador = Borrador(para, asunto, cuerpo)
-        val nueva = datos.none { it.contains(para, ignoreCase = true) }
+        val nueva = !para.equals(correo, ignoreCase = true) && datos.none { it.contains(para, ignoreCase = true) }
         return ResultadoHerramienta.Confirmar(AccionPendiente(tarjeta(borrador, nueva, i), lectura(borrador, i)) {
             try {
                 withContext(Dispatchers.IO) { cartero.enviar(Cuenta(correo, clave), borrador) }
@@ -95,6 +112,14 @@ class HerramientaEscribirCorreo(
     }
 
     private fun error(m: String) = ResultadoHerramienta.Error(m)
+
+    /** El modelo redacta asunto y texto; si no puede, va la idea tal cual (con mayúscula). */
+    private suspend fun redaccion(idea: String, i: Idioma): Pair<String, String> {
+        val hecha = redactar?.let { r -> runCatching { partirRedaccion(r(idea, i)) }.getOrNull() }
+        if (hecha != null) return hecha
+        val texto = idea.replaceFirstChar { it.uppercase() }
+        return texto.lineSequence().first().take(60) to texto
+    }
 }
 
 /**

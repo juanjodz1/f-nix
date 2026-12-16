@@ -74,6 +74,7 @@ import com.fenixasistente.pc.ventanas.ControlVentanas
 import com.fenixasistente.pc.ventanas.VentanaGrande
 import com.fenixasistente.pc.correo.HerramientaEscribirCorreo
 import com.fenixasistente.pc.correo.LlaveroGnome
+import com.fenixasistente.pc.correo.redactarCorreo
 import com.fenixasistente.pc.herramientas.NotificadorGnome
 import com.fenixasistente.pc.herramientas.ProgramadorPc
 import com.fenixasistente.pc.herramientas.HerramientaMusica
@@ -214,7 +215,8 @@ fun main() {
         HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }, idioma = idioma),
         HerramientaNoticias(red, idioma),
         // Correo (etapa 7): la dirección y la contraseña de aplicación salen del llavero de GNOME.
-        HerramientaEscribirCorreo(LlaveroGnome(comandos), CarteroSmtp(), { almacen.datos.todos().map { it.texto } }, idioma),
+        HerramientaEscribirCorreo(LlaveroGnome(comandos), CarteroSmtp(), { almacen.datos.todos().map { it.texto } }, idioma,
+            redactar = { idea, i -> redactarCorreo(motor, idea, i, ajustes.value.nombre) }),
         // Archivos (etapa 5): antes de abrir_busqueda, porque «busca repetidos» es para revisar carpetas.
         HerramientaEscanear(zonasArchivos, ejecutorArchivos, idioma = idioma),
         HerramientaOrganizar(zonasArchivos, ejecutorArchivos, idioma),

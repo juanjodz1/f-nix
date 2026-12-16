@@ -44,6 +44,67 @@ class CorreoTest {
 
     private val enfermo = arrayOf("asunto" to "No podré ir hoy", "cuerpo" to "Hola, hoy estoy enfermo y no podré ir al trabajo.")
 
+    // ---------- Atajo: frases de correo que no pasan por la decisión del modelo ----------
+
+    private fun atajo(t: String, i: Idioma = Idioma.ES) = atajoCorreo(t, i)?.let { it["para"]?.toString()?.trim('"') to it["idea"]?.toString()?.trim('"') }
+
+    @Test fun atajoEnEspanol() {
+        assertEquals("yo" to "hola", atajo("Mándame un correo a mí mismo diciendo hola"))
+        assertEquals("yo" to "hola, ¿cómo estás?", atajo("Mándame un correo a mí mismo diciendo hola, ¿cómo estás?"))
+        assertEquals("yo" to "hola", atajo("Escríbeme un correo diciendo hola"))
+        assertEquals("yo" to "hola", atajo("Fénix, envíame un email diciendo hola"))
+        assertEquals("mi jefe" to "hoy no puedo ir porque estoy enfermo",
+            atajo("Escríbele un correo a mi jefe diciendo que hoy no puedo ir porque estoy enfermo"))
+        assertEquals("mi jefe" to "hoy no puedo ir", atajo("escríbele a mi jefe un correo que diga que hoy no puedo ir"))
+        assertEquals("ana@x.co" to "llego tarde", atajo("manda un correo a ana@x.co diciendo que llego tarde"))
+        assertEquals("mi jefe" to "estoy enfermo", atajo("mándale un mail a mi jefe para decirle que estoy enfermo"))
+    }
+
+    @Test fun atajoEnOtrosIdiomas() {
+        assertEquals("yo" to "hello", atajo("Send me an email saying hello", Idioma.EN))
+        assertEquals("my boss" to "I'm sick", atajo("send an email to my boss saying that I'm sick", Idioma.EN))
+        assertEquals("yo" to "bonjour", atajo("envoie-moi un mail disant bonjour", Idioma.FR))
+        assertEquals("mon chef" to "je suis malade", atajo("envoie un mail à mon chef pour dire que je suis malade", Idioma.FR))
+        assertEquals("yo" to "ciao", atajo("mandami una email dicendo ciao", Idioma.IT))
+        assertEquals("mio capo" to "sono malato", atajo("manda una mail al mio capo dicendo che sono malato", Idioma.IT))
+    }
+
+    @Test fun atajoNoTomaOtrasCosas() {
+        for (f in listOf("anota que debo mandar un correo", "¿tengo correos nuevos?", "abre el correo", "mándame la ubicación",
+            "escribe una nota diciendo hola")) assertNull(f, atajoCorreo(f, Idioma.ES))
+    }
+
+    @Test fun aMiUsaMiPropiaDireccion() = runBlocking {
+        val r = herramienta().ejecutar(args("para" to "yo", "idea" to "hola"))
+        val accion = (r as ResultadoHerramienta.Confirmar).accion
+        assertTrue(accion.resumen, accion.resumen.startsWith("Para: yo@gmail.com"))
+        assertFalse("su propia dirección no es nueva", accion.resumen.contains("Dirección nueva"))
+    }
+
+    @Test fun conIdeaLoRedactaElModelo() = runBlocking {
+        var pedido: String? = null
+        val h = HerramientaEscribirCorreo(conCuenta, CarteroFalso(), { emptyList() }, idioma(),
+            redactar = { idea, _ -> pedido = idea; "Asunto: Saludo\n\nHola,\n\n¿Cómo estás?\n\nUn abrazo." })
+        val accion = (h.ejecutar(args("para" to "yo", "idea" to "hola, ¿cómo estás?")) as ResultadoHerramienta.Confirmar).accion
+        assertEquals("hola, ¿cómo estás?", pedido)
+        assertTrue(accion.resumen, accion.resumen.contains("Asunto: Saludo"))
+        assertTrue(accion.resumen, accion.resumen.contains("¿Cómo estás?\n\nUn abrazo."))
+    }
+
+    @Test fun siElModeloFallaVaLaIdeaTalCual() = runBlocking {
+        val h = HerramientaEscribirCorreo(conCuenta, CarteroFalso(), { emptyList() }, idioma(),
+            redactar = { _, _ -> throw IllegalStateException("sin modelo") })
+        val accion = (h.ejecutar(args("para" to "yo", "idea" to "hola, ¿cómo estás?")) as ResultadoHerramienta.Confirmar).accion
+        assertTrue(accion.resumen, accion.resumen.contains("Hola, ¿cómo estás?"))
+    }
+
+    @Test fun leeLaRedaccionDelModelo() {
+        assertEquals("Saludo" to "Hola.\n\nChao.", partirRedaccion("Asunto: Saludo\n\nHola.\n\nChao."))
+        assertEquals("Sick" to "I'm sick.", partirRedaccion("Subject: Sick\nI'm sick."))
+        assertNull(partirRedaccion("Hola sin asunto"))
+        assertNull(partirRedaccion("Asunto: solo asunto"))
+    }
+
     // ---------- Llavero ----------
 
     @Test fun llaveroLeeConSecretTool() = runBlocking {
