@@ -1,0 +1,116 @@
+package com.fenixasistente.pc.escritorio
+
+import com.fenixasistente.app.herramientas.AccionPendiente
+import com.fenixasistente.app.herramientas.Atajo
+import com.fenixasistente.app.herramientas.Herramienta
+import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.texto
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.IdiomaActual
+import com.fenixasistente.app.idioma.coincidir
+import com.fenixasistente.pc.correo.CLAUDE_CLAVE
+import com.fenixasistente.pc.correo.Llavero
+import com.fenixasistente.pc.navegador.AgenteClaude
+import com.fenixasistente.pc.navegador.Paso
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
+import java.util.Locale
+
+/** Lo que hace falta para una tarea: el ratón y el teclado, el agente y cómo soltar lo que quede apretado. */
+class TareaEscritorio(val control: Control, val agente: AgenteClaude, val soltar: suspend () -> Unit)
+
+/**
+ * «Usa el escritorio para…»: Claude maneja el escritorio real de Juan (ratón, teclado y fotos) hasta terminar.
+ * Lo delicado se confirma por voz; «Fénix, para» o un clic en la barra lo corta.
+ */
+class HerramientaEscritorio(
+    private val llavero: Llavero,
+    private val idioma: IdiomaActual,
+    private val modelo: () -> String,
+    private val control: ControlEscritorio,
+    private val crear: (clave: String, modelo: String) -> TareaEscritorio,
+) : Herramienta {
+    override val nombre = "usar_escritorio"
+    override val descripcion = "Hace una tarea de varios pasos en los programas del computador (abrir menús, escribir en documentos, " +
+        "cambiar opciones dentro de una app) moviendo el ratón y el teclado, y dice el resultado. Solo cuando el usuario pide usar " +
+        "el escritorio o el PC para una tarea; para páginas web usa usar_navegador."
+    override val parametros = mapOf("tarea" to "la tarea completa, con las palabras del usuario")
+    override val necesitaInternet = true
+    override val ejemplos = listOf(
+        "usa el escritorio para abrir la calculadora" to """{"tarea": "usa el escritorio para abrir la calculadora"}""",
+    )
+
+    override fun atajo(texto: String) = atajoEn(texto, setOf(Idioma.ES))?.args
+    override fun atajoEn(texto: String, idiomas: Set<Idioma>) =
+        coincidir(texto, idiomas, ATAJO_ESCRITORIO)?.let { (args, en) -> Atajo(args, en) }
+
+    override fun aviso(args: JsonObject) =
+        idioma.t("Voy al escritorio.", "Vado sul desktop.", "Je passe au bureau.", "Going to the desktop.")
+
+    override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
+        val tarea = args.texto("tarea") ?: return ResultadoHerramienta.Error(idioma.t(
+            "¿Qué hago en el escritorio?", "Cosa faccio sul desktop?", "Qu'est-ce que je fais sur le bureau ?", "What should I do on the desktop?"))
+        val clave = llavero.leer(CLAUDE_CLAVE) ?: return ResultadoHerramienta.Error(idioma.t(
+            "Todavía no tengo la clave de Claude. En una terminal corre: fish ~/f-nix/pc/configurar-claude.fish",
+            "Non ho ancora la chiave di Claude. In un terminale esegui: fish ~/f-nix/pc/configurar-claude.fish",
+            "Je n'ai pas encore la clé de Claude. Dans un terminal, lance : fish ~/f-nix/pc/configurar-claude.fish",
+            "I don't have the Claude key yet. In a terminal run: fish ~/f-nix/pc/configurar-claude.fish"))
+        val t = crear(clave, modelo())
+        when (val a = control.abrir(t.control)) {
+            AperturaControl.Negada -> return ResultadoHerramienta.Error(idioma.t(
+                "Necesito tu permiso de GNOME para usar el ratón y el teclado.",
+                "Mi serve il tuo permesso di GNOME per usare mouse e tastiera.",
+                "J'ai besoin de ton autorisation GNOME pour utiliser la souris et le clavier.",
+                "I need your GNOME permission to use the mouse and keyboard."))
+            is AperturaControl.Fallo -> return ResultadoHerramienta.Error(a.mensaje)
+            AperturaControl.Lista -> Unit
+        }
+        val p = correr(t) { t.agente.empezar(tarea) }
+        return when (p) {
+            is Paso.Permiso -> { control.pausarEscucha(); ResultadoHerramienta.Confirmar(accion(t, p)) }
+            is Paso.Falla -> { control.cerrar(t.soltar); ResultadoHerramienta.Error(p.mensaje) }
+            null -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(parado()) }
+            else -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(frase(p), externo = p is Paso.Fin) }
+        }
+    }
+
+    /** Corre en el control; si se cancela desde fuera (Fénix se cierra, otro turno), también cierra la sesión. */
+    private suspend fun correr(t: TareaEscritorio, bloque: suspend () -> Paso): Paso? = try {
+        control.correr(bloque)
+    } catch (e: CancellationException) {
+        control.cerrar(t.soltar)
+        throw e
+    }
+
+    private fun accion(t: TareaEscritorio, p: Paso.Permiso): AccionPendiente {
+        var otro: Paso.Permiso? = null
+        return AccionPendiente(
+            resumen = p.resumen,
+            lectura = idioma.t("¿Puedo hacer esto: ${p.resumen}?", "Posso fare questo: ${p.resumen}?",
+                "Je peux faire ceci : ${p.resumen} ?", "May I do this: ${p.resumen}?"),
+            siguiente = { otro?.let { accion(t, it) } },
+            alCancelar = {
+                try { t.agente.responderPermiso(false) } finally { control.cerrar(t.soltar) }
+            },
+        ) {
+            control.reanudarEscucha()
+            when (val r = correr(t) { t.agente.responderPermiso(true) }) {
+                is Paso.Permiso -> { otro = r; control.pausarEscucha(); idioma.t("Hecho.", "Fatto.", "C'est fait.", "Done.") }
+                is Paso.Falla -> { control.cerrar(t.soltar); r.mensaje }
+                null -> { control.cerrar(t.soltar); parado() }
+                else -> { control.cerrar(t.soltar); frase(r) }
+            }
+        }
+    }
+
+    private fun parado() = idioma.t("Paré.", "Mi sono fermato.", "Je me suis arrêté.", "I stopped.")
+
+    private fun frase(p: Paso): String = when (p) {
+        is Paso.Fin -> "${p.texto} (≈ US$ ${dolares(p.costoUsd)})"
+        is Paso.Tope -> "${p.texto} (≈ US$ ${dolares(p.costoUsd)})"
+        is Paso.Permiso -> p.resumen
+        is Paso.Falla -> p.mensaje
+    }
+
+    private fun dolares(x: Double) = String.format(Locale.ROOT, "%.2f", x)
+}
