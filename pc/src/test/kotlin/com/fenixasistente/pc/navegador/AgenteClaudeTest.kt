@@ -1,0 +1,127 @@
+package com.fenixasistente.pc.navegador
+
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.models.beta.messages.MessageCreateParams
+import com.fenixasistente.app.idioma.IdiomaActual
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Entorno de mentira con el toolset «computer». */
+class EntornoFalso(
+    private val fallar: Set<Int> = emptySet(),
+    private val terminarEn: Int? = null,
+    private val foto: ByteArray? = null,
+) : Entorno {
+    val hechas = mutableListOf<String>()
+    var fotosFinales = 0
+    override val toolset = "computer"
+    override val textoNoEjecutado = "Not executed: an earlier computer action in this turn failed."
+    override val sistema = "Eres el escritorio de prueba."
+    override fun agregarHerramienta(b: MessageCreateParams.Builder) {
+        b.addTool(com.anthropic.models.beta.messages.BetaComputerToolset20260801.builder().build())
+    }
+    override suspend fun ejecutar(accion: String, entrada: JsonObject): ResultadoAccion {
+        hechas += accion
+        val n = hechas.size
+        if (n == terminarEn) throw EntornoTerminado("GNOME cortó")
+        if (n in fallar) return ResultadoAccion(texto = "boom", error = true)
+        return if (accion == "screenshot") ResultadoAccion(png = byteArrayOf(1, 2, 3)) else ResultadoAccion(texto = "OK")
+    }
+    override suspend fun fotoFinal(): ByteArray? { fotosFinales++; return foto }
+}
+
+class AgenteClaudeTest {
+    private val api = MockWebServer().apply { start() }
+
+    @After
+    fun fin() = api.shutdown()
+
+    private fun agente(e: Entorno) = AgenteClaude(
+        AnthropicOkHttpClient.builder().baseUrl(api.url("/").toString().trimEnd('/')).apiKey("prueba").maxRetries(0).build(),
+        e, "claude-opus-5-5", IdiomaActual(),
+    )
+
+    private fun uso() = """"usage":{"input_tokens":100,"output_tokens":10}"""
+    private fun herramientas(vararg ll: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(
+        """{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","stop_reason":"tool_use","stop_sequence":null,
+           "content":[${ll.joinToString(",")}],${uso()}}""",
+    )
+    private fun fin(t: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(
+        """{"id":"msg_2","type":"message","role":"assistant","model":"claude-opus-5-5","stop_reason":"end_turn","stop_sequence":null,
+           "content":[{"type":"text","text":"$t"}],${uso()}}""",
+    )
+    private var n = 0
+    private fun pc(nombre: String, input: String = "{}") =
+        """{"type":"tool_use","id":"toolu_${++n}","name":"$nombre","toolset_name":"computer","input":$input}"""
+
+    private fun resultadosSegunda(): List<JsonObject> {
+        api.takeRequest()
+        val c = Json.parseToJsonElement(api.takeRequest().body.readUtf8()).jsonObject
+        return c["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonArray.map { it.jsonObject }
+    }
+
+    @Test
+    fun resultadosLlevanToolsetDelEntorno() = runBlocking {
+        api.enqueue(herramientas(pc("left_click", """{"coordinate":[1,2]}"""), pc("screenshot")))
+        api.enqueue(fin("Listo."))
+        val p = agente(EntornoFalso()).empezar("haz clic")
+        assertEquals("Listo.", (p as Paso.Fin).texto)
+        val r = resultadosSegunda()
+        assertEquals(2, r.size)
+        assertTrue(r.toString(), r.all { it["toolset_name"]!!.jsonPrimitive.content == "computer" })
+    }
+
+    @Test
+    fun falloDelLoteUsaTextoDelEntorno() = runBlocking {
+        api.enqueue(herramientas(pc("left_click"), pc("type", """{"text":"a"}"""), pc("screenshot")))
+        api.enqueue(fin("No pude."))
+        val e = EntornoFalso(fallar = setOf(1))
+        agente(e).empezar("haz algo")
+        assertEquals(listOf("left_click"), e.hechas)
+        val r = resultadosSegunda()
+        for (i in 1..2) {
+            assertEquals(true, r[i]["is_error"]!!.jsonPrimitive.content.toBoolean())
+            assertTrue(r[i].toString(), "Not executed: an earlier computer action in this turn failed." in r[i].toString())
+            assertEquals("computer", r[i]["toolset_name"]!!.jsonPrimitive.content)
+        }
+    }
+
+    @Test
+    fun fotoFinalSeAnadeAlUltimo() = runBlocking {
+        api.enqueue(herramientas(pc("left_click"), pc("type", """{"text":"a"}""")))
+        api.enqueue(fin("Hecho."))
+        val e = EntornoFalso(foto = byteArrayOf(9, 9))
+        agente(e).empezar("escribe")
+        assertEquals(1, e.fotosFinales)
+        val r = resultadosSegunda()
+        assertTrue(r.last().toString(), "\"image\"" in r.last().toString())
+        assertFalse(r.first().toString(), "\"image\"" in r.first().toString())
+    }
+
+    @Test
+    fun loteQueTerminaEnFotoNoPideOtra() = runBlocking {
+        api.enqueue(herramientas(pc("left_click"), pc("screenshot")))
+        api.enqueue(fin("Hecho."))
+        val e = EntornoFalso(foto = byteArrayOf(9, 9))
+        agente(e).empezar("mira")
+        assertEquals(0, e.fotosFinales)
+    }
+
+    @Test
+    fun entornoTerminadoEsFalla() = runBlocking {
+        api.enqueue(herramientas(pc("left_click"), pc("screenshot")))
+        val p = agente(EntornoFalso(terminarEn = 1)).empezar("haz clic")
+        assertEquals("GNOME cortó", (p as Paso.Falla).mensaje)
+    }
+}
