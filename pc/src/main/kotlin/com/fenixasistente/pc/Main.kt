@@ -68,6 +68,10 @@ import com.fenixasistente.pc.ajustes.aplicarAutoarranque
 import com.fenixasistente.pc.ajustes.cargar
 import com.fenixasistente.pc.ajustes.guardar
 import com.fenixasistente.pc.datos.AlmacenJson
+import com.fenixasistente.pc.datos.VaultObsidian
+import com.fenixasistente.pc.datos.migrarAObsidian
+import com.fenixasistente.pc.ajustes.carpetaVault
+import kotlinx.coroutines.runBlocking
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
 import com.fenixasistente.pc.correo.CarteroSmtp
 import com.fenixasistente.pc.ventanas.ControlVentanas
@@ -182,7 +186,12 @@ fun main() {
     // Carga el modelo de una vez, para que la primera pregunta no espere.
     alcance.launch { motor.asegurarCargado() }
     val comandos = ComandosReales()
-    val almacen = AlmacenJson(File(Rutas.datos, "datos.json"))
+    val archivoDatos = File(Rutas.datos, "datos.json")
+    val almacen = AlmacenJson(archivoDatos)
+    // Notas y datos viven en el vault de Obsidian (los recordatorios siguen en datos.json).
+    val vault = VaultObsidian({ carpetaVault(ajustes.value, File(System.getProperty("user.home"))) }, PapeleraGio(comandos))
+    // Antes de que nada lea la memoria: la primera vez pasa lo de datos.json al vault.
+    runBlocking { runCatching { migrarAObsidian(almacen, archivoDatos, vault) } }
     val red = ClienteRed()
     lateinit var conversador: Conversador
     // El globo se abre solo al tocar la bolita; Super+J abre la pantalla grande.
@@ -215,17 +224,17 @@ fun main() {
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos, idioma),
         HerramientaMusica(comandos, idioma),
         HerramientaCalcular(idioma),
-        HerramientaAnotar(almacen.notas, idioma),
-        HerramientaLeerNotas(almacen.notas, idioma),
-        HerramientaBorrarNota(almacen.notas, idioma),
-        HerramientaRecordarDato(almacen.datos, idioma),
-        HerramientaQueSabes(almacen.datos, idioma),
+        HerramientaAnotar(vault.notas, idioma),
+        HerramientaLeerNotas(vault.notas, idioma),
+        HerramientaBorrarNota(vault.notas, idioma),
+        HerramientaRecordarDato(vault.datos, idioma),
+        HerramientaQueSabes(vault.datos, idioma),
         HerramientaRecordatorio(almacen.recordatorios, programador, idioma),
         HerramientaVerRecordatorios(almacen.recordatorios, idioma),
         HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }, idioma = idioma),
         HerramientaNoticias(red, idioma),
         // Correo (etapa 7): la dirección y la contraseña de aplicación salen del llavero de GNOME.
-        HerramientaEscribirCorreo(LlaveroGnome(comandos), CarteroSmtp(), { almacen.datos.todos().map { it.texto } }, idioma,
+        HerramientaEscribirCorreo(LlaveroGnome(comandos), CarteroSmtp(), { vault.datos.todos().map { it.texto } }, idioma,
             redactar = { idea, i -> redactarCorreo(motor, idea, i, ajustes.value.nombre) }),
         // Archivos (etapa 5): antes de abrir_busqueda, porque «busca repetidos» es para revisar carpetas.
         HerramientaEscanear(zonasArchivos, ejecutorArchivos, idioma = idioma),
@@ -247,7 +256,7 @@ fun main() {
             idioma = idioma,
         ),
     )
-    val memoria = Memoria(almacen.datos)
+    val memoria = Memoria(vault.datos)
     val asistente = Asistente(
         motor, herramientas = herramientas, memoria = { memoria.recientes() }, hayInternet = { true },
         nombreUsuario = { ajustes.value.nombre }, ciudad = { ajustes.value.ciudad }, idioma = idioma,

@@ -269,3 +269,26 @@ de Fénix usa un perfil vacío que se borra al cerrar: no tiene tus cuentas ni c
 
 Costo: cada tarea cuesta según cuántos pasos dé; lo dice al final. Las sencillas suelen ser centavos con Opus; con
 Haiku, mucho menos. El límite de gasto de console.anthropic.com es tu seguro.
+
+## Memoria en Obsidian
+
+Lo que Fénix anota y lo que sabe de ti vive ahora en una carpeta de Obsidian que puedes ver y corregir.
+
+1. Si no tienes Obsidian: `sudo pacman -S obsidian`.
+2. Abre Fénix una vez: crea `~/Obsidian/Fénix` y pasa ahí tus notas y datos de antes (deja una copia del archivo viejo
+   en `~/.local/share/fenix/datos.json.antes-de-obsidian`).
+3. En Obsidian: «Abrir carpeta como vault» → `~/Obsidian/Fénix`.
+
+Qué hay en el vault:
+- `Notas/`: una nota por archivo, p. ej. `2026-12-16 comprar leche.md`. Las que escribas tú ahí también cuentan.
+- `Sobre mí.md`: lo que Fénix recuerda de ti, una línea `- …` por dato. Puedes corregir o borrar líneas y poner títulos;
+  Fénix solo lee las que empiezan por `- `.
+
+Qué probar:
+- «Anota que tengo que comprar leche» → aparece un archivo nuevo en `Notas/`.
+- «Recuerda que mi perro se llama Rocky» → aparece una línea al final de `Sobre mí.md`.
+- Cambia en Obsidian «Rocky» por «Toby» y pregúntale «¿cómo se llama mi perro?» → dice Toby.
+- «Léeme mis notas» y luego «borra la nota 1» → el archivo va a la papelera (se puede recuperar).
+
+Para usar otra carpeta: ⚙ → «Carpeta de Obsidian». Nada del vault viaja a la nube. Los recordatorios no están en
+Obsidian (siguen como antes).

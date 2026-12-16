@@ -64,4 +64,17 @@ class AjustesPcTest {
         guardar(f, a)
         assertEquals("claude-haiku-5-5", cargar(f).modeloNube)
     }
+
+    @Test fun carpetaObsidianIdaYVuelta() {
+        val f = File(tmp.root, "ajustes.json")
+        f.writeText("{\"nombre\":\"Juan\"}")
+        assertEquals("", cargar(f).carpetaObsidian)
+        val casa = File("/home/juan")
+        assertEquals(File(casa, "Obsidian/Fénix"), carpetaVault(AjustesPc(), casa))
+        val a = AjustesPc(carpetaObsidian = "/home/juan/Notas Fénix")
+        guardar(f, a)
+        assertEquals("/home/juan/Notas Fénix", cargar(f).carpetaObsidian)
+        assertEquals(File("/home/juan/Notas Fénix"), carpetaVault(a, casa))
+        assertEquals(File(casa, "mi vault"), carpetaVault(AjustesPc(carpetaObsidian = "~/mi vault"), casa))
+    }
 }

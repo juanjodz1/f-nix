@@ -55,6 +55,7 @@ fun PantallaAjustes(
         }
         Campo("¿Cómo te llamo?", ajustes.nombre) { cambiar(ajustes.copy(nombre = it)) }
         Campo("Tu ciudad (para el clima)", ajustes.ciudad) { cambiar(ajustes.copy(ciudad = it)) }
+        Campo("Carpeta de Obsidian (vault); vacío = ~/Obsidian/Fénix", ajustes.carpetaObsidian) { cambiar(ajustes.copy(carpetaObsidian = it)) }
         SiNo("Abrir Fénix al iniciar sesión", ajustes.arrancarConSesion) { cambiar(ajustes.copy(arrancarConSesion = it)) }
         SiNo("Escuchar «Fénix, despierta»", ajustes.escucharFrase) { cambiar(ajustes.copy(escucharFrase = it)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
