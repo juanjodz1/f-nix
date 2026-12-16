@@ -148,4 +148,45 @@ class NavegadorPlaywrightTest {
         val f = nav.ejecutar("find", e("query" to "boton enviar")).texto!!
         assertTrue(f, "Enviar" in f)
     }
+
+    @Test
+    fun matarChromiumUnaPestana() = runBlocking {
+        nav.ejecutar("navigate", e("url" to url()))
+        nav.matarParaPrueba()
+        assertEquals(CERRADO, nav.ejecutar("screenshot", e()).texto)
+        // La tarea siguiente abre un navegador nuevo a la primera.
+        val r = nav.ejecutar("navigate", e("url" to url("/b")))
+        assertFalse(r.texto, r.error)
+        assertEquals("B", r.pestanas!!.single().titulo)
+    }
+
+    @Test
+    fun matarChromiumDosPestanas() = runBlocking {
+        nav.ejecutar("navigate", e("url" to url()))
+        nav.ejecutar("new_tab", e())
+        nav.matarParaPrueba()
+        assertEquals(CERRADO, nav.ejecutar("screenshot", e()).texto)
+        assertFalse(nav.ejecutar("navigate", e("url" to url("/b"))).error)
+    }
+
+    @Test
+    fun entradaRaraEsErrorNoExcepcion() = runBlocking {
+        nav.ejecutar("navigate", e("url" to url()))
+        val r = nav.ejecutar("left_click", e("target" to "ref_1"))
+        assertTrue(r.error)
+        assertFalse(nav.ejecutar("screenshot", e()).error)
+    }
+
+    @Test
+    fun refsNoSeRepitenEntrePestanas() = runBlocking {
+        nav.ejecutar("navigate", e("url" to url()))
+        val r1 = refDe(nav.ejecutar("read_page", e("filter" to "interactive")).texto!!, "Enviar")
+        nav.ejecutar("new_tab", e())
+        nav.ejecutar("navigate", e("url" to url()))
+        val r2 = refDe(nav.ejecutar("read_page", e("filter" to "interactive")).texto!!, "Enviar")
+        assertTrue("$r1 vs $r2", r1 != r2)
+        // La ref de la pestaña 1 usada en la 2 no hace clic en otra cosa.
+        val res = nav.ejecutar("left_click", e("target" to ref(r1)))
+        assertTrue(res.error)
+    }
 }

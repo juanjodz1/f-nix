@@ -82,6 +82,7 @@ class HerramientaNavegadorTest {
 
     @Test fun topeDiceLimite() = runBlocking {
         repeat(3) { api.enqueue(respuesta("tool_use", """{"type":"tool_use","id":"toolu_$it","name":"screenshot","toolset_name":"browser","input":{}}""")) }
+        api.enqueue(respuesta("end_turn", texto("Abrí la página; faltó jugar.")))
         val r = herramienta().ejecutar(tarea)
         assertTrue(r.toString(), r is ResultadoHerramienta.Ok && "límite" in r.texto && "listo" !in r.texto.lowercase())
     }

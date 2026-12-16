@@ -7,12 +7,19 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private val I = RegexOption.IGNORE_CASE
 
-/** Un sitio corto («wikipedia», «la página de la DIAN») antes de «y …». */
-private const val SITIO = ".{1,40}?"
+/** Un sitio corto («wikipedia», «la página de la DIAN») antes de «y …»; se comprueba aparte con [PARECE_SITIO]. */
+private const val SITIO = "(.{1,40}?)"
+
+/** «ve a mis descargas y borra el zip» es una carpeta, no una web: X tiene que tener dominio, ser una web conocida o decir «página». */
+private val PARECE_SITIO = Regex(
+    "\\.[a-z]{2,}\\b|\\b(?:p[aá]gina|sitio|web|website|site|page|pagina|sito|google|wikipedia|youtube|amazon|mercado ?libre|" +
+        "facebook|instagram|twitter|reddit|github|gmail|netflix|spotify|booking|tripadvisor|maps)\\b",
+    I,
+)
 
 /**
  * Órdenes que siempre son para el navegador. Los juegos van aparte: «juega el América hoy?» es fútbol, no un juego,
- * así que «juega X» solo vale con «a/al» o si X lleva un número o la palabra «juego».
+ * así que «juega X» solo vale con «a/al» o si X es un juego conocido o lleva la palabra «juego».
  */
 private val REGLAS = mapOf(
     Idioma.ES to listOf(
@@ -44,7 +51,12 @@ private val JUEGO = mapOf(
     Idioma.FR to (Regex("^joue (?:à|au|aux) (?!la musique)\\S.*", I) to Regex("^joue (?!de |du |des |la |le |les )(.+)$", I)),
     Idioma.EN to (Regex("^play (?:a game of|the game) \\S.*", I) to Regex("^play (?!the |some |music|a song)(.+)$", I)),
 )
-private val PARECE_JUEGO = Regex("\\d|\\b(?:juego|gioco|jeu|game|online|en l[ií]nea)\\b", I)
+/** Sin números sueltos: «play Maroon 5» o «play track 3» son música. Solo la palabra «juego» o un juego conocido. */
+private val PARECE_JUEGO = Regex(
+    "\\b(?:juego|gioco|jeu|game|online|en l[ií]nea|2048|ajedrez|scacchi|[ée]checs|chess|wordle|sudoku|tetris|solitari[oe]|" +
+        "solitaire|buscaminas|minesweeper|snake|crucigrama|crossword|damas|checkers)\\b",
+    I,
+)
 
 private val FENIX = Regex("^f[eé]nix[,.]?\\s+", I)
 
@@ -54,7 +66,7 @@ fun atajoNavegador(texto: String, idioma: Idioma): JsonObject? {
     if (t.endsWith("?")) return null
     val frase = t.trimEnd('.', '!', ' ')
     val (conPreposicion, suelto) = JUEGO.getValue(idioma)
-    val es = REGLAS.getValue(idioma).any { it.matches(frase) } ||
+    val es = REGLAS.getValue(idioma).any { r -> r.matchEntire(frase)?.let { m -> m.groupValues.size < 2 || PARECE_SITIO.containsMatchIn(m.groupValues[1]) } == true } ||
         conPreposicion.matches(frase) ||
         suelto.find(frase)?.groupValues?.get(1)?.let { PARECE_JUEGO.containsMatchIn(it) } == true
     return if (es) JsonObject(mapOf("tarea" to JsonPrimitive(t))) else null

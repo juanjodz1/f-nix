@@ -12,6 +12,7 @@ import com.microsoft.playwright.options.LoadState
 import com.microsoft.playwright.options.MouseButton
 import com.microsoft.playwright.options.ScreenshotType
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -47,35 +48,53 @@ class NavegadorPlaywright(
     private var cerradoPorFuera = false
 
     private val pestanas = LinkedHashMap<String, Page>()
-    private val siguienteRef = HashMap<String, Int>()
+    /** Un solo contador para todas las pestañas: una ref nunca se repite, así no se hace clic en otra pestaña. */
+    private var siguienteRef = 1
     private var activa: String? = null
     private var numeroPestana = 0
     private val abiertasAhora = mutableListOf<String>()
 
     override suspend fun ejecutar(accion: String, entrada: JsonObject): ResultadoAccion = withContext(hilo) {
-        if (cerradoPorFuera) {
-            limpiar()
-            cerradoPorFuera = false
-            return@withContext ResultadoAccion(texto = CERRADO, error = true)
-        }
+        if (cerradoPorFuera) return@withContext cerrado()
         if (contexto == null) abrir()
         abiertasAhora.clear()
-        val antes = huella()
         try {
+            val antes = huella()
             val r = hacer(accion, entrada)
-            if (cerradoPorFuera) return@withContext ResultadoAccion(texto = CERRADO, error = true)
+            if (cerradoPorFuera) return@withContext cerrado()
             if (r.pestanas == null && !r.error && (huella() != antes || abiertasAhora.isNotEmpty()))
                 ResultadoAccion(r.texto, r.png, inventario(), abiertasAhora.toList())
             else r
-        } catch (e: PlaywrightException) {
-            if (cerradoPorFuera || contexto == null) ResultadoAccion(texto = CERRADO, error = true)
-            else ResultadoAccion(texto = "Error: " + (e.message ?: "").lineSequence().first().take(300), error = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: NavegadorNoArranca) {
+            throw e
+        } catch (e: Exception) {
+            // Cualquier cosa rara (entrada mal formada, pestaña cerrada a medias) es un error que Claude puede ver.
+            if (cerradoPorFuera || contexto == null || e is PlaywrightException && !vivo()) cerrado()
+            else ResultadoAccion(texto = "Error: " + (e.message ?: e.javaClass.simpleName).lineSequence().first().take(300), error = true)
         }
     }
+
+    /** La ventana se cerró desde fuera: se limpia todo para que la próxima acción abra un navegador nuevo. */
+    private fun cerrado(): ResultadoAccion {
+        limpiar()
+        cerradoPorFuera = false
+        return ResultadoAccion(texto = CERRADO, error = true)
+    }
+
+    private fun vivo(): Boolean = try { contexto?.pages(); contexto?.browser()?.isConnected ?: (contexto != null) } catch (_: Exception) { false }
 
     /** Cierra el navegador y borra el perfil temporal. */
     override fun cerrar() {
         runBlocking(hilo) { limpiar() }
+    }
+
+    /** Para pruebas: mata Chromium desde fuera (como cerrar la ventana mientras Claude piensa). */
+    internal fun matarParaPrueba() {
+        val dir = perfil ?: return
+        ProcessBuilder("pkill", "-f", dir.toString()).start().waitFor()
+        Thread.sleep(1500)
     }
 
     /** Para pruebas: cierra la ventana como si Juan la cerrara. */
@@ -132,7 +151,7 @@ class NavegadorPlaywright(
         try { ctx?.close() } catch (_: Exception) {}
         try { playwright?.close() } catch (_: Exception) {}
         playwright = null
-        pestanas.clear(); siguienteRef.clear(); activa = null; numeroPestana = 0
+        pestanas.clear(); siguienteRef = 1; activa = null; numeroPestana = 0
         perfil?.toFile()?.deleteRecursively()
         perfil = null
     }
@@ -146,7 +165,8 @@ class NavegadorPlaywright(
 
     private fun idDe(p: Page) = pestanas.entries.first { it.value === p }.key
 
-    private fun inventario(): List<Pestana> = pestanas.map { (id, p) ->
+    // Copia: leer el título puede disparar el cierre de una pestaña, que la quita del mapa.
+    private fun inventario(): List<Pestana> = pestanas.entries.toList().map { (id, p) ->
         Pestana(id, limpio(seguro { p.title() } ?: ""), limpio(seguro { p.url() } ?: ""), id == activa)
     }
 
@@ -311,12 +331,11 @@ class NavegadorPlaywright(
     }
 
     private fun arbol(p: Page, filtro: String?, profundidad: Int, raiz: String?): String? {
-        val id = idDe(p)
         @Suppress("UNCHECKED_CAST")
         val r = p.evaluate(SCRIPT_ARBOL, mapOf(
-            "inicio" to (siguienteRef[id] ?: 1), "filtro" to filtro, "profundidad" to profundidad.coerceAtLeast(1), "raiz" to raiz,
+            "inicio" to siguienteRef, "filtro" to filtro, "profundidad" to profundidad.coerceAtLeast(1), "raiz" to raiz,
         )) as Map<String, Any?>
-        siguienteRef[id] = (r["siguiente"] as Number).toInt()
+        siguienteRef = (r["siguiente"] as Number).toInt()
         return r["texto"] as String?
     }
 

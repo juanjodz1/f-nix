@@ -130,10 +130,25 @@ class AgenteNavegadorTest {
 
     @Test
     fun paraEnElTope() = runBlocking {
-        repeat(5) { api.enqueue(herramientas(nav("screenshot"))) }
+        repeat(3) { api.enqueue(herramientas(nav("screenshot"))) }
+        api.enqueue(fin("Abrí el juego y moví dos fichas; faltó ganar."))
         val p = agente(NavegadorFalso(), max = 3).empezar("juega")
         assertTrue(p.toString(), p is Paso.Tope)
-        assertEquals(3, api.requestCount)
+        val t = (p as Paso.Tope).texto
+        assertTrue(t, "Abrí el juego y moví dos fichas; faltó ganar." in t)
+        assertTrue(t, "Voy." !in t)
+        assertEquals(4, api.requestCount)
+        val ultimo = cuerpo(3)
+        assertEquals("none", ultimo["tool_choice"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun topeSinResumenDiceSoloElLimite() = runBlocking {
+        repeat(2) { api.enqueue(herramientas(nav("screenshot"))) }
+        api.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
+        val p = agente(NavegadorFalso(), max = 2).empezar("juega")
+        assertTrue(p.toString(), p is Paso.Tope)
+        assertEquals("Llegué al límite de pasos sin terminar.", (p as Paso.Tope).texto)
     }
 
     @Test

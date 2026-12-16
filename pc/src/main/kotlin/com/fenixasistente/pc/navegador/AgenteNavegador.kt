@@ -22,9 +22,11 @@ import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaStopReason
 import com.anthropic.models.beta.messages.BetaTool
 import com.anthropic.models.beta.messages.BetaToolResultBlockParam
+import com.anthropic.models.beta.messages.BetaToolChoiceNone
 import com.anthropic.models.beta.messages.BetaToolUseBlock
 import com.anthropic.models.beta.messages.MessageCreateParams
 import com.fenixasistente.app.idioma.IdiomaActual
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -91,9 +93,9 @@ class AgenteNavegador(
     private suspend fun seguir(): Paso {
         while (true) {
             if (vueltas >= maxVueltas) return Paso.Tope(
-                idioma.t("Llegué al límite de pasos sin terminar.", "Ho raggiunto il limite di passi senza finire.",
+                (idioma.t("Llegué al límite de pasos sin terminar.", "Ho raggiunto il limite di passi senza finire.",
                     "J'ai atteint la limite d'étapes sans finir.", "I hit the step limit before finishing.") +
-                    (if (ultimoTexto.isNotBlank()) " $ultimoTexto" else ""),
+                    (resumenAlTope()?.let { " $it" } ?: "")),
                 costo,
             )
             vueltas++
@@ -123,6 +125,31 @@ class AgenteNavegador(
                 else -> return Paso.Fin(texto.ifBlank { ultimoTexto }, costo)
             }
         }
+    }
+
+    /**
+     * Al llegar al tope: una última llamada sin herramientas para que Claude diga, en pasado, qué hizo y qué faltó
+     * (el último texto suelto que escribió suele ser algo como «Voy a bajar», o en inglés). null si falla.
+     */
+    private suspend fun resumenAlTope(): String? = try {
+        mensajes += BetaMessageParam.ofUser(
+            "You've reached the step limit; stop now and don't use any tool. In one or two short sentences, in the " +
+                "language the task was written in, say in past tense what you managed to do and what is still missing. " +
+                "Do not say the task is done.",
+        )
+        val r = withContext(Dispatchers.IO) {
+            cliente.beta().messages().create(parametros().toBuilder().toolChoice(BetaToolChoiceNone.builder().build()).build())
+        }
+        costo += r.usage().let { u ->
+            costoUsd(modelo, u.inputTokens(), u.cacheCreationInputTokens().orElse(0), u.cacheReadInputTokens().orElse(0), u.outputTokens())
+        }
+        mensajes += r.toParam()
+        if (r.stopReason().orElse(null) == BetaStopReason.REFUSAL) null
+        else r.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString(" ").trim().ifEmpty { null }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /**
