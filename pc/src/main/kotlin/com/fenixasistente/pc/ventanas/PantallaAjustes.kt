@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fenixasistente.app.activacion.Sensibilidad
+import com.fenixasistente.pc.ajustes.MODELOS_NUBE
 import com.fenixasistente.pc.ajustes.AjustesPc
 
 private val FORMA = RoundedCornerShape(16.dp)
@@ -64,6 +65,12 @@ fun PantallaAjustes(
             }
         }
         SiNo("Responder en voz alta", ajustes.responderEnVoz) { cambiar(ajustes.copy(responderEnVoz = it)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Claude (navegador)", color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            MODELOS_NUBE.forEach { (id, nombre) ->
+                Boton(nombre, { cambiar(ajustes.copy(modeloNube = id)) }, if (ajustes.modeloNube == id) Colores.fuego else Colores.suave)
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Atajo de teclado", color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Boton("Crear atajos Super+F y Super+J", crearAtajo, Colores.primario)

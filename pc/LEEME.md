@@ -241,3 +241,31 @@ El globo solo se abre con un clic en la bolita. Para ver a Fénix en grande, com
 5. **Esc** o **Super+J** otra vez → se cierra y vuelve la bolita.
 
 Si Super+J ya lo usa otra cosa en tu GNOME, cámbialo en Configuración → Teclado → Atajos personalizados.
+
+## Navegador con Claude
+
+Como en el video de «Jarvis» que maneja el navegador: le pides una tarea y Fénix abre su propio Chromium, Claude (en la
+nube) lo maneja paso a paso y al final Fénix te dice el resultado y lo que costó.
+
+1. Si no tienes Chromium: `sudo pacman -S chromium`.
+2. Una sola vez: crea una clave en https://console.anthropic.com («API Keys», empieza por `sk-ant-`) y pon un límite de
+   gasto mensual en «Limits». Luego, en una terminal: `fish ~/f-nix/pc/configurar-claude.fish`. La guarda en el llavero
+   de GNOME (no en archivos). **Nunca la pegues en un chat.**
+3. Reinicia Fénix. En ⚙ → «Claude (navegador)» eliges el modelo: Opus 5.5 (el mejor, por defecto), Sonnet 5.5 (la
+   mitad de precio) o Haiku 5.5 (muy barato, menos hábil).
+
+Qué probar:
+- «Usa el navegador para ver el precio del dólar hoy» → dice «Voy al navegador.», se abre una ventana de Chromium que se
+  mueve sola, y al final Fénix dice el resultado con el costo aproximado, p. ej. «(≈ US$ 0.12)».
+- «Entra a wikipedia y busca Cali», «navega a youtube.com», «juega 2048».
+- Algo que pida pagar, enviar un formulario o iniciar sesión → Fénix pregunta «¿Puedo hacer esto: …?». Con «no» la tarea
+  para ahí y no se hace nada más.
+- Cierra la ventana de Chromium a mitad de tarea → «Cerraste el navegador; paré la tarea.» La siguiente tarea abre uno
+  nuevo.
+- Una tarea muy larga para a los 40 pasos y dice hasta dónde llegó.
+
+Qué viaja a la nube: la tarea que dijiste y lo que se ve en ese Chromium (texto de las páginas y capturas). El Chromium
+de Fénix usa un perfil vacío que se borra al cerrar: no tiene tus cuentas ni contraseñas, ni ve tu Firefox.
+
+Costo: cada tarea cuesta según cuántos pasos dé; lo dice al final. Las sencillas suelen ser centavos con Opus; con
+Haiku, mucho menos. El límite de gasto de console.anthropic.com es tu seguro.

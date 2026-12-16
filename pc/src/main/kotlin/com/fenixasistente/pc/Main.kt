@@ -74,6 +74,10 @@ import com.fenixasistente.pc.ventanas.ControlVentanas
 import com.fenixasistente.pc.ventanas.VentanaGrande
 import com.fenixasistente.pc.correo.HerramientaEscribirCorreo
 import com.fenixasistente.pc.correo.LlaveroGnome
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.fenixasistente.pc.navegador.AgenteNavegador
+import com.fenixasistente.pc.navegador.HerramientaNavegador
+import com.fenixasistente.pc.navegador.NavegadorPlaywright
 import com.fenixasistente.pc.correo.redactarCorreo
 import com.fenixasistente.pc.herramientas.NotificadorGnome
 import com.fenixasistente.pc.herramientas.ProgramadorPc
@@ -200,7 +204,13 @@ fun main() {
     val zonasArchivos: suspend () -> Zonas = { Zonas(casa, leerCarpetasUsuario(comandos, casa)) }
     val ejecutorArchivos = Ejecutor(Rutas.ultimaOperacion, PapeleraGio(comandos), Rutas.papelera)
     val eleccionArchivo = EleccionArchivo()
+    // Navegador con Claude: un solo Chromium, que se abre con la primera tarea y se cierra al salir.
+    val navegador = NavegadorPlaywright()
     val herramientas = listOf(
+        // Primero: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
+        HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
+            AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
+        },
         HerramientaVolumen(comandos, idioma),
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos, idioma),
         HerramientaMusica(comandos, idioma),
@@ -300,7 +310,7 @@ fun main() {
         val misAjustes by ajustes.collectAsState()
         var verAjustes by remember { mutableStateOf(false) }
         var avisoAtajo by remember { mutableStateOf<String?>(null) }
-        fun salir() { motor.liberar(); whisper.liberar(); buzon.cerrar(); instancia.close(); exitApplication() }
+        fun salir() { runCatching { navegador.cerrar() }; motor.liberar(); whisper.liberar(); buzon.cerrar(); instancia.close(); exitApplication() }
         var bolita by remember { mutableStateOf(Rectangle(inicio.x, inicio.y, LADO_BOLITA, LADO_BOLITA)) }
         VentanaBolita(
             inicio = inicio,

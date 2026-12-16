@@ -1,0 +1,88 @@
+package com.fenixasistente.pc.navegador
+
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.idioma.IdiomaActual
+import com.fenixasistente.pc.correo.CLAUDE_CLAVE
+import com.fenixasistente.pc.correo.Llavero
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HerramientaNavegadorTest {
+    private val api = MockWebServer().apply { start() }
+    private val nav = NavegadorFalso()
+    private var claveUsada: String? = null
+
+    @After fun fin() = api.shutdown()
+
+    private fun herramienta(clave: String? = "sk-ant-prueba") = HerramientaNavegador(
+        object : Llavero { override suspend fun leer(servicio: String) = if (servicio == CLAUDE_CLAVE) clave else null },
+        IdiomaActual(), { "claude-opus-5-5" },
+    ) { k, modelo ->
+        claveUsada = k
+        val c = AnthropicOkHttpClient.builder().baseUrl(api.url("/").toString().trimEnd('/')).apiKey(k).maxRetries(0).build()
+        AgenteNavegador(c, nav, modelo, IdiomaActual(), 3)
+    }
+
+    private fun json(cuerpo: String, codigo: Int = 200) = MockResponse().setResponseCode(codigo).setHeader("Content-Type", "application/json").setBody(cuerpo)
+    private fun respuesta(razon: String, contenido: String) = json(
+        """{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-5","stop_reason":"$razon","stop_sequence":null,
+           "content":[$contenido],"usage":{"input_tokens":1000000,"output_tokens":0}}""",
+    )
+    private fun texto(t: String) = """{"type":"text","text":"$t"}"""
+    private fun permiso(r: String) = """{"type":"tool_use","id":"toolu_p","name":"pedir_permiso","input":{"resumen":"$r"}}"""
+    private val tarea = JsonObject(mapOf("tarea" to JsonPrimitive("juega 2048")))
+
+    @Test fun sinClaveExplicaElScript() = runBlocking {
+        val r = herramienta(clave = null).ejecutar(tarea)
+        assertTrue(r.toString(), r is ResultadoHerramienta.Error && "configurar-claude.fish" in r.mensaje)
+        assertEquals(0, api.requestCount)
+    }
+
+    @Test fun finDiceTextoYCosto() = runBlocking {
+        api.enqueue(respuesta("end_turn", texto("Gané 2048.")))
+        val r = herramienta().ejecutar(tarea)
+        assertTrue(r.toString(), r is ResultadoHerramienta.Ok && r.texto.startsWith("Gané 2048.") && "US$ 4.00" in r.texto)
+        assertEquals("sk-ant-prueba", claveUsada)
+    }
+
+    @Test fun permisoDaConfirmar() = runBlocking {
+        api.enqueue(respuesta("tool_use", permiso("Enviar el formulario")))
+        api.enqueue(respuesta("end_turn", texto("Enviado.")))
+        val r = herramienta().ejecutar(tarea)
+        assertTrue(r.toString(), r is ResultadoHerramienta.Confirmar)
+        val a = (r as ResultadoHerramienta.Confirmar).accion
+        assertEquals("Enviar el formulario", a.resumen)
+        assertTrue(a.lectura, "Enviar el formulario" in a.lectura)
+        assertTrue(a.ejecutar().startsWith("Enviado."))
+        assertEquals(2, api.requestCount)
+        assertEquals(null, a.siguiente())
+    }
+
+    @Test fun permisoEncadenado() = runBlocking {
+        api.enqueue(respuesta("tool_use", permiso("Iniciar sesión")))
+        api.enqueue(respuesta("tool_use", permiso("Pagar")))
+        val a = (herramienta().ejecutar(tarea) as ResultadoHerramienta.Confirmar).accion
+        a.ejecutar()
+        assertEquals("Pagar", a.siguiente()?.resumen)
+    }
+
+    @Test fun falla401DaError() = runBlocking {
+        api.enqueue(json("""{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""", 401))
+        val r = herramienta().ejecutar(tarea)
+        assertTrue(r.toString(), r is ResultadoHerramienta.Error && "rechazó la clave" in r.mensaje)
+    }
+
+    @Test fun topeDiceLimite() = runBlocking {
+        repeat(3) { api.enqueue(respuesta("tool_use", """{"type":"tool_use","id":"toolu_$it","name":"screenshot","toolset_name":"browser","input":{}}""")) }
+        val r = herramienta().ejecutar(tarea)
+        assertTrue(r.toString(), r is ResultadoHerramienta.Ok && "límite" in r.texto && "listo" !in r.texto.lowercase())
+    }
+}

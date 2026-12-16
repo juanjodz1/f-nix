@@ -19,7 +19,14 @@ data class AjustesPc(
     val sensibilidad: Sensibilidad = Sensibilidad.MEDIA,
     /** Decir las respuestas en voz alta (si no, solo por escrito). */
     val responderEnVoz: Boolean = true,
+    /** Modelo de Claude para el navegador (en la nube). */
+    val modeloNube: String = MODELO_NUBE,
 )
+
+const val MODELO_NUBE = "claude-opus-5-5"
+
+/** Modelos de Claude que se pueden elegir en Ajustes: id → nombre. */
+val MODELOS_NUBE = linkedMapOf("claude-opus-5-5" to "Opus 5.5", "claude-sonnet-5-5" to "Sonnet 5.5", "claude-haiku-5-5" to "Haiku 5.5")
 
 /** Lee los ajustes; si no hay archivo o está dañado, los de fábrica. */
 fun cargar(archivo: File): AjustesPc = runCatching {
@@ -32,6 +39,7 @@ fun cargar(archivo: File): AjustesPc = runCatching {
         sensibilidad = Sensibilidad.entries.firstOrNull { it.name == o["sensibilidad"]?.jsonPrimitive?.content }
             ?: Sensibilidad.MEDIA,
         responderEnVoz = o["responderEnVoz"]?.jsonPrimitive?.booleanOrNull ?: true,
+        modeloNube = o["modeloNube"]?.jsonPrimitive?.content?.takeIf { it in MODELOS_NUBE } ?: MODELO_NUBE,
     )
 }.getOrDefault(AjustesPc())
 
@@ -40,7 +48,7 @@ fun guardar(archivo: File, a: AjustesPc) {
     archivo.writeText(buildJsonObject {
         put("nombre", a.nombre); put("ciudad", a.ciudad); put("arrancarConSesion", a.arrancarConSesion)
         put("escucharFrase", a.escucharFrase); put("sensibilidad", a.sensibilidad.name)
-        put("responderEnVoz", a.responderEnVoz)
+        put("responderEnVoz", a.responderEnVoz); put("modeloNube", a.modeloNube)
     }.toString())
 }
 

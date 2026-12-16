@@ -55,4 +55,13 @@ class AjustesPcTest {
         aplicarAutoarranque(false, home, File("/r"))
         assertTrue(!archivoAutoarranque(home).exists())
     }
+
+    @Test fun modeloNubeIdaYVuelta() {
+        val f = File(tmp.root, "ajustes.json")
+        f.writeText("{\"nombre\":\"Juan\"}")
+        assertEquals("claude-opus-5-5", cargar(f).modeloNube)
+        val a = AjustesPc(modeloNube = "claude-haiku-5-5")
+        guardar(f, a)
+        assertEquals("claude-haiku-5-5", cargar(f).modeloNube)
+    }
 }
