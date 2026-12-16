@@ -442,4 +442,36 @@ class ConversadorInicioRapidoTest {
         assertEquals("pensando…", c.estado.value.estado)
         espera.complete(Unit)
     }
+
+    private fun conAccion(oido: Oido, voz: Voz, alcance: TestScope, a: com.fenixasistente.app.herramientas.AccionPendiente) = Conversador(
+        oido = oido, voz = voz,
+        responder = { _ -> flowOf(EventoTurno.UsandoHerramienta("usar_navegador"), EventoTurno.PedirConfirmacion(a), EventoTurno.Fin) },
+        segundosConversacion = { 7 },
+        alcance = alcance.backgroundScope,
+    )
+
+    @Test
+    fun confirmacionEncadenadaPideLaSiguiente() = runTest(UnconfinedTestDispatcher()) {
+        val hechas = mutableListOf<String>(); val voz = VozFalsa()
+        val segunda = com.fenixasistente.app.herramientas.AccionPendiente("Pagar", "¿Pago?") { hechas += "pagar"; "Pagado." }
+        val primera = com.fenixasistente.app.herramientas.AccionPendiente(
+            "Enviar", "¿Envío?", ejecutar = { hechas += "enviar"; "Enviado." }, siguiente = { segunda },
+        )
+        val vm = conAccion(OidoFalso(ResultadoOido.Texto("Sí."), ResultadoOido.Texto("Sí.")), voz, this, primera)
+        vm.enviarTexto("haz la tarea"); advanceUntilIdle()
+        assertEquals(listOf("enviar", "pagar"), hechas)
+        assertEquals(listOf("¿Envío?", "Enviado.", "¿Pago?", "Pagado."), voz.dicho)
+    }
+
+    @Test
+    fun cancelarLlamaAlCancelar() = runTest(UnconfinedTestDispatcher()) {
+        var ejecutada = 0; var canceladas = 0; val voz = VozFalsa()
+        val a = com.fenixasistente.app.herramientas.AccionPendiente(
+            "Enviar", "¿Envío?", ejecutar = { ejecutada++; "Enviado." }, alCancelar = { canceladas++ },
+        )
+        val vm = conAccion(OidoFalso(ResultadoOido.Texto("no")), voz, this, a)
+        vm.enviarTexto("haz la tarea"); advanceUntilIdle()
+        assertEquals(0, ejecutada)
+        assertEquals(1, canceladas)
+    }
 }

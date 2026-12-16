@@ -24,6 +24,9 @@ dependencies {
     implementation(libs.jsoup)
     // Enviar correo por el SMTP de Gmail (etapa 7).
     implementation(libs.angus.mail)
+    // Navegador manejado por Claude: SDK oficial de Anthropic y Playwright para Chromium.
+    implementation(libs.anthropic.java)
+    implementation(libs.playwright)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

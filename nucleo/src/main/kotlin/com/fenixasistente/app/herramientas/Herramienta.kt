@@ -36,8 +36,19 @@ interface Herramienta {
 /** Un atajo que coincidió: sus argumentos y los idiomas en que la orden vale. */
 data class Atajo(val args: JsonObject, val idiomas: Set<Idioma>)
 
-/** Una acción hacia fuera (llamar, enviar, borrar) que espera el «sí» del usuario. */
-data class AccionPendiente(val resumen: String, val lectura: String, val ejecutar: suspend () -> String)
+/**
+ * Una acción hacia fuera (llamar, enviar, borrar) que espera el «sí» del usuario.
+ * @param siguiente tras hacerla, otra acción que también espera un «sí» (p. ej. un segundo permiso
+ *   dentro de la misma tarea del navegador); null = ninguna.
+ * @param alCancelar se llama si el usuario dice que no (o no dice nada).
+ */
+data class AccionPendiente(
+    val resumen: String,
+    val lectura: String,
+    val siguiente: suspend () -> AccionPendiente? = { null },
+    val alCancelar: suspend () -> Unit = {},
+    val ejecutar: suspend () -> String,
+)
 
 sealed interface ResultadoHerramienta {
     /** @param externo true si el texto viene de internet u otra fuente no confiable. */

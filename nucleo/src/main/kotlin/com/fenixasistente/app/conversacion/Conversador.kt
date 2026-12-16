@@ -166,9 +166,9 @@ class Conversador(
 
     /** Botón «Cancelar» de la tarjeta. */
     fun cancelar() {
-        tomarConfirmacion() ?: return
+        val a = tomarConfirmacion() ?: return
         detener()
-        lanzar { decirYMostrar(cancelado()); ponerEstado("listo") }
+        lanzar { a.alCancelar(); decirYMostrar(cancelado()); ponerEstado("listo") }
     }
 
     /**
@@ -214,7 +214,8 @@ class Conversador(
         _estado.update { it.copy(escuchando = false) }
         if (r is ResultadoOido.Texto) agregar(true, r.texto)
         val tomada = tomarConfirmacion() ?: return
-        if (r is ResultadoOido.Texto && Confirmaciones.esSiClaro(r.texto, idioma.aceptados)) ejecutar(tomada) else decirYMostrar(cancelado())
+        if (r is ResultadoOido.Texto && Confirmaciones.esSiClaro(r.texto, idioma.aceptados)) ejecutar(tomada)
+        else { tomada.alCancelar(); decirYMostrar(cancelado()) }
     }
 
     private suspend fun ejecutar(a: AccionPendiente) {
@@ -227,6 +228,8 @@ class Conversador(
             idioma.t("No pude hacerlo", "Non sono riuscito a farlo", "Je n'ai pas pu le faire", "I couldn't do it") + ": ${e.message ?: e.javaClass.simpleName}"
         }
         decirYMostrar(resultado)
+        val otra = try { a.siguiente() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (otra != null) pedirConfirmacion(otra)
     }
 
     private fun cancelado() = idioma.t("Cancelado.", "Annullato.", "Annulé.", "Cancelled.")
