@@ -7,6 +7,7 @@ import com.fenixasistente.pc.correo.CLAUDE_CLAVE
 import com.fenixasistente.pc.correo.Llavero
 import com.fenixasistente.pc.navegador.AgenteClaude
 import com.fenixasistente.pc.navegador.EntornoFalso
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,6 +24,7 @@ class HerramientaEscritorioTest {
     private val ce = ControlEscritorio(escena)
     private var control: Control = ControlFalso()
     private var soltado = 0
+    private var entorno: com.fenixasistente.pc.navegador.Entorno = EntornoFalso()
 
     @After fun fin() = api.shutdown()
 
@@ -31,7 +33,7 @@ class HerramientaEscritorioTest {
         IdiomaActual(), { "claude-opus-5-5" }, ce,
     ) { k, modelo ->
         val c = AnthropicOkHttpClient.builder().baseUrl(api.url("/").toString().trimEnd('/')).apiKey(k).maxRetries(0).build()
-        TareaEscritorio(control, AgenteClaude(c, EntornoFalso(), modelo, IdiomaActual(), 3)) { soltado++ }
+        TareaEscritorio(control, AgenteClaude(c, entorno, modelo, IdiomaActual(), 3)) { soltado++ }
     }
 
     private fun respuesta(razon: String, contenido: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(
@@ -77,5 +79,32 @@ class HerramientaEscritorioTest {
         r.accion.alCancelar()
         assertTrue((control as ControlFalso).cerrado)
         assertEquals(1, api.requestCount)
+    }
+
+    @Test fun excepcionDelEntornoCierra() = runBlocking {
+        entorno = object : com.fenixasistente.pc.navegador.Entorno by EntornoFalso() {
+            override suspend fun ejecutar(accion: String, entrada: JsonObject): com.fenixasistente.pc.navegador.ResultadoAccion =
+                throw IllegalStateException("la sesión de GNOME se cerró")
+        }
+        api.enqueue(respuesta("tool_use", """{"type":"tool_use","id":"toolu_1","name":"left_click","toolset_name":"computer","input":{"coordinate":[1,2]}}"""))
+        val r = try { herramienta().ejecutar(tarea) } catch (e: IllegalStateException) { null }
+        assertTrue((control as ControlFalso).cerrado)
+        assertTrue(escena.eventos.toString(), escena.eventos.containsAll(listOf("sinBarra", "esconder(false)")))
+        assertTrue(r.toString(), r is ResultadoHerramienta.Error)
+    }
+
+    @Test fun pararMientrasClaudePiensaEsInmediato() = runBlocking {
+        api.enqueue(respuesta("end_turn", texto("tarde")).setHeadersDelay(5, java.util.concurrent.TimeUnit.SECONDS))
+        val inicio = System.currentTimeMillis()
+        val r = kotlinx.coroutines.coroutineScope {
+            val d = this.async(kotlinx.coroutines.Dispatchers.Default) { herramienta().ejecutar(tarea) }
+            kotlinx.coroutines.delay(500)
+            ce.parar()
+            d.await()
+        }
+        val ms = System.currentTimeMillis() - inicio
+        assertEquals(ResultadoHerramienta.Ok("Paré."), r)
+        assertTrue("tardó $ms ms", ms < 2500)
+        assertTrue((control as ControlFalso).cerrado)
     }
 }

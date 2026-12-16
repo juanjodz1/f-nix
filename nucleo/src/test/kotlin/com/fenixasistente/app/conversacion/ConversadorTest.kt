@@ -289,6 +289,29 @@ class ConversadorSinModeloTest {
     }
 
     @Test
+    fun microfonoDuranteConfirmacionLlamaAlCancelar() = runTest(UnconfinedTestDispatcher()) {
+        var canceladas = 0; var hechas = 0
+        val oido = object : Oido {
+            override suspend fun escuchar(maxSilencioMs: Long): ResultadoOido = CompletableDeferred<ResultadoOido>().await()
+            override fun cancelar() {}
+        }
+        val vm = Conversador(
+            oido = oido, voz = VozFalsa(),
+            responder = { _ ->
+                flowOf(EventoTurno.PedirConfirmacion(com.fenixasistente.app.herramientas.AccionPendiente(
+                    "Borrar", "¿Borro?", alCancelar = { canceladas++ }) { hechas++; "Borrado." }), EventoTurno.Fin)
+            },
+            segundosConversacion = { 7 }, alcance = backgroundScope,
+        )
+        vm.enviarTexto("borra"); advanceUntilIdle()
+        assertTrue(vm.estado.value.confirmacion != null)
+        vm.microfono(); advanceUntilIdle()
+        assertEquals(null, vm.estado.value.confirmacion)
+        assertEquals(1, canceladas)
+        assertEquals(0, hechas)
+    }
+
+    @Test
     fun botonConfirmarEjecutaAunqueEsteEscuchando() = runTest(UnconfinedTestDispatcher()) {
         val c = Contador(); val voz = VozFalsa()
         val oido = object : Oido {

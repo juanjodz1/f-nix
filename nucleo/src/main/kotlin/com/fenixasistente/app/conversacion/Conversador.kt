@@ -192,10 +192,16 @@ class Conversador(
     }
 
     private fun detener() {
+        // Una pregunta que se queda sin respuesta (p. ej. Super+F en medio) se cancela de verdad: la herramienta
+        // que la hizo puede tener algo abierto (la sesión del escritorio) que debe cerrar.
+        val pendiente = tomarConfirmacion()
         trabajo?.cancel()
         oido.cancelar()
         voz.callar()
         _estado.update { it.copy(escuchando = false, estado = "listo", confirmacion = null) }
+        if (pendiente != null) alcance.launch {
+            try { pendiente.alCancelar() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
     }
 
     /** Quita la acción pendiente y la devuelve; si ya no había (otro camino la tomó), null. Así se ejecuta una sola vez. */

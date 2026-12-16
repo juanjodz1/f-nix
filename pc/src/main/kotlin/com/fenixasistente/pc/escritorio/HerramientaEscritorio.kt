@@ -80,6 +80,10 @@ class HerramientaEscritorio(
     } catch (e: CancellationException) {
         control.cerrar(t.soltar)
         throw e
+    } catch (e: Exception) {
+        // Un fallo de D-Bus (GNOME cerró la sesión a mitad de una acción) no debe dejar la barra ni esconder a Fénix.
+        control.cerrar(t.soltar)
+        Paso.Falla(e.message ?: e.javaClass.simpleName)
     }
 
     private fun accion(t: TareaEscritorio, p: Paso.Permiso): AccionPendiente {

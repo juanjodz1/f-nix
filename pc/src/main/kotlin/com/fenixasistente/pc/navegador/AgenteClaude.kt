@@ -27,6 +27,7 @@ import com.anthropic.models.beta.messages.MessageCreateParams
 import com.fenixasistente.app.idioma.IdiomaActual
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -116,7 +117,10 @@ open class AgenteClaude(
             )
             vueltas++
             val r = try {
-                withContext(Dispatchers.IO) { cliente.beta().messages().create(parametros()) }
+                // Asíncrona: «Fénix, para» la corta en el acto aunque Claude siga pensando.
+                cliente.async().beta().messages().create(parametros()).await()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 return Paso.Falla(mensajeDeError(e))
             }
@@ -153,9 +157,8 @@ open class AgenteClaude(
                 "language the task was written in, say in past tense what you managed to do and what is still missing. " +
                 "Do not say the task is done.",
         )
-        val r = withContext(Dispatchers.IO) {
-            cliente.beta().messages().create(parametros().toBuilder().toolChoice(BetaToolChoiceNone.builder().build()).build())
-        }
+        val r = cliente.async().beta().messages()
+            .create(parametros().toBuilder().toolChoice(BetaToolChoiceNone.builder().build()).build()).await()
         costo += r.usage().let { u ->
             costoUsd(modelo, u.inputTokens(), u.cacheCreationInputTokens().orElse(0), u.cacheReadInputTokens().orElse(0), u.outputTokens())
         }

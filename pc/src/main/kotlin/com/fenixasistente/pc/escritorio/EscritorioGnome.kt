@@ -10,6 +10,7 @@ import com.fenixasistente.pc.navegador.ResultadoAccion
 import com.fenixasistente.pc.pantalla.Captura
 import com.fenixasistente.pc.pantalla.ResultadoCaptura
 import com.fenixasistente.pc.pantalla.achicar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -69,6 +70,18 @@ class EscritorioGnome(
     override suspend fun ejecutar(accion: String, entrada: JsonObject): ResultadoAccion {
         if (control.cortadoPorGnome) throw EntornoTerminado(cortado())
         alActuar()
+        return try {
+            accion(accion, entrada)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: EntornoTerminado) {
+            throw e
+        } catch (e: Exception) {
+            if (control.cortadoPorGnome) throw EntornoTerminado(cortado()) else throw e
+        }
+    }
+
+    private suspend fun accion(accion: String, entrada: JsonObject): ResultadoAccion {
         return when (accion) {
             "screenshot" -> ResultadoAccion(png = foto())
             "zoom" -> zoom(entrada)
