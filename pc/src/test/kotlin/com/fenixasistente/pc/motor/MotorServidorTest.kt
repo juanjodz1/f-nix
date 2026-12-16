@@ -73,6 +73,11 @@ class MotorServidorTest {
         assertFalse("--mmproj" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
     }
 
+    /** Sin «-ngl» fijo, llama-server reparte el modelo según la memoria libre de la tarjeta (un juego abierto ya no lo tumba). */
+    @Test fun noFijaCapasEnLaTarjeta() {
+        assertFalse("-ngl" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
+    }
+
     private fun saludable() {
         servidor.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = MockResponse().setBody("{\"status\":\"ok\"}")

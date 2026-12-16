@@ -271,7 +271,7 @@ class MotorServidor(
 fun argumentosServidor(binario: File, modelo: File, proyector: File?, puerto: Int): List<String> = buildList {
     addAll(listOf(binario.path, "-m", modelo.path))
     if (proyector != null) addAll(listOf("--mmproj", proyector.path))
-    addAll(listOf("--host", "127.0.0.1", "--port", puerto.toString(), "-c", CONTEXTO.toString(), "-ngl", "99"))
+    addAll(listOf("--host", "127.0.0.1", "--port", puerto.toString(), "-c", CONTEXTO.toString()))
 }
 
 /** Lanza el llama-server de verdad, con el registro en [registro] y su número de proceso en [archivoPid]. */
