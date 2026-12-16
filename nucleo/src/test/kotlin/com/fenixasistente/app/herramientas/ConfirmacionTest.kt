@@ -10,6 +10,12 @@ class ConfirmacionTest {
     private val todos = Idioma.entries.toSet()
 
     @Test
+    fun siConElVerboDeLaAccionTambienVale() {
+        for (t in listOf("sí, instálelo", "Sí, bórralo.", "si envialo", "sí, ábrela")) assertTrue(t, Confirmaciones.esSiClaro(t))
+        for (t in listOf("sí, olvídalo", "sí, déjalo", "sí, cancélalo", "sí, pero no", "sí, no lo instales")) assertFalse(t, Confirmaciones.esSiClaro(t))
+    }
+
+    @Test
     fun siEnCuatroIdiomas() {
         listOf("Yes.", "yes please", "go ahead", "Oui !", "d'accord", "oui, vas-y", "sì", "certo", "confermo", "sí, dale")
             .forEach { assertTrue(it, Confirmaciones.esSiClaro(it, todos)) }

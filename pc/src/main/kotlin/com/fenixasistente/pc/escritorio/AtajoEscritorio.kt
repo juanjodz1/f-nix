@@ -10,7 +10,7 @@ private val I = RegexOption.IGNORE_CASE
 /** Solo con «para/per/pour/to» y una tarea detrás: «abre el escritorio» o «apaga el PC» no son para Claude. */
 private val REGLAS = mapOf(
     Idioma.ES to listOf(
-        Regex("^usa(?:r)? (?:el |la |mi )?(?:escritorio|pc|computador|computadora|ordenador),? para .+", I),
+        Regex("^(?:usa|usar|utiliza|utilizar) (?:el |la |mi )?(?:escritorio|pc|computador|computadora|ordenador),? (?:para|y|e) .+", I),
         Regex("^hazlo en (?:el |la |mi )?(?:escritorio|pc|computador|computadora|ordenador)[:,]? .+", I),
     ),
     Idioma.IT to listOf(Regex("^usa (?:il |il mio )?(?:desktop|computer|pc),? per .+", I)),

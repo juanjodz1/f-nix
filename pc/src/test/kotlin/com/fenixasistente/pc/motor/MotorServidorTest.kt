@@ -73,6 +73,12 @@ class MotorServidorTest {
         assertFalse("--mmproj" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
     }
 
+    /** 4096 no alcanzaba: la lista de herramientas y la conversación ya llegaban a 4100. */
+    @Test fun contextoDe8192() {
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080)
+        assertEquals("8192", a[a.indexOf("-c") + 1])
+    }
+
     /** Sin «-ngl» fijo, llama-server reparte el modelo según la memoria libre de la tarjeta (un juego abierto ya no lo tumba). */
     @Test fun noFijaCapasEnLaTarjeta() {
         assertFalse("-ngl" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))

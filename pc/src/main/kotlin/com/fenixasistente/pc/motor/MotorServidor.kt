@@ -74,7 +74,7 @@ fun entornoServidor(): Map<String, String> = mapOf("LLAMA_MEDIA_MARKER" to MARCA
 class SinVision : Exception("falta la pieza de visión")
 
 const val MENSAJE_CAIDO = "Uy, se me cayó el modelo; lo reinicio. Pregúntame otra vez en un momento."
-private const val CONTEXTO = 4096
+private const val CONTEXTO = 8192
 private const val INACTIVIDAD_MS = 30 * 60 * 1000L
 private const val ESPERA_CAIDA_MS = 500L
 

@@ -60,8 +60,9 @@ class HerramientaNavegador(
         var otro: Paso.Permiso? = null
         return AccionPendiente(
             resumen = p.resumen,
-            lectura = idioma.t("¿Puedo hacer esto: ${p.resumen}?", "Posso fare questo: ${p.resumen}?",
-                "Je peux faire ceci : ${p.resumen} ?", "May I do this: ${p.resumen}?"),
+            lectura = p.resumen.trimEnd('?', '.', '!', ' ').let { r ->
+                idioma.t("¿Puedo hacer esto: $r?", "Posso fare questo: $r?", "Je peux faire ceci : $r ?", "May I do this: $r?")
+            },
             siguiente = { otro?.let { accion(agente, it) } },
             alCancelar = { agente.responderPermiso(false) },
         ) {

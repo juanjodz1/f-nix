@@ -18,8 +18,15 @@ object Confirmaciones {
      */
     fun esSiClaro(texto: String, aceptados: Set<Idioma> = setOf(Idioma.ES)): Boolean {
         val t = simplificar(texto).replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim()
-        return aceptados.any { t in SI.getValue(it) }
+        if (aceptados.any { t in SI.getValue(it) }) return true
+        // «Sí, instálelo», «sí, bórralo»: un sí seguido solo del verbo de la acción (menos los que significan que no).
+        val verbo = Regex("^si ([a-z]+(?:lo|la|los|las|le|les))$").find(t)?.groupValues?.get(1) ?: return false
+        return Idioma.ES in aceptados && verbo !in VERBOS_QUE_NIEGAN
     }
+
+    private val VERBOS_QUE_NIEGAN = setOf(
+        "olvidalo", "olvidala", "dejalo", "dejala", "dejalos", "cancelalo", "cancelala", "paralo", "parala", "detenlo", "detenla",
+    )
 
     /** Para leer un número en voz alta: «+57 300 123» → «más 5 7 3 0 0 1 2 3». */
     fun numeroEnVoz(numero: String, idioma: Idioma = Idioma.ES): String {

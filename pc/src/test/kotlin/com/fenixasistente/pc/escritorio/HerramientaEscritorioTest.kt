@@ -109,4 +109,11 @@ class HerramientaEscritorioTest {
         assertTrue("tardó $ms ms", ms < 2500)
         assertTrue((control as ControlFalso).cerrado)
     }
+
+    @Test fun preguntaSinSignosDobles() = runBlocking {
+        api.enqueue(respuesta("tool_use", permiso("El juego no está instalado. ¿Lo instalo desde Flathub?")))
+        val r = herramienta().ejecutar(tarea) as ResultadoHerramienta.Confirmar
+        assertTrue(r.accion.lectura, "??" !in r.accion.lectura)
+        r.accion.alCancelar()
+    }
 }

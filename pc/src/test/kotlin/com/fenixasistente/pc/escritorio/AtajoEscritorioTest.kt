@@ -30,6 +30,12 @@ class AtajoEscritorioTest {
         ).forEach { (i, frases) -> frases.forEach { assertEquals(it, it, tarea(it, i)) } }
     }
 
+    @Test fun utilizaYConectores() {
+        for (f in listOf("Fénix utiliza mi escritorio para instalar el juego 2048", "utilizar el PC para abrir los ajustes",
+                "usa mi escritorio e instala el juego 2048", "usa el computador y abre la calculadora"))
+            assertEquals(f, f.removePrefix("Fénix "), tarea(f, Idioma.ES))
+    }
+
     @Test fun noRobaOtrasOrdenes() {
         val no = mapOf(
             Idioma.ES to listOf("abre el escritorio", "muestra el escritorio", "apaga el PC", "reinicia el computador",
