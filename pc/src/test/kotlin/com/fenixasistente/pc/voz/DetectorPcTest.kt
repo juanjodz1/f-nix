@@ -55,6 +55,15 @@ class DetectorPcTest {
         assertTrue(withTimeout(3000) { cerradoAlEmitir.await() })
     }
 
+    @Test fun detectaOtraFrase() = runBlocking {
+        val para = "{\"result\":[{\"word\":\"fénix\",\"conf\":0.97},{\"word\":\"para\",\"conf\":0.95}],\"text\":\"fénix para\"}"
+        val d = DetectorPc(microfono, { ReconocedorFalso(para) }, { Sensibilidad.MEDIA }, alcance,
+            frase = com.fenixasistente.pc.escritorio.FRASE_PARA)
+        val oida = async { d.detecciones.first() }
+        d.empezar()
+        withTimeout(3000) { oida.await() }
+    }
+
     @Test fun confianzaBajaNoDetecta() = runBlocking {
         val d = DetectorPc(microfono, { ReconocedorFalso(json(0.5)) }, { Sensibilidad.MEDIA }, alcance)
         d.empezar()

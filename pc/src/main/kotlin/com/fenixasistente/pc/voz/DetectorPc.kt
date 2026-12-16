@@ -78,7 +78,11 @@ fun numerosConPunto() {
 }
 
 /** Vosk de verdad con la gramática cerrada de «Fénix, despierta». El modelo se carga una vez. */
-class FabricaVosk(private val carpeta: File, private val registro: (String) -> Unit = {}) : FabricaReconocedor {
+class FabricaVosk(
+    private val carpeta: File,
+    private val registro: (String) -> Unit = {},
+    private val gramatica: String = GRAMATICA,
+) : FabricaReconocedor {
     private var modelo: Model? = null
 
     override fun crear(): Reconocedor? {
@@ -88,7 +92,7 @@ class FabricaVosk(private val carpeta: File, private val registro: (String) -> U
             Model(carpeta.absolutePath)
         }.onFailure { registro("Vosk: no pude cargar el modelo de ${carpeta.path}: $it") }
             .getOrNull()?.also { modelo = it; registro("Vosk: modelo cargado") } ?: return null
-        val r = runCatching { Recognizer(m, 16_000f, GRAMATICA).apply { setWords(true) } }
+        val r = runCatching { Recognizer(m, 16_000f, gramatica).apply { setWords(true) } }
             .onFailure { registro("Vosk: no pude crear el reconocedor: $it") }.getOrNull() ?: return null
         return object : Reconocedor {
             override fun aceptar(t: ShortArray) = r.acceptWaveForm(t, t.size)
@@ -115,6 +119,8 @@ class DetectorPc(
     private val registro: (String) -> Unit = {},
     /** Cada cuánto anota en el registro cuánto audio llegó y a qué volumen. */
     private val cadaMsAudio: Long = 15_000,
+    /** Lo que hay que oír, palabra por palabra. */
+    private val frase: List<String> = FRASE,
 ) : DetectorFrase {
     private val _detecciones = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val detecciones: Flow<Unit> = _detecciones
@@ -147,9 +153,9 @@ class DetectorPc(
     private suspend fun escuchar(): Fin {
         val rec = fabrica.crear() ?: return Fin.FALLO
         val canal = microfono.abrir() ?: run { registro("micrófono: no abre"); rec.close(); return Fin.FALLO }
-        registro("escuchando «Fénix, despierta» (sensibilidad ${sensibilidad()})")
+        registro("escuchando «${frase.joinToString(" ")}» (sensibilidad ${sensibilidad()})")
         canalActual = canal
-        val aceptador = AceptadorFrase(FRASE, sensibilidad().umbral)
+        val aceptador = AceptadorFrase(frase, sensibilidad().umbral)
         val puerta = PuertaSonido(muestrasPorTrozo = MUESTRAS_POR_TROZO)
         var detectado = false
         var fallo = false
