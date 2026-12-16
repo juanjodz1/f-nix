@@ -59,7 +59,7 @@ la frase de la tarea y las capturas/texto de la ventana de Fénix. Nada más.
 - **Confirmación:** herramienta propia `pedir_permiso(resumen)`; el prompt
   manda usarla antes de comprar, enviar formularios, iniciar sesión, publicar
   o descargar. Fénix la convierte en la tarjeta «¿Lo hago?» que ya existe
-  (`ResultadoHerramienta.Confirmar`). Si Juan dice no, el modelo recibe «no».
+  (`ResultadoHerramienta.Confirmar`). Si Juan dice no, la tarea para ahí (más seguro que dejar que el modelo busque otro camino).
 - **Tope:** 40 vueltas por tarea; al llegar, Fénix para y dice hasta dónde
   llegó. Se muestra el costo aproximado de la tarea en el globo.
 - **Clave:** en el llavero de GNOME (`servicio claude-api`), guardada con un
