@@ -128,4 +128,48 @@ class NotasTest {
         assertTrue(!Confirmaciones.esSiClaro("sí, pero no llames"))
         assertTrue(!Confirmaciones.esSiClaro("no"))
     }
+
+    @Test
+    fun borrarUsaLaListaQueSeLeyo() = runTest {
+        notas.insertar(Nota(texto = "A", creada = 3))
+        notas.insertar(Nota(texto = "B", creada = 2))
+        notas.insertar(Nota(texto = "C", creada = 1))
+        val leidas = NotasLeidas()
+        HerramientaLeerNotas(notas, leidas = leidas).ejecutar(args())
+        // Juan edita C en Obsidian: ahora es la más reciente y el orden cambia a C, A, B.
+        notas.notas.replaceAll { if (it.texto == "C") it.copy(creada = 9) else it }
+        val r = HerramientaBorrarNota(notas, leidas = leidas).ejecutar(args("numero" to "2")) as ResultadoHerramienta.Confirmar
+        assertTrue(r.accion.lectura, ": B?" in r.accion.lectura)
+        r.accion.ejecutar()
+        assertEquals(setOf("A", "C"), notas.notas.map { it.texto }.toSet())
+    }
+
+    @Test
+    fun borrarNotaQueYaNoEstaLoDice() = runTest {
+        notas.insertar(Nota(texto = "A", creada = 1))
+        val leidas = NotasLeidas()
+        HerramientaLeerNotas(notas, leidas = leidas).ejecutar(args())
+        notas.notas.clear()
+        val r = HerramientaBorrarNota(notas, leidas = leidas).ejecutar(args("numero" to "1"))
+        assertTrue(r.toString(), r is ResultadoHerramienta.Error && "ya no está" in r.mensaje)
+    }
+
+    @Test
+    fun borradoQueNoPasaNoDiceBorrada() = runTest {
+        notas.insertar(Nota(texto = "A", creada = 1))
+        val r = HerramientaBorrarNota(notas).ejecutar(args("numero" to "1")) as ResultadoHerramienta.Confirmar
+        // Antes del «sí», la nota desaparece (Juan la renombró en Obsidian).
+        notas.notas.clear()
+        assertTrue(r.accion.ejecutar().startsWith("Esa nota ya no está"))
+    }
+
+    @Test
+    fun papeleraQueFallaNoDiceBorrada() = runTest {
+        val terca = object : com.fenixasistente.app.datos.NotaDao by notas {
+            override suspend fun borrar(id: Long) {}
+        }
+        notas.insertar(Nota(texto = "A", creada = 1))
+        val r = HerramientaBorrarNota(terca).ejecutar(args("numero" to "1")) as ResultadoHerramienta.Confirmar
+        assertTrue(r.accion.ejecutar().startsWith("No pude borrar"))
+    }
 }

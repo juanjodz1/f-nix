@@ -109,7 +109,19 @@ class HerramientaAnotar(
     }
 }
 
-class HerramientaLeerNotas(private val dao: NotaDao, private val idioma: IdiomaActual = IdiomaActual()) : Herramienta {
+/**
+ * Las notas en el orden en que se leyeron la última vez: «borra la nota 2» es la que el usuario oyó como 2, aunque
+ * entre medias se haya editado otra (en el PC las notas son archivos de Obsidian).
+ */
+class NotasLeidas {
+    @Volatile var ids: List<Long>? = null
+}
+
+class HerramientaLeerNotas(
+    private val dao: NotaDao,
+    private val idioma: IdiomaActual = IdiomaActual(),
+    private val leidas: NotasLeidas = NotasLeidas(),
+) : Herramienta {
     override val nombre = "leer_notas"
     override val descripcion = "Lee las notas guardadas. Úsala cuando el usuario pregunte qué tiene anotado o pida sus notas."
     override val ejemplos = listOf("Léeme mis notas" to "{}", "¿Qué cosas tengo apuntadas?" to "{}")
@@ -122,11 +134,16 @@ class HerramientaLeerNotas(private val dao: NotaDao, private val idioma: IdiomaA
         if (notas.isEmpty()) {
             return ResultadoHerramienta.Ok(idioma.t("No tienes notas.", "Non hai note.", "Tu n'as pas de notes.", "You don't have any notes."))
         }
+        leidas.ids = notas.map { it.id }
         return ResultadoHerramienta.Ok(notas.mapIndexed { i, n -> "${i + 1}. ${n.texto.trimEnd('.')}." }.joinToString("\n"))
     }
 }
 
-class HerramientaBorrarNota(private val dao: NotaDao, private val idioma: IdiomaActual = IdiomaActual()) : Herramienta {
+class HerramientaBorrarNota(
+    private val dao: NotaDao,
+    private val idioma: IdiomaActual = IdiomaActual(),
+    private val leidas: NotasLeidas = NotasLeidas(),
+) : Herramienta {
     override val nombre = "borrar_nota"
     override val descripcion = "Borra una nota por su número (el que dice leer_notas)."
     override val parametros = mapOf("numero" to "número de la nota")
@@ -140,17 +157,35 @@ class HerramientaBorrarNota(private val dao: NotaDao, private val idioma: Idioma
             "Quelle note j'efface ? Dis-moi son numéro.", "Which note should I delete? Tell me its number.")
         val crudo = args.texto("numero") ?: return ResultadoHerramienta.Error(cual)
         val n = numeroDesdeTexto(crudo) ?: return ResultadoHerramienta.Error(cual)
-        val nota = dao.todos().getOrNull(n - 1) ?: return ResultadoHerramienta.Error(
+        val noExiste = ResultadoHerramienta.Error(
             idioma.t("No existe la nota $n.", "La nota $n non esiste.", "La note $n n'existe pas.", "There's no note $n."),
         )
+        val yaNoEsta = idioma.t("Esa nota ya no está; pídeme que te lea las notas otra vez.", "Quella nota non c'è più; chiedimi di rileggerti le note.",
+            "Cette note n'est plus là ; demande-moi de relire tes notes.", "That note isn't there anymore; ask me to read your notes again.")
+        val todas = dao.todos()
+        val vistas = leidas.ids
+        val nota = if (vistas == null) {
+            todas.getOrNull(n - 1) ?: return noExiste
+        } else {
+            val id = vistas.getOrNull(n - 1) ?: return noExiste
+            todas.firstOrNull { it.id == id } ?: return ResultadoHerramienta.Error(yaNoEsta)
+        }
         val texto = nota.texto.trimEnd('.')
         return ResultadoHerramienta.Confirmar(
             AccionPendiente(
                 resumen = idioma.t("Borrar la nota $n: $texto", "Cancellare la nota $n: $texto", "Effacer la note $n : $texto", "Delete note $n: $texto"),
                 lectura = idioma.t("¿Borro la nota $n: $texto?", "Cancello la nota $n: $texto?", "J'efface la note $n : $texto ?", "Should I delete note $n: $texto?"),
             ) {
-                dao.borrar(nota.id)
-                idioma.t("Nota borrada.", "Nota cancellata.", "Note effacée.", "Note deleted.")
+                // Comprobado antes y después: el archivo puede haber cambiado o la papelera fallar.
+                when {
+                    dao.todos().none { it.id == nota.id } -> yaNoEsta
+                    else -> {
+                        dao.borrar(nota.id)
+                        if (dao.todos().any { it.id == nota.id }) {
+                            idioma.t("No pude borrar la nota.", "Non sono riuscito a cancellare la nota.", "Je n'ai pas pu effacer la note.", "I couldn't delete the note.")
+                        } else idioma.t("Nota borrada.", "Nota cancellata.", "Note effacée.", "Note deleted.")
+                    }
+                }
             }
         )
     }

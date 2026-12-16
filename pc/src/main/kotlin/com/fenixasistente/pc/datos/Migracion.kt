@@ -3,12 +3,11 @@ package com.fenixasistente.pc.datos
 import java.io.File
 
 /**
- * La primera vez con Obsidian: pasa las notas y los datos de `datos.json` al vault y los quita de ahí (los
- * recordatorios se quedan). Antes guarda una copia, `datos.json.antes-de-obsidian`. Si el vault ya tiene cosas de
- * Fénix, no hace nada. Devuelve cuántas cosas pasó.
+ * Pasa al vault las notas y los datos que queden en `datos.json` y los quita de ahí, uno por uno (los recordatorios se
+ * quedan). Antes guarda una copia, `datos.json.antes-de-obsidian`. Corre en cada arranque: si una vez se cortó a la
+ * mitad, la siguiente pasa lo que faltó, sin repetir lo ya pasado. Devuelve cuántas cosas pasó.
  */
 suspend fun migrarAObsidian(almacen: AlmacenJson, archivoJson: File, vault: VaultObsidian): Int {
-    if (!vault.vacio()) return 0
     val notas = almacen.notas.todos()
     val datos = almacen.datos.todos()
     if (notas.isEmpty() && datos.isEmpty()) return 0

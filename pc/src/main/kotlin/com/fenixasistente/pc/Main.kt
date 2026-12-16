@@ -31,6 +31,7 @@ import com.fenixasistente.app.herramientas.HerramientaBorrarNota
 import com.fenixasistente.app.herramientas.HerramientaCalcular
 import com.fenixasistente.app.herramientas.HerramientaClima
 import com.fenixasistente.app.herramientas.HerramientaLeerNotas
+import com.fenixasistente.app.herramientas.NotasLeidas
 import com.fenixasistente.app.herramientas.HerramientaNoticias
 import com.fenixasistente.app.herramientas.HerramientaQueSabes
 import com.fenixasistente.app.herramientas.HerramientaRecordarDato
@@ -191,7 +192,10 @@ fun main() {
     // Notas y datos viven en el vault de Obsidian (los recordatorios siguen en datos.json).
     val vault = VaultObsidian({ carpetaVault(ajustes.value, File(System.getProperty("user.home"))) }, PapeleraGio(comandos))
     // Antes de que nada lea la memoria: la primera vez pasa lo de datos.json al vault.
-    runBlocking { runCatching { migrarAObsidian(almacen, archivoDatos, vault) } }
+    runBlocking {
+        runCatching { migrarAObsidian(almacen, archivoDatos, vault) }
+            .onFailure { System.err.println("No pude pasar todas las notas a Obsidian (se reintenta al abrir Fénix): ${it.message}") }
+    }
     val red = ClienteRed()
     lateinit var conversador: Conversador
     // El globo se abre solo al tocar la bolita; Super+J abre la pantalla grande.
@@ -215,6 +219,7 @@ fun main() {
     val eleccionArchivo = EleccionArchivo()
     // Navegador con Claude: un solo Chromium, que se abre con la primera tarea y se cierra al salir.
     val navegador = NavegadorPlaywright()
+    val notasLeidas = NotasLeidas()
     val herramientas = listOf(
         // Primero: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
         HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
@@ -225,8 +230,8 @@ fun main() {
         HerramientaMusica(comandos, idioma),
         HerramientaCalcular(idioma),
         HerramientaAnotar(vault.notas, idioma),
-        HerramientaLeerNotas(vault.notas, idioma),
-        HerramientaBorrarNota(vault.notas, idioma),
+        HerramientaLeerNotas(vault.notas, idioma, notasLeidas),
+        HerramientaBorrarNota(vault.notas, idioma, notasLeidas),
         HerramientaRecordarDato(vault.datos, idioma),
         HerramientaQueSabes(vault.datos, idioma),
         HerramientaRecordatorio(almacen.recordatorios, programador, idioma),

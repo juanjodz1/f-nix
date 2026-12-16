@@ -41,12 +41,29 @@ class MigracionTest {
         assertEquals(1, v.datos.todos().size)
     }
 
-    @Test fun noMigraSobreVaultUsado() = runBlocking {
+    @Test fun migraSinTocarLoQueYaHabia() = runBlocking {
         File(tmp.root, "vault").mkdirs()
         File(tmp.root, "vault/Sobre mí.md").writeText("- ya estaba\n")
         val v = vault()
-        assertEquals(0, migrarAObsidian(almacenConCosas(), json(), v))
-        assertEquals(listOf("ya estaba"), v.datos.todos().map { it.texto })
+        assertEquals(3, migrarAObsidian(almacenConCosas(), json(), v))
+        assertEquals("- ya estaba\n- tengo un perro\n", File(tmp.root, "vault/Sobre mí.md").readText())
+    }
+
+    @Test fun migracionCortadaSigueLaProximaVez() = runBlocking {
+        var llamadas = 0
+        var romper = true
+        val dir = File(tmp.root, "vault")
+        val v = VaultObsidian({ if (romper && ++llamadas > 1) throw java.io.IOException("disco lleno") else dir },
+            PapeleraFalsa(File(tmp.root, "papelera")))
+        val a = AlmacenJson(json()).apply {
+            notas.insertar(Nota(texto = "comprar leche", creada = 1_000_000L))
+            datos.insertar(Dato(texto = "tengo un perro", creado = 2_000_000L))
+        }
+        runCatching { migrarAObsidian(a, json(), v) }
+        romper = false
+        assertEquals(1, migrarAObsidian(a, json(), v))
+        assertEquals(listOf("comprar leche"), v.notas.todos().map { it.texto })
+        assertEquals(listOf("tengo un perro"), v.datos.todos().map { it.texto })
     }
 
     @Test fun sinNadaQueMigrar() = runBlocking {
