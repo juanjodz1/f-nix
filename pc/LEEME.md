@@ -36,6 +36,9 @@ solo (unos segundos). En ⚙ puedes poner tu nombre, tu ciudad y «Abrir Fénix 
 4. **Apps:** «abre Firefox», «abre la calculadora» → se abre.
 5. **Música** (con Spotify o un video de YouTube sonando): «pausa la música», «siguiente canción», «¿qué canción es
    esta?» → título y artista. Sin nada abierto: «No hay nada sonando.»
+   **Llegué a casa:** «Fénix, llegué, vamos a jugar Counter Strike» → saluda («¡Bienvenido, Juan! Buenas tardes.»),
+   pone Spotify (lo abre si hace falta) y abre el juego de Steam. Solo «llegué» → pregunta «¿A qué jugamos?» y
+   durante 30 s tu respuesta corta es el juego («nada» no abre nada).
 6. **Calcular:** «cuánto es 15 por 23» → 345.
 7. **Recordatorio:** «recuérdame en 2 minutos mirar la estufa» → a los 2 minutos sale una notificación de GNOME y
    Fénix lo dice en voz alta y sale el aviso de GNOME (el globo ya no se abre solo).

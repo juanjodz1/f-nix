@@ -8,6 +8,9 @@ import com.fenixasistente.pc.archivos.Zonas
 import com.fenixasistente.pc.archivos.leerCarpetasUsuario
 import com.fenixasistente.pc.herramientas.EleccionArchivo
 import com.fenixasistente.pc.herramientas.HerramientaCrearArchivo
+import com.fenixasistente.pc.herramientas.HerramientaLlegada
+import com.fenixasistente.pc.herramientas.carpetasSteam
+import com.fenixasistente.pc.herramientas.leerJuegosSteam
 import com.fenixasistente.pc.herramientas.HerramientaCrearCarpeta
 import com.fenixasistente.pc.herramientas.HerramientaDeshacer
 import com.fenixasistente.pc.herramientas.HerramientaEscanear
@@ -260,7 +263,9 @@ fun main() {
     val controlEscritorio = ControlEscritorio(escena)
     val capturaPortal = CapturaPortal(BusPortalReal::abrir)
     val herramientas = listOf(
-        // Primero: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
+        // «Llegué a casa»: va la primera para que la respuesta a «¿A qué jugamos?» no caiga en otra herramienta.
+        HerramientaLlegada(comandos, { leerApps(carpetasDeApps()) }, { leerJuegosSteam(carpetasSteam()) }, { ajustes.value.nombre }, idioma),
+        // Luego: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
         HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
             AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
         },
