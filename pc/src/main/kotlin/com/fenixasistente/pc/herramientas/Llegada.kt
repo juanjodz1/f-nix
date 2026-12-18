@@ -34,11 +34,19 @@ internal fun normalizarOrden(t: String) =
 fun atajoLlegada(t: String, idioma: Idioma = Idioma.ES): JsonObject? {
     if ('?' in t) return null
     val m = ORDEN_LLEGADA.getValue(idioma).matchEntire(normalizarOrden(t)) ?: return null
-    val juego = m.groupValues[1].trim()
+    val juego = limpiarJuego(m.groupValues[1].trim())
     if (juego.isEmpty()) return JsonObject(emptyMap())
     if (juego.split(" ").size > 5) return null
     return JsonObject(mapOf("juego" to JsonPrimitive(juego)))
 }
+
+private val DELANTE_DEL_JUEGO = Regex(
+    "^(?:(?:vamos a jugar|juguemos|jugar|let s play|lets play|play|giochiamo|on joue|jouons) )?" +
+        "(?:(?:a la|al|a|el|la|the|alla|allo|ai|au|a l) )?",
+)
+
+/** «a counter strike», «al counter», «juguemos a hades» → solo el juego. */
+internal fun limpiarJuego(t: String) = t.replaceFirst(DELANTE_DEL_JUEGO, "").trim()
 
 internal val ATAJO_LLEGADA = porIdioma(::atajoLlegada)
 
@@ -76,15 +84,16 @@ class HerramientaLlegada(
         if (ahora() >= esperandoHasta || '?' in texto) return null
         val r = normalizarOrden(texto)
         if (r.isEmpty() || r.split(" ").size > 5) return null
+        if (!esNegativo(r) && !esJuegoConocido(limpiarJuego(r))) return null
         return Atajo(JsonObject(mapOf("respuesta" to JsonPrimitive(r))), idiomas)
     }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         args.texto("respuesta")?.let { r ->
             esperandoHasta = 0L
-            if (r.replace(GRACIAS, "") in NEGATIVOS) return ResultadoHerramienta.Ok(idioma.t("Vale.", "Va bene.", "D'accord.", "Okay."))
-            val j = abrirJuego(r)
-            return ResultadoHerramienta.Ok(fraseJuego(j, r))
+            if (esNegativo(r)) return ResultadoHerramienta.Ok(idioma.t("Vale.", "Va bene.", "D'accord.", "Okay."))
+            val pedido = limpiarJuego(r)
+            return ResultadoHerramienta.Ok(fraseJuego(abrirJuego(pedido), pedido))
         }
         val partes = mutableListOf(saludo())
         val musica = ponerSpotify()
@@ -105,6 +114,18 @@ class HerramientaLlegada(
             }
         }
         return ResultadoHerramienta.Ok(partes.joinToString(" "))
+    }
+
+    private fun esNegativo(r: String) = r.replace(GRACIAS, "") in NEGATIVOS
+
+    /**
+     * Si [pedido] es de verdad un juego: está en Steam, o es el comienzo del nombre de una app instalada.
+     * Así «pausa la música» o «sube el volumen» durante la espera siguen yendo a su herramienta.
+     */
+    private fun esJuegoConocido(pedido: String): Boolean {
+        if (pedido.isEmpty()) return false
+        if (buscarJuego(pedido, juegos()) != null) return true
+        return apps().any { simplificar(it.nombre).startsWith(simplificar(pedido)) }
     }
 
     private fun saludo(): String {
@@ -169,7 +190,7 @@ class HerramientaLlegada(
     /** Steam primero; si no, entre las apps instaladas. */
     private suspend fun abrirJuego(pedido: String): Juego {
         buscarJuego(pedido, juegos())?.let { j ->
-            return Juego(j.nombre, comandos.correr("steam", "steam://rungameid/${j.appid}").codigo == 0)
+            return Juego(j.nombre, comandos.correr("gio", "open", "steam://rungameid/${j.appid}").codigo == 0)
         }
         val lista = apps()
         val app = mejorCoincidencia(pedido, lista.map { it.nombre to it.id })?.let { id -> lista.first { it.id == id } }

@@ -72,8 +72,8 @@ class LlegadaTest {
         listNames to nombres(conSpotify),
         estado to ok("(<'$sonando'>,)"),
         play.joinToString(" ") to ok(),
-        "steam steam://rungameid/730" to ok(),
-        "steam steam://rungameid/1145360" to ok(),
+        "gio open steam://rungameid/730" to ok(),
+        "gio open steam://rungameid/1145360" to ok(),
         "gio launch /x/spotify.desktop" to ok(),
         "gio launch /x/minecraft.desktop" to ok(),
     ))
@@ -94,7 +94,7 @@ class LlegadaTest {
         assertEquals("¡Bienvenido, Juan! Buenas tardes. Puse Spotify y abrí Counter-Strike 2.",
             texto(herramienta(c).ejecutar(juego("counter strike"))))
         assertTrue(play in c.llamadas)
-        assertTrue(listOf("steam", "steam://rungameid/730") in c.llamadas)
+        assertTrue(listOf("gio", "open", "steam://rungameid/730") in c.llamadas)
     }
 
     @Test fun noTocaSpotifySiYaSuena() = runBlocking {
@@ -146,7 +146,7 @@ class LlegadaTest {
         val a = h.atajoEn("Hades", setOf(Idioma.ES))
         assertNotNull(a)
         assertEquals("Abrí Hades.", texto(h.ejecutar(a!!.args)))
-        assertTrue(listOf("steam", "steam://rungameid/1145360") in c.llamadas)
+        assertTrue(listOf("gio", "open", "steam://rungameid/1145360") in c.llamadas)
         assertNull(h.atajoEn("Hades", setOf(Idioma.ES)))
     }
 
@@ -189,5 +189,26 @@ class LlegadaTest {
     @Test fun elAtajoDeLaHerramientaUsaLosCuatroIdiomas() {
         assertNotNull(herramienta(comandos()).atajoEn("I'm home", setOf(Idioma.ES, Idioma.EN)))
         assertNull(herramienta(comandos()).atajoEn("Hades", setOf(Idioma.ES)))
+    }
+
+    @Test fun enEsperaLasOrdenesNormalesSiguenSuCamino() = runBlocking {
+        val h = herramienta(comandos(), apps = listOf(appSpotify, AppEscritorio("music", "Música", "/x/music.desktop")))
+        h.ejecutar(vacio)
+        assertNull(h.atajoEn("pausa la música", setOf(Idioma.ES)))
+        assertNull(h.atajoEn("sube el volumen", setOf(Idioma.ES)))
+        assertNotNull(h.atajoEn("counter strike", setOf(Idioma.ES)))
+        assertNotNull(h.atajoEn("no", setOf(Idioma.ES)))
+    }
+
+    @Test fun respuestasConALoEncuentran() = runBlocking {
+        val c = comandos()
+        val h = herramienta(c)
+        h.ejecutar(vacio)
+        val a = h.atajoEn("A Counter Strike", setOf(Idioma.ES))
+        assertNotNull(a)
+        assertEquals("Abrí Counter-Strike 2.", texto(h.ejecutar(a!!.args)))
+        assertEquals("counter", atajoLlegada("llegué, vamos a jugar al Counter")?.texto("juego"))
+        assertTrue(texto(herramienta(comandos()).ejecutar(atajoLlegada("llegué, vamos a jugar al Counter")!!))
+            .endsWith("abrí Counter-Strike 2."))
     }
 }
