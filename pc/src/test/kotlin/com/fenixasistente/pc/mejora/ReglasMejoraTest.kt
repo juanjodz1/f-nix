@@ -65,6 +65,12 @@ class ReglasMejoraTest {
             resultadoClaude(listOf("rate limit hit", """{"type":"result","is_error":false,"result":"ok"}"""), 0))
     }
 
+    @Test fun señasEnEventosAssistantNoCuentan() {
+        val tool = uso("Bash", """{"command":"echo authentication /login rate limit"}""")
+        val res = """{"type":"result","is_error":false,"result":"Añadí login."}"""
+        assertEquals(ResultadoClaude.Hecho("Añadí login."), resultadoClaude(listOf(tool, res), 0))
+    }
+
     @Test fun resultadoTraducido() {
         val italiano = IdiomaActual(setOf(Idioma.ES, Idioma.IT)).also { ia -> ia.valor = Idioma.IT }
         val r = resultadoClaude(listOf("""{"type":"result","is_error":false,"result":""}"""), 0, italiano) as ResultadoClaude.Hecho

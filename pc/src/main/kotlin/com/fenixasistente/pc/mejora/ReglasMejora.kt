@@ -117,7 +117,9 @@ fun resultadoClaude(lineas: List<String>, codigo: Int, idioma: IdiomaActual = Id
         obj?.takeIf { it["type"]?.jsonPrimitive?.contentOrNull == "result" }
     }
     val texto = resultado?.get("result")?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-    val todo = (lineas + texto).joinToString("\n").lowercase()
+    // Solo el texto del resultado y las líneas que no son JSON (mensajes de stderr): nunca los eventos assistant/user/system.
+    val sueltas = lineas.filter { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() == null }
+    val todo = (sueltas + texto).joinToString("\n").lowercase()
     return when {
         SEÑAS_CUPO.any { it in todo } -> ResultadoClaude.SinCupo
         SEÑAS_SESION.any { it in todo } -> ResultadoClaude.SinSesion
@@ -125,7 +127,7 @@ fun resultadoClaude(lineas: List<String>, codigo: Int, idioma: IdiomaActual = Id
             ResultadoClaude.Hecho(texto.ifEmpty { idioma.t("Hice la mejora.", "Ho fatto il miglioramento.", "J'ai fait l'amélioration.", "I made the improvement.") })
         resultado != null && texto.isNotEmpty() -> ResultadoClaude.Fallo(texto)
         else -> ResultadoClaude.Fallo(lineas.lastOrNull { it.isNotBlank() }?.trim()
-            ?: idioma.t("Claude terminó con código $codigo", "Claude è terminato con codice $codigo", "Claude s'est terminé avec le code $codigo", "Claude finished with code $codigo"))
+            ?: idioma.t("Claude terminó con código $codigo", "Claude è terminato con codice $codigo", "Claude s'est arrêté avec le code $codigo", "Claude finished with code $codigo"))
     }
 }
 
