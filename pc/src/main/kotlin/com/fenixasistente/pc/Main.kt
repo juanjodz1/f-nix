@@ -122,6 +122,7 @@ import com.fenixasistente.pc.motor.LanzadorReal
 import com.fenixasistente.pc.motor.matarHuerfano
 import com.fenixasistente.pc.motor.MotorServidor
 import com.fenixasistente.pc.sistema.Rutas
+import com.fenixasistente.pc.sistema.esperarLibre
 import com.fenixasistente.pc.ventanas.AvisoModelo
 import com.fenixasistente.pc.ventanas.Globo
 import com.fenixasistente.pc.ventanas.PantallaAjustes
@@ -267,12 +268,14 @@ fun main() {
     // «Fénix, mejórate: …»: Claude Code programa la mejora en una copia; si las pruebas pasan, se instala y Fénix se reinicia.
     val pasoMejora = MutableStateFlow<String?>(null)
     val pedirReinicio = MutableStateFlow(false)
+    val libreParaMejora = { !conversador.ocupado.value && !controlEscritorio.abierto }
     val mejorador = Mejorador(
         repo, Rutas.datos, alcance, idioma = idioma,
-        libre = { !conversador.ocupado.value && !controlEscritorio.abierto },
+        libre = libreParaMejora,
         alPaso = { pasoMejora.value = it },
         anunciar = { conversador.anunciar(it) },
-        reiniciar = { pedirReinicio.value = true },
+        // «Deshaz la última mejora» pide el reinicio mientras Fénix aún contesta: se espera a que termine de hablar.
+        reiniciar = { alcance.launch { esperarLibre(libreParaMejora); pedirReinicio.value = true } },
     )
     val herramientas = listOf(
         // «Llegué a casa»: va la primera para que la respuesta a «¿A qué jugamos?» no caiga en otra herramienta.
