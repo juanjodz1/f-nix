@@ -26,6 +26,8 @@ class CajaTest {
         assertTrue(a.contains("--unshare-net"))
         assertTrue(a.contains("--unshare-pid"))
         assertTrue(a.contains("--die-with-parent"))
+        assertTrue(a.contains("--new-session"))
+        assertTrue(a.contains("--unshare-ipc"))
         assertTrue(a.contains("--clearenv"))
         val i = a.indexOf("--chdir")
         assertEquals(dir.path, a[i + 1])
@@ -50,8 +52,9 @@ class CajaTest {
         val escr = File(home, "e").also { it.mkdirs() }
         val a = enCaja(listOf("true"), escr, home, listOf(escr), listOf(lect), false, emptyMap())
         val iHome = a.indices.first { a[it] == "--tmpfs" && a[it + 1] == home.path }
-        assertTrue(iHome < a.indexOf(lect.path))
-        assertTrue(a.indexOf(lect.path) < a.indexOf(escr.path))
+        assertTrue(iHome < a.indexOf(escr.path))
+        // escritura primero, lectura después: un ro-bind anidado en uno rw debe quedar encima.
+        assertTrue(a.indexOf(escr.path) < a.indexOf(lect.path))
         assertTrue(pares(a, "--ro-bind").contains(lect.path to lect.path))
         assertTrue(pares(a, "--bind").contains(escr.path to escr.path))
     }
@@ -73,9 +76,13 @@ class CajaTest {
     }
 
     @Test fun dnsNoMontaNadaSiResolvConfVivePorDentroDeEtc() {
-        val a = enCaja(listOf("true"), tmp.newFolder("c"), tmp.newFolder("h"), emptyList(), emptyList(), true, emptyMap(), File("/etc/hostname"))
-        assertEquals(listOf("/usr", "/etc", "/proc"), pares(a, "--ro-bind").map { it.first }.filter { it in listOf("/usr", "/etc") } + "/proc")
-        assertFalse(a.any { it.startsWith("/etc/") })
+        val sinSystemd = File(tmp.root, "no-existe-resolve")
+        val a = enCaja(
+            listOf("true"), tmp.newFolder("c"), tmp.newFolder("h"), emptyList(), emptyList(), true, emptyMap(),
+            File("/etc/hostname"), sinSystemd,
+        )
+        assertEquals(listOf("/usr", "/etc"), pares(a, "--ro-bind").map { it.first })
+        assertTrue(pares(a, "--bind").isEmpty())
     }
 
     // --- con bwrap de verdad ---
@@ -127,5 +134,34 @@ class CajaTest {
         assertEquals(fin.salida, 0, fin.codigo)
         val interfaces = fin.salida.lines().filter { it.contains(":") && !it.contains("|") }.map { it.substringBefore(":").trim() }
         assertEquals(fin.salida, listOf("lo"), interfaces)
+    }
+
+    @Test fun roAnidadoEnRwNoSePuedeEscribir() {
+        hayBwrap()
+        val home = tmp.newFolder("home")
+        val d = File(home, "d").also { it.mkdirs() }
+        val sub = File(d, "sub").also { it.mkdirs() }
+        File(sub, "f").writeText("orig")
+        val fin = correrEnCaja(
+            listOf("sh", "-c", "! sh -c 'echo malo > ${sub.path}/f' && echo ok > ${d.path}/x"),
+            d, home, listOf(d), listOf(sub),
+        )
+        assertEquals(fin.salida, 0, fin.codigo)
+        assertEquals("orig", File(sub, "f").readText())
+        assertTrue(File(d, "x").exists())
+    }
+
+    @Test fun archivoRoDentroDeRwNoSePuedeModificar() {
+        hayBwrap()
+        val home = tmp.newFolder("home")
+        val d = File(home, "d").also { it.mkdirs() }
+        val ajustes = File(d, "settings.json").also { it.writeText("orig") }
+        val fin = correrEnCaja(
+            listOf("sh", "-c", "! sh -c 'echo malo > ${ajustes.path}' && echo ok > ${d.path}/otro"),
+            d, home, listOf(d), listOf(ajustes),
+        )
+        assertEquals(fin.salida, 0, fin.codigo)
+        assertEquals("orig", ajustes.readText())
+        assertTrue(File(d, "otro").exists())
     }
 }
