@@ -1,0 +1,108 @@
+package com.fenixasistente.pc.mejora
+
+import com.fenixasistente.app.idioma.Idioma
+import com.fenixasistente.app.idioma.IdiomaActual
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class ReglasMejoraTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun protegidos() {
+        assertEquals("pc/fenix.fish", archivoProtegido(listOf("pc/src/main/kotlin/com/fenixasistente/pc/Main.kt", "pc/fenix.fish")))
+        assertEquals("app/build.gradle.kts", archivoProtegido(listOf("app/build.gradle.kts")))
+        assertNotNull(archivoProtegido(listOf("pc/src/main/kotlin/com/fenixasistente/pc/mejora/Mejorador.kt")))
+        assertNotNull(archivoProtegido(listOf("pc/src/test/kotlin/com/fenixasistente/pc/mejora/X.kt")))
+        assertNotNull(archivoProtegido(listOf("CLAUDE.md")))
+        assertNotNull(archivoProtegido(listOf("gradle/libs.versions.toml")))
+        assertNotNull(archivoProtegido(listOf("gradlew")))
+        assertNotNull(archivoProtegido(listOf("nucleo/src/main/kotlin/com/fenixasistente/app/conversacion/Conversador.kt")))
+        assertNull(archivoProtegido(listOf("pc/src/main/kotlin/com/fenixasistente/pc/Main.kt", "pc/LEEME.md")))
+    }
+
+    @Test fun secretos() {
+        assertEquals("a.kt", secretoEnDiff(listOf("a.kt"), "+++ b/a.kt\n+val k = \"sk-ant-api03-abcdefghijklmnop\""))
+        assertEquals("x/llave.jks", secretoEnDiff(listOf("x/llave.jks"), ""))
+        assertEquals(".env", secretoEnDiff(listOf(".env"), ""))
+        assertNull(secretoEnDiff(listOf("a.kt"), "-val k = \"sk-ant-api03-abcdefghijklmnop\""))
+        assertNull(secretoEnDiff(listOf("a.kt"), "+val color = 0xFF00FF"))
+    }
+
+    @Test fun secretoSeAtribuyeAlArchivoDeSuBloque() {
+        val diff = "diff --git a/uno.kt b/uno.kt\n+++ b/uno.kt\n+val a = 1\n" +
+            "diff --git a/dos.kt b/dos.kt\n+++ b/dos.kt\n+val k = \"AKIAABCDEFGHIJKLMNOP\""
+        assertEquals("dos.kt", secretoEnDiff(listOf("uno.kt", "dos.kt"), diff))
+        assertNotNull(secretoEnDiff(listOf("k.pem"), "+-----BEGIN RSA PRIVATE KEY-----"))
+    }
+
+    @Test fun entornoSinClaves() {
+        val e = entornoLimpio(mapOf(
+            "ANTHROPIC_API_KEY" to "x", "ANTHROPIC_AUTH_TOKEN" to "y",
+            "DBUS_SESSION_BUS_ADDRESS" to "z", "SSH_AUTH_SOCK" to "w",
+            "HOME" to "/h", "PATH" to "/bin", "USER" to "u", "LANG" to "C"))
+        assertFalse(e.containsKey("ANTHROPIC_API_KEY"))
+        assertFalse(e.containsKey("ANTHROPIC_AUTH_TOKEN"))
+        assertFalse(e.containsKey("DBUS_SESSION_BUS_ADDRESS"))
+        assertFalse(e.containsKey("SSH_AUTH_SOCK"))
+        assertEquals("/h", e["HOME"])
+        assertEquals("/bin", e["PATH"])
+        assertEquals("0", e["GIT_TERMINAL_PROMPT"])
+        assertEquals("dumb", e["TERM"])
+        assertFalse(e.containsKey("LC_ALL"))
+    }
+
+    private fun uso(nombre: String, input: String) =
+        """{"type":"assistant","message":{"content":[{"type":"tool_use","name":"$nombre","input":$input}]}}"""
+
+    @Test fun pasosLegibles() {
+        assertEquals("Escribiendo Bolita.kt", pasoLegible(uso("Edit", """{"file_path":"/x/pc/Bolita.kt"}""")))
+        assertEquals("Escribiendo Bolita.kt", pasoLegible(uso("Write", """{"file_path":"/x/pc/Bolita.kt"}""")))
+        assertEquals("Leyendo Bolita.kt", pasoLegible(uso("Read", """{"file_path":"/x/pc/Bolita.kt"}""")))
+        assertEquals("Corriendo pruebas", pasoLegible(uso("Bash", """{"command":"./gradlew :pc:test"}""")))
+        assertEquals("Usando la terminal", pasoLegible(uso("Bash", """{"command":"ls"}""")))
+        assertEquals("Buscando en el código", pasoLegible(uso("Grep", """{"pattern":"x"}""")))
+        assertEquals("Buscando en el código", pasoLegible(uso("Glob", """{"pattern":"x"}""")))
+        assertNull(pasoLegible(uso("TodoWrite", "{}")))
+        assertNull(pasoLegible("""{"type":"system"}"""))
+        assertNull(pasoLegible("basura{"))
+    }
+
+    @Test fun pasosEnOtrosIdiomas() {
+        val it = IdiomaActual(setOf(Idioma.ES, Idioma.IT)).also { it.valor = Idioma.IT }
+        val linea = uso("Read", """{"file_path":"/x/A.kt"}""")
+        assertNotEquals("Leyendo A.kt", pasoLegible(linea, it))
+        assertTrue(pasoLegible(linea, it)!!.endsWith("A.kt"))
+    }
+
+    private fun assertNotEquals(a: Any, b: Any?) = org.junit.Assert.assertNotEquals(a, b)
+
+    @Test fun resultados() {
+        assertEquals(ResultadoClaude.Hecho("Añadí luces."),
+            resultadoClaude(listOf("""{"type":"result","is_error":false,"result":" Añadí luces. "}"""), 0))
+        assertEquals(ResultadoClaude.Hecho("Hice la mejora."),
+            resultadoClaude(listOf("""{"type":"result","is_error":false,"result":""}"""), 0))
+        assertEquals(ResultadoClaude.SinCupo,
+            resultadoClaude(listOf("""{"type":"result","is_error":true,"result":"Claude AI usage limit reached"}"""), 1))
+        assertEquals(ResultadoClaude.SinSesion,
+            resultadoClaude(listOf("Invalid API key · Please run /login"), 1))
+        assertTrue(resultadoClaude(listOf("algo raro", "otra cosa"), 1) is ResultadoClaude.Fallo)
+        assertEquals("otra cosa", (resultadoClaude(listOf("algo raro", "otra cosa"), 1) as ResultadoClaude.Fallo).detalle)
+        assertTrue(resultadoClaude(emptyList(), 1) is ResultadoClaude.Fallo)
+    }
+
+    @Test fun cuentaPruebas() {
+        val d1 = File(tmp.root, "nucleo/build/test-results/test").apply { mkdirs() }
+        val d2 = File(tmp.root, "pc/build/test-results/test").apply { mkdirs() }
+        File(d1, "TEST-a.xml").writeText("""<?xml version="1.0"?><testsuite name="a" tests="5" skipped="0" failures="1" errors="0"></testsuite>""")
+        File(d2, "TEST-b.xml").writeText("""<?xml version="1.0"?><testsuite name="b" tests="3" skipped="0" failures="0" errors="1"></testsuite>""")
+        assertEquals(8 to 2, contarPruebas(tmp.root))
+        assertEquals(0 to 0, contarPruebas(File(tmp.root, "vacio")))
+    }
+}
