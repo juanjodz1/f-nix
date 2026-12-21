@@ -120,11 +120,13 @@ fun resultadoClaude(lineas: List<String>, codigo: Int, idioma: IdiomaActual = Id
     // Solo el texto del resultado y las líneas que no son JSON (mensajes de stderr): nunca los eventos assistant/user/system.
     val sueltas = lineas.filter { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() == null }
     val todo = (sueltas + texto).joinToString("\n").lowercase()
+    val exito = resultado != null && resultado["is_error"]?.jsonPrimitive?.booleanOrNull == false
     return when {
+        // Un éxito solo se descarta con el texto de cupo propio del CLI; el resto del resumen es prosa.
+        exito && "usage limit reached" in texto.lowercase() -> ResultadoClaude.SinCupo
+        exito -> ResultadoClaude.Hecho(texto.ifEmpty { idioma.t("Hice la mejora.", "Ho fatto il miglioramento.", "J'ai fait l'amélioration.", "I made the improvement.") })
         SEÑAS_CUPO.any { it in todo } -> ResultadoClaude.SinCupo
         SEÑAS_SESION.any { it in todo } -> ResultadoClaude.SinSesion
-        resultado != null && resultado["is_error"]?.jsonPrimitive?.booleanOrNull == false ->
-            ResultadoClaude.Hecho(texto.ifEmpty { idioma.t("Hice la mejora.", "Ho fatto il miglioramento.", "J'ai fait l'amélioration.", "I made the improvement.") })
         resultado != null && texto.isNotEmpty() -> ResultadoClaude.Fallo(texto)
         else -> ResultadoClaude.Fallo(lineas.lastOrNull { it.isNotBlank() }?.trim()
             ?: idioma.t("Claude terminó con código $codigo", "Claude è terminato con codice $codigo", "Claude s'est arrêté avec le code $codigo", "Claude finished with code $codigo"))

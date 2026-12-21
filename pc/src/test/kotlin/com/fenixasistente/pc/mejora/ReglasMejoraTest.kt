@@ -61,8 +61,14 @@ class ReglasMejoraTest {
     @Test fun cupoConIsErrorFalse() {
         assertEquals(ResultadoClaude.SinCupo,
             resultadoClaude(listOf("""{"type":"result","is_error":false,"result":"Claude AI usage limit reached|123"}"""), 0))
-        assertEquals(ResultadoClaude.SinCupo,
+        // con is_error=false solo cuenta «usage limit reached»: lo demás es un éxito
+        assertEquals(ResultadoClaude.Hecho("ok"),
             resultadoClaude(listOf("rate limit hit", """{"type":"result","is_error":false,"result":"ok"}"""), 0))
+        assertEquals(ResultadoClaude.SinCupo,
+            resultadoClaude(listOf("""{"type":"result","is_error":false,"result":"Claude AI usage limit reached|1700000000"}"""), 0))
+        val texto = "Añadí un rate limit al login con authentication."
+        assertEquals(ResultadoClaude.Hecho(texto),
+            resultadoClaude(listOf("""{"type":"result","is_error":false,"result":"$texto"}"""), 0))
     }
 
     @Test fun señasEnEventosAssistantNoCuentan() {
