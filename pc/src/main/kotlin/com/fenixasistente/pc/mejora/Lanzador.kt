@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 /** Resultado de un proceso: código de salida (124 = se pasó del límite, 127 = no existe el programa). */
 data class Fin(val codigo: Int, val salida: String)
@@ -33,6 +34,9 @@ class LanzadorReal : Lanzador {
         val builder = ProcessBuilder(args).directory(dir).redirectErrorStream(true)
         builder.environment().clear()
         builder.environment().putAll(entorno)
+        // Marca única: permite encontrar y matar a los huérfanos que sobreviven a su padre.
+        val marca = "$VARIABLE_MARCA=${UUID.randomUUID()}"
+        builder.environment()[VARIABLE_MARCA] = marca.substringAfter('=')
         val proceso = try {
             builder.start()
         } catch (e: IOException) {
@@ -60,22 +64,44 @@ class LanzadorReal : Lanzador {
                     }
                 } catch (e: CancellationException) {
                     // Hay que matar ya: el lector sigue bloqueado y el scope lo espera antes de salir.
-                    matar(proceso)
+                    matar(proceso, marca)
                     throw e
                 }
                 terminado = true
-                if (codigo == null) matar(proceso)
-                withContext(NonCancellable) { lector.await() }
+                if (codigo == null) matar(proceso, marca)
+                withContext(NonCancellable) {
+                    // Un huérfano puede mantener la tubería abierta: no esperamos más de 2 s.
+                    if (withTimeoutOrNull(2_000) { lector.await() } == null) {
+                        runCatching { proceso.inputStream.close() }
+                    }
+                }
                 val salida = synchronized(ultimas) { ultimas.joinToString("\n") }
                 Fin(codigo ?: 124, salida)
             }
         } finally {
-            if (!terminado || proceso.isAlive) matar(proceso)
+            if (!terminado || proceso.isAlive) matar(proceso, marca)
         }
     }
 
-    private fun matar(proceso: Process) {
+    private fun matar(proceso: Process, marca: String) {
         proceso.descendants().forEach { it.destroyForcibly() }
         proceso.destroyForcibly()
+        huerfanos(marca.substringAfter('=')).forEach { it.destroyForcibly() }
+        runCatching { proceso.inputStream.close() }
+    }
+
+    /** Procesos (Linux) cuyo entorno lleva nuestra marca, aunque ya no cuelguen del padre. */
+    private fun huerfanos(valor: String): List<ProcessHandle> {
+        val buscado = "$VARIABLE_MARCA=$valor".toByteArray()
+        return ProcessHandle.allProcesses().filter { ph ->
+            ph.pid() != ProcessHandle.current().pid() && runCatching {
+                val bytes = File("/proc/${ph.pid()}/environ").readBytes()
+                String(bytes, Charsets.ISO_8859_1).split('\u0000').any { it == String(buscado, Charsets.ISO_8859_1) }
+            }.getOrDefault(false)
+        }.toList()
+    }
+
+    private companion object {
+        const val VARIABLE_MARCA = "FENIX_LANZADOR"
     }
 }

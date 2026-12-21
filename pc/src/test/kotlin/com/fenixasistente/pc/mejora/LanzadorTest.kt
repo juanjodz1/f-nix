@@ -41,7 +41,7 @@ class LanzadorTest {
 
     @Test fun cortaAlPasarseDelLimite() = runBlocking {
         val t0 = System.currentTimeMillis()
-        val fin = lanzador.correr(listOf("sh", "-c", "sleep 30"), tmp.root, path, 300)
+        val fin = lanzador.correr(listOf("sh", "-c", "sleep 30; true"), tmp.root, path, 300)
         assertEquals(124, fin.codigo)
         assertTrue(System.currentTimeMillis() - t0 < 5_000)
     }
@@ -69,5 +69,37 @@ class LanzadorTest {
         assertEquals(200, lineas.size)
         assertEquals("301", lineas.first())
         assertEquals("500", lineas.last())
+    }
+
+    private fun vivo(pidArchivo: File): Boolean {
+        val pid = pidArchivo.readText().trim().toLong()
+        // Un zombi (muerto que nadie recogió, p. ej. sin init en el contenedor) cuenta como muerto.
+        val estado = runCatching { File("/proc/$pid/stat").readText().substringAfterLast(')').trim().first() }.getOrNull()
+        return estado != null && estado != 'Z'
+
+    }
+
+    @Test fun huerfanoConLaTuberiaAbiertaNoCuelgaYSeMata() = runBlocking {
+        val pidArchivo = File(tmp.root, "pid")
+        val t0 = System.currentTimeMillis()
+        val fin = lanzador.correr(listOf("sh", "-c", "sleep 30 & echo \$! > pid; exit 0"), tmp.root, path, 300)
+        assertEquals(124, fin.codigo)
+        assertTrue(System.currentTimeMillis() - t0 < 5_000)
+        delay(300)
+        assertFalse(vivo(pidArchivo))
+    }
+
+    @Test fun cancelarConHuerfanoVuelveRapidoYLoMata() = runBlocking {
+        val pidArchivo = File(tmp.root, "pid")
+        val t0 = System.currentTimeMillis()
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) {
+            lanzador.correr(listOf("sh", "-c", "sleep 30 & echo \$! > pid; exit 0"), tmp.root, path, 60_000)
+        }
+        delay(500)
+        job.cancel()
+        job.join()
+        assertTrue(System.currentTimeMillis() - t0 < 5_000)
+        delay(300)
+        assertFalse(vivo(pidArchivo))
     }
 }
