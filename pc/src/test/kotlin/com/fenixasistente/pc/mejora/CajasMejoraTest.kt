@@ -42,7 +42,7 @@ class CajasMejoraTest {
     }
 
     private fun cajas(entorno: Map<String, String> = mapOf("PATH" to "/usr/bin:/bin", "HOME" to home.path)) =
-        CajasMejora(repo, home, carpeta, id, entorno)
+        CajasMejora(home, carpeta, id, entorno)
 
     /** Pares (origen, destino) de una opción de bwrap, en orden. */
     private fun pares(a: List<String>, opcion: String) =
@@ -73,12 +73,8 @@ class CajasMejoraTest {
         assertTrue(a.toString(), cerrojo > dists)
         assertTrue(File(m[cerrojo].second).path.startsWith("$carpeta/$id-cerrojos/"))
         assertTrue(File(dist, "gradle-9.9.3-bin.zip.lck").exists())
-        // .git con escritura y, encima, hooks y config solo lectura.
-        val git = m.indexOf(Triple("--bind", "$repo/.git", "$repo/.git"))
-        assertTrue(git >= 0)
-        assertTrue(m.indexOf(Triple("--ro-bind", "$repo/.git/hooks", "$repo/.git/hooks")) > git)
-        assertTrue(m.indexOf(Triple("--ro-bind", "$repo/.git/config", "$repo/.git/config")) > git)
-        assertTrue(File(repo, ".git/hooks").isDirectory)
+        // El .git del repo de Fénix no se ve: Claude trabaja en un clon con su propio .git dentro de la copia.
+        assertTrue(m.toString(), m.none { it.second.startsWith("$repo/") || it.third.startsWith("$repo/") })
         assertTrue(rw.contains(copia.path to copia.path))
         // ~/.claude con escritura, pero lo que podría ejecutar algo fuera de la caja, solo lectura.
         val claude = m.indexOf(Triple("--bind", "$home/.claude", "$home/.claude"))

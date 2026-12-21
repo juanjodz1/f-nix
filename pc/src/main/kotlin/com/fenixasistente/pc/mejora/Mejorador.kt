@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -28,12 +29,12 @@ private val PERMANENTES = setOf("gradle", "ultima", "aviso.txt")
 private val VARIABLES_PUSH = listOf("SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
 
 /**
- * La automejora: copia (worktree) → Claude Code en una caja con red → comprobaciones (commits, archivos
+ * La automejora: copia (un clon aparte) → Claude Code en una caja con red → comprobaciones (commits, archivos
  * protegidos, secretos) → pruebas en una caja sin red sobre una copia limpia del commit → esperar a que
  * Fénix esté libre → merge ff → push → aviso → reinicio. Una sola mejora a la vez.
  *
- * Todo git del host va con hooks y fsmonitor apagados: nada que Claude escriba en `.git` se ejecuta fuera.
- * Lo que se instala es exactamente el commit comprobado (por su hash), no lo que apunte la rama después.
+ * Todo git del host va con hooks y fsmonitor apagados y sin objetos de reemplazo. La caja de Claude solo ve su
+ * clon; de él se trae (con fsck) la rama a `refs/mejora-tmp/<id>` y desde ahí todo usa ese hash.
  *
  * [entornoHost]: el entorno del que sale el entorno limpio (en las pruebas, para simular claves de API).
  */
@@ -60,6 +61,8 @@ class Mejorador(
     private val candado = Any()
     private val candadoRepo = Mutex()
     @Volatile private var trabajo: Job? = null
+    /** Desde que empieza la instalación (merge) hasta el reinicio: ya no se puede parar. */
+    @Volatile private var instalando = false
 
     val trabajando: Boolean get() = trabajo?.isCompleted == false
 
@@ -67,6 +70,7 @@ class Mejorador(
     fun empezar(pedido: String): String = synchronized(candado) {
         if (trabajando) return t("Ya estoy trabajando en otra mejora.", "Sto già lavorando a un altro miglioramento.",
             "Je travaille déjà sur une autre amélioration.", "I'm already working on another upgrade.")
+        instalando = false
         trabajo = alcance.launch { mejorar(pedido) }
         t("Empiezo; te aviso cuando termine.", "Comincio; ti avviso quando ho finito.",
             "Je commence ; je te préviens quand j'ai fini.", "Starting; I'll let you know when I'm done.")
@@ -77,6 +81,8 @@ class Mejorador(
         val j = trabajo
         if (j == null || j.isCompleted) return t("No estoy trabajando en ninguna mejora.", "Non sto lavorando a nessun miglioramento.",
             "Je ne travaille sur aucune amélioration.", "I'm not working on any upgrade.")
+        if (instalando) return t("Ya la estoy instalando; no se puede parar.", "Lo sto già installando; non si può fermare.",
+            "Je suis déjà en train de l'installer ; on ne peut plus l'arrêter.", "I'm already installing it; it can't be stopped.")
         j.cancel()
         t("Paré la mejora.", "Ho fermato il miglioramento.", "J'ai arrêté l'amélioration.", "I stopped the upgrade.")
     }
@@ -114,7 +120,7 @@ class Mejorador(
         null
     }
 
-    /** Al arrancar Fénix: borra copias y ramas `mejora/<id>` huérfanas y devuelve (y borra) el aviso pendiente. */
+    /** Al arrancar Fénix: borra copias, ramas `mejora/<id>` y refs `mejora-tmp/<id>` huérfanas y devuelve (y borra) el aviso pendiente. */
     suspend fun alArrancar(): String? {
         if (!trabajando) {
             carpeta.listFiles { f -> f.name !in PERMANENTES }.orEmpty().forEach(::borrarSinSeguirEnlaces)
@@ -122,6 +128,9 @@ class Mejorador(
             git("for-each-ref", "--format=%(refname:short)", "refs/heads/mejora/")
                 ?.lines()?.map { it.trim() }?.filter { it.startsWith("mejora/") }
                 ?.forEach { git("branch", "-D", it) }
+            git("for-each-ref", "--format=%(refname)", "refs/mejora-tmp/")
+                ?.lines()?.map { it.trim() }?.filter { it.startsWith("refs/mejora-tmp/") }
+                ?.forEach { git("update-ref", "-d", it) }
         }
         val texto = aviso.takeIf { it.isFile }?.readText()?.trim()
         aviso.delete()
@@ -132,23 +141,32 @@ class Mejorador(
         val id = LocalDateTime.now().format(ESTAMPA)
         val copia = File(carpeta, id)
         val rama = "mejora/$id"
-        val mensaje = try {
-            intentar(pedido, id, copia, rama)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            t("Algo falló en la mejora; no instalé nada.", "Qualcosa è andato storto nel miglioramento; non ho installato niente.",
-                "Quelque chose a échoué dans l'amélioration ; je n'ai rien installé.", "Something went wrong with the upgrade; I didn't install anything.")
-        } finally {
-            withContext(NonCancellable) {
-                borrarSinSeguirEnlaces(copia)
-                carpeta.listFiles { f -> f.name.startsWith("$id-") }.orEmpty().forEach(::borrarSinSeguirEnlaces)
-                git("worktree", "prune")
-                git("branch", "-D", rama)
-                alPaso(null)
+        try {
+            val mensaje = try {
+                intentar(pedido, id, copia, rama)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                algoFallo()
+            } finally {
+                withContext(NonCancellable) {
+                    borrarSinSeguirEnlaces(copia)
+                    carpeta.listFiles { f -> f.name.startsWith("$id-") }.orEmpty().forEach(::borrarSinSeguirEnlaces)
+                    git("worktree", "prune")
+                    git("update-ref", "-d", "refs/mejora-tmp/$id")
+                    alPaso(null)
+                }
             }
+            if (mensaje != null) {
+                anunciar(mensaje)
+            } else {
+                // El push y la limpieza pueden tardar: puede haber empezado otra conversación mientras tanto.
+                while (!libre()) delay(esperaLibreMs)
+                reiniciar()
+            }
+        } finally {
+            instalando = false
         }
-        if (mensaje != null) anunciar(mensaje) else reiniciar()
     }
 
     /** Los pasos de una mejora. Devuelve la frase del fallo, o null si quedó instalada (aviso escrito). */
@@ -161,9 +179,13 @@ class Mejorador(
         carpeta.mkdirs()
         val base = git("rev-parse", "HEAD") ?: return algoFallo()
         val ramaRepo = git("rev-parse", "--abbrev-ref", "HEAD") ?: return algoFallo()
-        git("worktree", "add", copia.path, "-b", rama, "HEAD") ?: return algoFallo()
+        // La copia es un clon con su propio .git: la caja de Claude nunca ve el .git del repo de Fénix
+        // (objetos de reemplazo, objetos sueltos reescritos o un info/exclude no pueden llegar a él).
+        git("clone", "--no-hardlinks", "--no-checkout", "-q", repo.path, copia.path) ?: return algoFallo()
+        gitEn(copia, "checkout", "-q", "-b", rama, base) ?: return algoFallo()
+        gitEn(copia, "remote", "remove", "origin")
         copiarLocalProperties(copia)
-        val cajas = CajasMejora(repo, home, carpeta, id, entornoHost)
+        val cajas = CajasMejora(home, carpeta, id, entornoHost)
 
         // 1. Claude en su caja.
         val resumen = when (val r = trabajarConClaude(pedido, copia, cajas)) {
@@ -171,8 +193,12 @@ class Mejorador(
             is Resumen -> r.texto
         }
 
-        // 2. Comprobaciones sobre el commit exacto que dejó Claude.
-        val nuevo = git("rev-parse", "--verify", "refs/heads/$rama")
+        // 2. Se trae al repo (con fsck) solo la rama de la copia; desde aquí todo usa ese hash.
+        val temporal = "refs/mejora-tmp/$id"
+        git("-c", "transfer.fsckObjects=true", "-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-write-fetch-head",
+            "--upload-pack", "git -c core.hooksPath=/dev/null -c core.fsmonitor=false upload-pack",
+            copia.path, "+refs/heads/$rama:$temporal")
+        val nuevo = git("rev-parse", "--verify", "-q", "$temporal^{commit}")
         if (nuevo == null || nuevo == base || git("merge-base", "--is-ancestor", base, nuevo) == null)
             return t("Claude no hizo ningún cambio.", "Claude non ha fatto nessuna modifica.",
                 "Claude n'a fait aucun changement.", "Claude didn't make any changes.")
@@ -208,9 +234,19 @@ class Mejorador(
             "Les tests ont échoué : $fallidas sur $total ; je n'ai pas installé l'amélioration.",
             "The tests failed: $fallidas of $total; I didn't install the upgrade.")
 
-        // 4. Instalar cuando Fénix esté libre.
+        // 4. Instalar cuando Fénix esté libre. Desde aquí ya no se puede parar a medias.
         alPaso(t("Esperando para instalar", "Aspetto per installare", "J'attends pour installer", "Waiting to install"))
         while (!libre()) delay(esperaLibreMs)
+        val job = currentCoroutineContext()[Job]
+        synchronized(candado) {
+            if (job?.isActive == false) throw CancellationException()
+            instalando = true
+        }
+        return withContext(NonCancellable) { instalar(base, nuevo, ramaRepo, resumen, total) }
+    }
+
+    /** merge ff → ultima → push → aviso. Devuelve la frase del fallo o null si quedó instalada. */
+    private suspend fun instalar(base: String, nuevo: String, ramaRepo: String, resumen: String, total: Int): String? {
         candadoRepo.withLock {
             val estado = git("status", "--porcelain") ?: return algoFallo()
             if (estado.isNotBlank()) return t("Tienes cambios sin guardar en la carpeta de Fénix; no instalé la mejora.",
@@ -221,12 +257,18 @@ class Mejorador(
                 "La cartella di Fénix ha cambiato ramo; non ho installato il miglioramento.",
                 "Le dossier de Fénix a changé de branche ; je n'ai pas installé l'amélioration.",
                 "Fénix's folder switched branches; I didn't install the upgrade.")
-            if (git("rev-parse", "HEAD") != base || git("merge", "--ff-only", "-q", nuevo) == null)
-                return t("La carpeta de Fénix cambió mientras trabajaba; no instalé la mejora.",
+            val cambio = t("La carpeta de Fénix cambió mientras trabajaba; no instalé la mejora.",
                     "La cartella di Fénix è cambiata mentre lavoravo; non ho installato il miglioramento.",
                     "Le dossier de Fénix a changé pendant que je travaillais ; je n'ai pas installé l'amélioration.",
                     "Fénix's folder changed while I was working; I didn't install the upgrade.")
+            if (git("rev-parse", "HEAD") != base) return cambio
+            // ultima va antes del merge: si Fénix se cae justo después, «deshaz la última mejora» sigue sirviendo.
+            val previa = ultima.takeIf { it.isFile }?.readText()
             ultima.writeText("$base\n$nuevo\n")
+            if (git("merge", "--ff-only", "-q", nuevo) == null) {
+                if (previa != null) ultima.writeText(previa) else ultima.delete()
+                return cambio
+            }
             val subida = subir(ramaRepo)
             aviso.writeText(t("Instalé la mejora: $resumen Pasaron $total pruebas. Si no te gusta, di «deshaz la última mejora».",
                 "Ho installato il miglioramento: $resumen Sono passati $total test. Se non ti piace, di' «annulla l'ultimo miglioramento».",
@@ -251,16 +293,18 @@ class Mejorador(
             "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(./gradlew:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*)",
             "--disallowedTools", "WebFetch,WebSearch,Bash(git push:*)",
         )
+        // El clon no tiene la identidad del repo y en la caja no se ve ~/.gitconfig: va por variables.
+        val identidad = identidadGit()
         if (usarCaja) {
             // En la caja el PATH del host no sirve: se monta (solo lectura) la carpeta real del programa y la de node.
             val path = entornoHost["PATH"]
             val programa = comandoClaude.first().let { if ('/' in it) File(it).takeIf { f -> f.canExecute() } else buscarPrograma(it, path) }
                 ?: return sinClaude
             val carpetas = listOfNotNull(programa.parentFile, buscarPrograma("node", path)?.parentFile).distinct()
-            comando = cajas.paraClaude(listOf(programa.path) + comando.drop(1), copia, carpetas, identidadGit())
+            comando = cajas.paraClaude(listOf(programa.path) + comando.drop(1), copia, carpetas, identidad)
         }
         val lineas = ArrayDeque<String>()
-        val fin = lanzador.correr(comando, copia, entornoLimpio(entornoHost), LIMITE_CLAUDE_MS) { linea ->
+        val fin = lanzador.correr(comando, copia, entornoLimpio(entornoHost) + identidad, LIMITE_CLAUDE_MS) { linea ->
             synchronized(lineas) {
                 lineas.addLast(linea)
                 if (lineas.size > 2_000) lineas.removeFirst()
@@ -312,17 +356,24 @@ class Mejorador(
 
     /** `git push origin <rama>` con el acceso normal de Juan; false si no se pudo. */
     private suspend fun subir(rama: String): Boolean {
-        val entorno = entornoLimpio(entornoHost) + VARIABLES_PUSH.mapNotNull { k -> entornoHost[k]?.let { k to it } }
+        val entorno = entornoGit() + VARIABLES_PUSH.mapNotNull { k -> entornoHost[k]?.let { k to it } } +
+            ("GIT_SSH_COMMAND" to "ssh -o BatchMode=yes")
         return lanzador.correr(gitArgs("push", "-q", "origin", rama), repo, entorno, LIMITE_GIT_MS).codigo == 0
     }
 
     private fun gitArgs(vararg args: String) =
         listOf("git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false") + args
 
+    /** Entorno de todo git del host: limpio y sin objetos de reemplazo. */
+    private fun entornoGit() = entornoLimpio(entornoHost) + ("GIT_NO_REPLACE_OBJECTS" to "1")
+
     /** git en la carpeta de Fénix, sin hooks ni fsmonitor; la salida entera (sin recortar) o null si falló. */
-    private suspend fun git(vararg args: String): String? {
+    private suspend fun git(vararg args: String): String? = gitEn(repo, *args)
+
+    /** git en [dir] (el repo, o la copia recién clonada antes de que Claude la toque). */
+    private suspend fun gitEn(dir: File, vararg args: String): String? {
         val salida = StringBuilder()
-        val fin = lanzador.correr(gitArgs(*args), repo, entornoLimpio(entornoHost), LIMITE_GIT_MS) { linea ->
+        val fin = lanzador.correr(gitArgs(*args), dir, entornoGit(), LIMITE_GIT_MS) { linea ->
             synchronized(salida) { salida.append(linea).append('\n') }
         }
         return if (fin.codigo == 0) synchronized(salida) { salida.toString().trimEnd() } else null

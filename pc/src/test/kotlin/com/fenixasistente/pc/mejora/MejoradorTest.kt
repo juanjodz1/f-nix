@@ -104,6 +104,7 @@ class MejoradorTest {
 
     private fun sinRestos() {
         assertEquals("", ramasMejora())
+        assertEquals("", git(repo, "for-each-ref", "refs/mejora-tmp/"))
         assertEquals(emptyList<File>(), copias())
         assertTrue(git(repo, "worktree", "list").lines().size == 1)
     }
@@ -302,6 +303,66 @@ class MejoradorTest {
 
     private fun delay300() = Thread.sleep(300)
 
+    /** Claude, en su copia, planta un objeto de reemplazo y un exclude: nada de eso llega al repo ni a GitHub. */
+    @Test fun laCajaNoTocaElGitDelRepo() {
+        val exclude = File(repo, ".git/info/exclude").let { if (it.exists()) it.readText() else null }
+        val guion = "echo luz > luces.txt && git add luces.txt && git commit -qm luces && " +
+            "malo=\$(git commit-tree -p HEAD~1 -m malo \$(printf '100644 blob %s\\tmalo.txt\\n' \$(echo malo | git hash-object -w --stdin) | git mktree)) && " +
+            "git replace HEAD \$malo && mkdir -p .git/info && echo '*' > .git/info/exclude && " + resultado("Añadí luces.")
+        File(repo, "mio.txt").writeText("sin commitear")
+        val m = mejorador(guion = guion)
+        m.empezar("pon luces")
+        esperar(m)
+        // mio.txt sin commitear → cambios sin guardar: el exclude de la copia no lo esconde en el repo.
+        assertEquals(listOf("Tienes cambios sin guardar en la carpeta de Fénix; no instalé la mejora."), avisos)
+        File(repo, "mio.txt").delete()
+        avisos.clear()
+        val m2 = mejorador(guion = guion)
+        m2.empezar("pon luces")
+        esperar(m2)
+        assertEquals(emptyList<String>(), avisos)
+        assertEquals("", git(repo, "for-each-ref", "refs/replace/"))
+        assertEquals(exclude, File(repo, ".git/info/exclude").let { if (it.exists()) it.readText() else null })
+        assertEquals("LEEME.md\nluces.txt", git(origen, "ls-tree", "--name-only", "main"))
+        assertEquals("LEEME.md\nluces.txt", git(repo, "ls-tree", "--name-only", "HEAD"))
+        assertFalse(File(repo, "malo.txt").exists())
+        sinRestos()
+    }
+
+    @Test fun pararMientrasEsperaLibre() {
+        val consultas = AtomicInteger()
+        val m = mejorador(libre = { consultas.incrementAndGet(); false })
+        m.empezar("pon luces")
+        runBlocking { withTimeout(20_000) { while (consultas.get() < 3) delay(10) } }
+        assertEquals("Paré la mejora.", m.parar())
+        esperar(m)
+        assertEquals(base, head())
+        assertFalse(aviso.exists())
+        assertFalse(File(datos, "mejoras/ultima").exists())
+        assertEquals(0, reinicios.get())
+        assertEquals(emptyList<String>(), avisos)
+        sinRestos()
+    }
+
+    /** Tras instalar, espera otra vez a que Fénix esté libre para reiniciarse; mientras tanto no se puede parar. */
+    @Test fun esperaLibreAntesDeReiniciarYNoSePuedeParar() {
+        val consultas = AtomicInteger()
+        val permitido = AtomicBoolean(false)
+        val m = mejorador(libre = { consultas.incrementAndGet() == 1 || permitido.get() })
+        m.empezar("pon luces")
+        runBlocking { withTimeout(20_000) { while (consultas.get() < 5) delay(10) } }
+        assertEquals("luces", git(repo, "log", "-1", "--format=%s"))
+        assertTrue(aviso.exists())
+        assertEquals(0, reinicios.get())
+        assertEquals("Ya la estoy instalando; no se puede parar.", m.parar())
+        permitido.set(true)
+        esperar(m)
+        assertEquals(1, reinicios.get())
+        assertEquals(head(), git(origen, "rev-parse", "main"))
+        assertTrue(File(datos, "mejoras/ultima").exists())
+        sinRestos()
+    }
+
     @Test fun deshacerVuelveAtras() {
         val m = mejorador()
         m.empezar("pon luces")
@@ -344,6 +405,7 @@ class MejoradorTest {
         val mejoras = File(datos, "mejoras").apply { mkdirs() }
         git(repo, "worktree", "add", "-q", File(mejoras, "20261220-120000").path, "-b", "mejora/20261220-120000", "HEAD")
         File(mejoras, "20261220-120000-claude.json").writeText("{}")
+        git(repo, "update-ref", "refs/mejora-tmp/20261220-120000", "HEAD")
         File(mejoras, "gradle").mkdirs()
         aviso.writeText("Instalé la mejora: Añadí luces.")
         val m = mejorador()

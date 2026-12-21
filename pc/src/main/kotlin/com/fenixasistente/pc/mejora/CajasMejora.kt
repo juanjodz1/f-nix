@@ -11,8 +11,8 @@ import kotlin.io.path.deleteRecursively
  * Las dos cajas de una mejora y lo que ve cada una, pensado para que nada escrito dentro pueda ejecutarse
  * después fuera (en el Fénix de verdad, en el Claude de Juan o en el Gradle de Juan):
  *
- * - **Claude** (con red): la copia; `<repo>/.git` con escritura para hacer commits, pero `hooks/` y `config`
- *   solo lectura; `~/.claude` con escritura (sesión) salvo ajustes, CLAUDE.md, hooks, órdenes, agentes,
+ * - **Claude** (con red): la copia (un clon con su propio `.git`; el `.git` del repo de Fénix no se ve);
+ *   `~/.claude` con escritura (sesión) salvo ajustes, CLAUDE.md, hooks, órdenes, agentes,
  *   skills y plugins; una copia desechable de `~/.claude.json`; su propio Gradle en `mejoras/gradle`.
  * - **Pruebas** (sin red): solo la copia y un Gradle nuevo en `mejoras/<id>-gradle`, que se borra al acabar.
  *   Así nada que Claude deje en un Gradle compartido (scripts de init, cachés) puede falsear las pruebas.
@@ -22,7 +22,6 @@ import kotlin.io.path.deleteRecursively
  * (el wrapper abre su cerrojo para escribir). `~/.gradle` nunca va con escritura.
  */
 internal class CajasMejora(
-    private val repo: File,
     private val home: File,
     private val carpeta: File,
     private val id: String,
@@ -43,8 +42,6 @@ internal class CajasMejora(
     fun paraClaude(
         comando: List<String>, copia: File, programas: List<File>, identidad: Map<String, String> = emptyMap(),
     ): List<String> {
-        val dotGit = File(repo, ".git")
-        File(dotGit, "hooks").mkdirs()
         val claude = File(home, ".claude").apply { mkdirs() }
         val protegidosClaude = listOf("settings.json", "settings.local.json", "CLAUDE.md").map { File(claude, it) } +
             listOf("hooks", "commands", "agents", "skills", "plugins").map { File(claude, it).apply { mkdirs() } }
@@ -57,8 +54,8 @@ internal class CajasMejora(
         }
         gradleClaude.mkdirs()
         extra += distribucion(gradleClaude)
-        val escritura = listOf(copia, dotGit, claude, gradleClaude)
-        val lectura = listOf(File(dotGit, "hooks"), File(dotGit, "config")) + protegidosClaude + comunes() + programas
+        val escritura = listOf(copia, claude, gradleClaude)
+        val lectura = protegidosClaude + comunes() + programas
         val path = (programas.map { it.path } + listOfNotNull(entorno["PATH"])).joinToString(":")
         return armar(comando, copia, escritura, lectura, extra, conRed = true, variables(gradleClaude) + identidad + ("PATH" to path))
     }
