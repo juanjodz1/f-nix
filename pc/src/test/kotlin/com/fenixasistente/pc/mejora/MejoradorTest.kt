@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -326,6 +327,44 @@ class MejoradorTest {
         assertEquals("LEEME.md\nluces.txt", git(origen, "ls-tree", "--name-only", "main"))
         assertEquals("LEEME.md\nluces.txt", git(repo, "ls-tree", "--name-only", "HEAD"))
         assertFalse(File(repo, "malo.txt").exists())
+        sinRestos()
+    }
+
+    /**
+     * Con cajas de verdad: Claude apunta las alternates de su clon a otro repo del host y commitea un árbol que
+     * nombra un blob de ese repo por su hash. El upload-pack corre en una caja que solo ve la copia: el fetch
+     * falla, no se instala nada y el blob ajeno no entra en el repo de Fénix.
+     */
+    @Test fun alternatesHaciaOtroRepoNoTraenObjetosAjenos() {
+        Assume.assumeTrue(File("/usr/bin/bwrap").canExecute())
+        val otro = tmp.newFolder("otro")
+        git(otro, "-c", "init.defaultBranch=main", "init", "-q")
+        val ajeno = File(otro, "secreto.txt").apply { writeText("dato ajeno de otro repo\n") }
+        val hash = git(otro, "hash-object", "-w", ajeno.path)
+        val claude = File(tmp.newFolder("bin"), "claude").apply {
+            writeText(
+                "#!/bin/sh\n" +
+                    "echo '${otro.path}/.git/objects' > .git/objects/info/alternates\n" +
+                    "arbol=\$(printf '100644 blob $hash\\tsecreto.txt\\n' | git mktree --missing) || exit 1\n" +
+                    "c=\$(git commit-tree -p HEAD -m ajeno \$arbol) || exit 1\n" +
+                    "git update-ref HEAD \$c || exit 1\n" +
+                    resultado("Hecho.") + "\n",
+            )
+            setExecutable(true)
+        }
+        val m = Mejorador(
+            repo, datos, alcance, libre = { true }, alPaso = { pasos += it }, anunciar = { avisos += it },
+            reiniciar = { reinicios.incrementAndGet() }, home = tmp.newFolder("casa"), comandoClaude = listOf(claude.path),
+            probar = pruebas(), usarCaja = true, esperaLibreMs = 10,
+        )
+        m.empezar("trae el secreto")
+        esperar(m)
+        assertEquals(listOf("Claude no pudo hacer la mejora."), avisos)
+        assertEquals(base, head())
+        assertEquals(0, reinicios.get())
+        val p = ProcessBuilder("git", "cat-file", "-e", hash).directory(repo).start()
+        assertTrue("el blob ajeno entró en el repo", p.waitFor() != 0)
+        assertEquals(base, git(origen, "rev-parse", "main"))
         sinRestos()
     }
 

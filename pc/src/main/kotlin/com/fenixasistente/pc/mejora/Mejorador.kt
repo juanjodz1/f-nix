@@ -195,9 +195,10 @@ class Mejorador(
 
         // 2. Se trae al repo (con fsck) solo la rama de la copia; desde aquí todo usa ese hash.
         val temporal = "refs/mejora-tmp/$id"
+        val fallo = t("Claude no pudo hacer la mejora.", "Claude non è riuscito a fare il miglioramento.",
+            "Claude n'a pas pu faire l'amélioration.", "Claude couldn't make the upgrade.")
         git("-c", "transfer.fsckObjects=true", "-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-write-fetch-head",
-            "--upload-pack", "git -c core.hooksPath=/dev/null -c core.fsmonitor=false upload-pack",
-            copia.path, "+refs/heads/$rama:$temporal")
+            "--upload-pack", subidaDeObjetos(copia), copia.path, "+refs/heads/$rama:$temporal") ?: return fallo
         val nuevo = git("rev-parse", "--verify", "-q", "$temporal^{commit}")
         if (nuevo == null || nuevo == base || git("merge-base", "--is-ancestor", base, nuevo) == null)
             return t("Claude no hizo ningún cambio.", "Claude non ha fatto nessuna modifica.",
@@ -359,6 +360,20 @@ class Mejorador(
         val entorno = entornoGit() + VARIABLES_PUSH.mapNotNull { k -> entornoHost[k]?.let { k to it } } +
             ("GIT_SSH_COMMAND" to "ssh -o BatchMode=yes")
         return lanzador.correr(gitArgs("push", "-q", "origin", rama), repo, entorno, LIMITE_GIT_MS).codigo == 0
+    }
+
+    /**
+     * El upload-pack del fetch desde la copia. Con caja corre en bwrap viendo solo la copia (solo lectura) y el
+     * sistema, sin red: unas alternates, objetos enlazados o un gitfile que Claude apunte a otro repo del host no
+     * llevan a ningún sitio, así que no puede colar objetos ajenos nombrándolos por su hash.
+     * git añade la ruta del repo al final y lo corre con `sh -c`.
+     */
+    private fun subidaDeObjetos(copia: File): String {
+        val upload = listOf("git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "upload-pack")
+        if (!usarCaja) return upload.joinToString(" ")
+        val variables = mapOf("PATH" to "/usr/bin:/bin", "HOME" to home.path, "GIT_NO_REPLACE_OBJECTS" to "1")
+        return enCaja(upload, copia, home, escritura = emptyList(), lectura = listOf(copia), conRed = false, variables = variables)
+            .joinToString(" ") { "'" + it.replace("'", "'\\''") + "'" }
     }
 
     private fun gitArgs(vararg args: String) =
