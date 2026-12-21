@@ -64,17 +64,46 @@ class HerramientaMejoraTest {
         assertEquals("mejora te y ponte un reloj", pedido("Fénix mejora te y ponte un reloj"))
         assertEquals("Mejórate a ti mismo, añade un reloj.", pedido("Mejórate a ti mismo, añade un reloj."))
         assertEquals("mejorar", accion("MEJORATE. Pon un botón de pausa"))
+        assertEquals("mejorar", accion("Agrégate otro botón"))
         assertEquals("Mejórate, pon un botón de pausa", pedido("Fénix, Mejórate, pon un botón de pausa"))
         assertEquals("mejorar", accion("mejorate: ponle un reloj"))
-        assertEquals("mejorar", accion("Mejórate."))
-        assertEquals("mejorar", accion("Mejórate,"))
         assertEquals("mejorar", accion("Añádete un reloj"))
         assertEquals("mejorar", accion("anadete un reloj"))
         assertEquals("mejorar", accion("Agrégate un botón para apagar"))
-        assertEquals("mejorar", accion("Ponte un reloj en la bolita"))
-        assertEquals("mejorar", accion("improve yourself", Idioma.EN))
         assertEquals("mejorar", accion("Upgrade yourself add a clock", Idioma.EN))
-        assertEquals("mejorar", accion("upgrade yourself", Idioma.EN))
+    }
+
+    @Test fun disparadorSoloPideQueMejorar() {
+        for (w in listOf("", "Fénix, ")) {
+            for (f in listOf("mejórate", "Mejórate.", "mejórate,", "actualízate", "mejórate a ti mismo")) {
+                val a = atajoMejora(w + f)
+                assertEquals(f, "mejorar", a?.texto("accion")); assertNull(f, a?.texto("pedido"))
+            }
+        }
+        assertNull(atajoMejora("migliorati", Idioma.IT)?.texto("pedido")); assertEquals("mejorar", accion("migliorati", Idioma.IT))
+        assertEquals("mejorar", accion("ajoute-toi", Idioma.FR)); assertNull(atajoMejora("ajoute-toi", Idioma.FR)?.texto("pedido"))
+        assertEquals("mejorar", accion("improve yourself", Idioma.EN)); assertNull(atajoMejora("Improve yourself.", Idioma.EN)?.texto("pedido"))
+    }
+
+    @Test fun relleno_y_frasesDeOtraCosaNoDisparan() {
+        for (f in listOf("mejórate pronto", "mejórate mucho", "mejórate ya", "mejórate por favor", "mejórate rápido", "mejórate amigo",
+            "mejórate hermano", "ponte el abrigo", "ponte un recordatorio", "ponte una alarma", "agrégate al grupo", "agrégate a la lista", "ponte un reloj"))
+            assertNull(f, atajoMejora(f))
+        assertNull(atajoMejora("migliorati presto", Idioma.IT))
+        assertNull(atajoMejora("améliore-toi vite", Idioma.FR))
+        assertNull(atajoMejora("you should improve yourself", Idioma.EN))
+        assertNull(atajoMejora("improve yourself soon", Idioma.EN))
+        assertEquals("mejorar", accion("agrégate un reloj"))
+    }
+
+    @Test fun ejecutarSinPedidoPreguntaYNoEmpieza() = runBlocking {
+        val (h, m) = herramienta()
+        val q = ResultadoHerramienta.Ok("¿Qué quieres que mejore?")
+        assertEquals(q, h.ejecutar(args("accion" to "mejorar")))
+        assertEquals(q, h.ejecutar(args("accion" to "mejorar", "pedido" to "")))
+        assertEquals(q, h.ejecutar(args("accion" to "mejorar", "pedido" to "mejórate")))
+        assertEquals(q, h.ejecutar(args("accion" to "mejorar", "pedido" to "Fénix, mejórate a ti mismo.")))
+        assertTrue(!m.trabajando)
     }
 
     @Test fun noSaltaConOtrasFrases() {
@@ -152,7 +181,6 @@ class HerramientaMejoraTest {
 
     @Test fun mejorarSinPedidoEsError() = runBlocking {
         val (h, _) = herramienta()
-        assertTrue(h.ejecutar(args("accion" to "mejorar")) is ResultadoHerramienta.Error)
         assertTrue(h.ejecutar(args("accion" to "baila")) is ResultadoHerramienta.Error)
     }
 

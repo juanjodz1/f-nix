@@ -12,12 +12,44 @@ import com.fenixasistente.pc.herramientas.normalizarOrden
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-private val MEJORAR = mapOf(
-    Idioma.ES to Regex("^(?:mejorate|mejora te|actualizate)(?: .+)?$|^(?:anadete|agregate|ponte (?:un|una|unos|unas|el|la)|(?:anade|agrega|pon) (?:a|en) tu interfaz) .+$"),
-    Idioma.IT to Regex("^(?:migliorati|aggiungiti|aggiungi alla tua interfaccia)(?: .+)?$"),
-    Idioma.FR to Regex("^(?:ameliore toi(?: meme)?|ajoute toi|ajoute a ton interface)(?: .+)?$"),
-    Idioma.EN to Regex("^(?:upgrade|improve) yourself(?: .+)?$|^add to your interface .+$"),
+/** El disparador solo («mejórate»…): lo que viene detrás es el grupo 1. */
+private val DISPARADOR = mapOf(
+    Idioma.ES to Regex("^(?:mejorate|mejora te|actualizate)(?: (.*))?$"),
+    Idioma.IT to Regex("^(?:migliorati|aggiornati)(?: (.*))?$"),
+    Idioma.FR to Regex("^(?:ameliore toi|ajoute toi|mets toi a jour)(?: (.*))?$"),
+    Idioma.EN to Regex("^(?:upgrade|improve) yourself(?: (.*))?$"),
 )
+/** Con objeto: «añádete un reloj», «añade a tu interfaz un reloj». */
+private val CON_OBJETO = mapOf(
+    Idioma.ES to Regex("^(?:(?:anadete|agregate) (?:un|una|unos|unas|el|la|los|las|otro|otra|mas|\\d+)|(?:anade|agrega|pon) (?:a|en) tu interfaz) .+$"),
+    Idioma.IT to Regex("^(?:aggiungiti|aggiungi alla tua interfaccia) .+$"),
+    Idioma.FR to Regex("^ajoute a ton interface .+$"),
+    Idioma.EN to Regex("^add to your interface .+$"),
+)
+private val A_SI_MISMO = Regex("^(?:a ti mismo|a te stesso|meme)$")
+private val RELLENO = mapOf(
+    Idioma.ES to setOf("a", "ti", "mismo", "pronto", "mucho", "ya", "por", "favor", "rapido", "amigo", "hermano", "porfa", "ahora", "bien", "mas", "un", "poco"),
+    Idioma.IT to setOf("a", "te", "stesso", "presto", "molto", "ora", "adesso", "per", "favore", "subito", "amico", "fratello", "di", "piu"),
+    Idioma.FR to setOf("meme", "vite", "bientot", "beaucoup", "maintenant", "s", "il", "te", "plait", "mon", "ami", "frere", "un", "peu", "plus"),
+    Idioma.EN to setOf("soon", "a", "lot", "now", "please", "quickly", "fast", "much", "my", "friend", "bro", "more", "already"),
+)
+
+/** Lo que Juan pide tras el disparador, o null si no hay disparador (o solo hay relleno: «mejórate pronto»); "" = nada. */
+private fun pedidoTrasDisparador(n: String, idioma: Idioma): String? {
+    val resto = DISPARADOR.getValue(idioma).matchEntire(n)?.groupValues?.get(1)?.trim() ?: return if (DISPARADOR.getValue(idioma).matches(n)) "" else null
+    if (resto.replace(A_SI_MISMO, "").trim().isEmpty()) return ""
+    return if (resto.split(" ").all { it in RELLENO.getValue(idioma) }) null else resto
+}
+
+/** true si [pedido] no pide nada: vacío o solo el disparador («mejórate», «mejórate a ti mismo»). */
+private fun sinContenido(pedido: String): Boolean {
+    val n = normalizarOrden(pedido.replaceFirst(LLAMADA, ""))
+    if (n.isEmpty()) return true
+    return Idioma.entries.any { i ->
+        DISPARADOR.getValue(i).matchEntire(n)?.groupValues?.get(1)?.trim()
+            ?.let { it.replace(A_SI_MISMO, "").isBlank() || it.split(" ").all { w -> w in RELLENO.getValue(i) } } == true
+    }
+}
 private val DESHACER = mapOf(
     Idioma.ES to Regex("^(?:deshaz|deshacer|quita|revierte|anula) la ultima mejora(?: por favor)?$"),
     Idioma.IT to Regex("^annulla l ultimo miglioramento(?: per favore)?$"),
@@ -49,7 +81,9 @@ fun atajoMejora(t: String, idioma: Idioma = Idioma.ES): JsonObject? {
     val orden = t.replaceFirst(LLAMADA, "").trim()
     val n = normalizarOrden(orden)
     return when {
-        MEJORAR.getValue(idioma).matches(n) -> accion("mejorar", orden)
+        CON_OBJETO.getValue(idioma).matches(n) -> accion("mejorar", orden)
+        pedidoTrasDisparador(n, idioma) == "" -> accion("mejorar")
+        pedidoTrasDisparador(n, idioma) != null -> accion("mejorar", orden)
         DESHACER.getValue(idioma).matches(n) -> accion("deshacer")
         PARAR.getValue(idioma).matches(n) -> accion("parar")
         else -> null
@@ -79,9 +113,9 @@ class HerramientaMejora(
         coincidir(texto, idiomas, ATAJO_MEJORA)?.let { (args, i) -> Atajo(args, i) }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta = when (args.texto("accion")?.trim()?.lowercase()) {
-        "mejorar" -> args.texto("pedido")?.let { ResultadoHerramienta.Ok(mejorador.empezar(it)) }
-            ?: ResultadoHerramienta.Error(idioma.t("Dime qué quieres que mejore.", "Dimmi cosa vuoi che migliori.",
-                "Dis-moi ce que tu veux que j'améliore.", "Tell me what you want me to improve."))
+        "mejorar" -> args.texto("pedido")?.takeUnless(::sinContenido)?.let { ResultadoHerramienta.Ok(mejorador.empezar(it)) }
+            ?: ResultadoHerramienta.Ok(idioma.t("¿Qué quieres que mejore?", "Cosa vuoi che migliori?",
+                "Qu'est-ce que tu veux que j'améliore ?", "What do you want me to improve?"))
         "deshacer" -> ResultadoHerramienta.Ok(mejorador.deshacer()
             ?: idioma.t("Deshaciendo la última mejora.", "Annullo l'ultimo miglioramento.", "J'annule la dernière amélioration.", "Undoing the last upgrade."))
         "parar" -> ResultadoHerramienta.Ok(mejorador.parar())
