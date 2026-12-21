@@ -100,6 +100,8 @@ fun Globo(
     /** Modo pantalla activo: cada mensaje vuelve a mirar. [dejarDeMirar] lo apaga (la ✕ de la cinta). */
     mirando: Boolean = false,
     dejarDeMirar: () -> Unit = {},
+    /** Texto que va en la línea de estado junto a «escuchando…» (p. ej. el paso de una mejora). null = nada. */
+    nota: String? = null,
     extra: @Composable () -> Unit = {},
 ) {
     Column(
@@ -108,7 +110,10 @@ fun Globo(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Fénix", color = Colores.texto, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            val etiqueta = etiquetaBolita(estado).ifEmpty { estado.estado.takeIf { it != "listo" && avisoVoz(it) == null }.orEmpty() }
+            val etiqueta = listOfNotNull(
+                etiquetaBolita(estado).ifEmpty { estado.estado.takeIf { it != "listo" && avisoVoz(it) == null }.orEmpty() }.ifEmpty { null },
+                nota,
+            ).joinToString(" · ")
             Text("  $etiqueta", color = Colores.suave, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
             if (abrirAjustes != null) Boton("⚙", abrirAjustes)
             Boton("✕", cerrar)

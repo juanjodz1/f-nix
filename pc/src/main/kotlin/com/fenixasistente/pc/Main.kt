@@ -9,6 +9,8 @@ import com.fenixasistente.pc.archivos.leerCarpetasUsuario
 import com.fenixasistente.pc.herramientas.EleccionArchivo
 import com.fenixasistente.pc.herramientas.HerramientaCrearArchivo
 import com.fenixasistente.pc.herramientas.HerramientaLlegada
+import com.fenixasistente.pc.mejora.HerramientaMejora
+import com.fenixasistente.pc.mejora.Mejorador
 import com.fenixasistente.pc.herramientas.carpetasSteam
 import com.fenixasistente.pc.herramientas.leerJuegosSteam
 import com.fenixasistente.pc.herramientas.HerramientaCrearCarpeta
@@ -262,9 +264,21 @@ fun main() {
     val escena = EscenaMain { detectorPara }
     val controlEscritorio = ControlEscritorio(escena)
     val capturaPortal = CapturaPortal(BusPortalReal::abrir)
+    // «Fénix, mejórate: …»: Claude Code programa la mejora en una copia; si las pruebas pasan, se instala y Fénix se reinicia.
+    val pasoMejora = MutableStateFlow<String?>(null)
+    val pedirReinicio = MutableStateFlow(false)
+    val mejorador = Mejorador(
+        repo, Rutas.datos, alcance, idioma = idioma,
+        libre = { !conversador.ocupado.value && !controlEscritorio.abierto },
+        alPaso = { pasoMejora.value = it },
+        anunciar = { conversador.anunciar(it) },
+        reiniciar = { pedirReinicio.value = true },
+    )
     val herramientas = listOf(
         // «Llegué a casa»: va la primera para que la respuesta a «¿A qué jugamos?» no caiga en otra herramienta.
         HerramientaLlegada(comandos, { leerApps(carpetasDeApps()) }, { leerJuegosSteam(carpetasSteam()) }, { ajustes.value.nombre }, idioma),
+        // «Mejórate: …», «deshaz la última mejora», «para la mejora».
+        HerramientaMejora(mejorador, idioma),
         // Luego: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
         HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
             AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
@@ -345,6 +359,8 @@ fun main() {
         idioma = idioma,
     )
     alcance.launch { programador.rearmarAlIniciar() }
+    // Limpia restos de una mejora a medias y dice el aviso pendiente («Instalé la mejora: …»).
+    alcance.launch { mejorador.alArrancar()?.let(conversador::anunciar) }
     // «Fénix, despierta»: pitido y a escuchar (el globo no se abre: solo con la bolita).
     val carpetaVosk = ModeloVosk.carpetaModelo(Rutas.vosk)
     if (estadoVoz.frase && carpetaVosk != null) {
@@ -383,6 +399,8 @@ fun main() {
         val pasoBarra by escena.barra.collectAsState()
         val barraOculta by escena.barraOculta.collectAsState()
         val usandoPc by escena.activo.collectAsState()
+        val paso by pasoMejora.collectAsState()
+        val reiniciar by pedirReinicio.collectAsState()
         // Durante una tarea en el escritorio, las ventanas de Fénix no estorban ni salen en las fotos.
         val fuera = escondido || usandoPc
         // Cerrar el globo apaga el modo pantalla (abierto sigue en true mientras solo se esconde para la foto).
@@ -391,6 +409,20 @@ fun main() {
         var verAjustes by remember { mutableStateOf(false) }
         var avisoAtajo by remember { mutableStateOf<String?>(null) }
         fun salir() { controlEscritorio.cerrarAlSalir(); runCatching { navegador.cerrar() }; motor.liberar(); whisper.liberar(); buzon.cerrar(); instancia.close(); exitApplication() }
+        // Tras instalar una mejora: abre un Fénix nuevo, suelto de este (sobrevive a su cierre), y cierra este.
+        // Los 3 s dejan que este suelte fenix.lock antes de que el nuevo lo pida.
+        LaunchedEffect(reiniciar) {
+            if (reiniciar) {
+                runCatching {
+                    ProcessBuilder("setsid", "-f", "sh", "-c", "sleep 3; exec fish \"\$0\"/pc/fenix.fish", repo.path)
+                        .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start()
+                }.onFailure { System.err.println("No pude abrir el Fénix nuevo: ${it.message}") }
+                salir()
+            }
+        }
         var bolita by remember { mutableStateOf(Rectangle(inicio.x, inicio.y, LADO_BOLITA, LADO_BOLITA)) }
         VentanaBolita(
             inicio = inicio,
@@ -451,6 +483,7 @@ fun main() {
                     microfono = conversador::microfono,
                     mirando = mirando,
                     dejarDeMirar = modoPantalla::apagar,
+                    nota = paso?.let { idioma.t("Mejora: ", "Miglioramento: ", "Amélioration : ", "Upgrade: ") + it },
                 ) {
                     // Se reevalúa cuando cambia el estado del motor o de la descarga.
                     estadoMotor.hashCode()

@@ -323,3 +323,41 @@ en el disco. Mientras Fénix trabaja, no toques el ratón ni el teclado.
 
 Costo: más que el navegador, porque cada paso manda una foto de la pantalla; una tarea sencilla con Opus suele costar
 de 10 a 50 centavos de dólar. Lo dice al final. El límite de gasto de console.anthropic.com es tu seguro.
+
+## Que Fénix se mejore solo
+
+Le pides a Fénix un cambio de sí mismo y Claude Code lo programa en una copia aparte. Fénix lo prueba y, si todo está
+bien, lo instala solo, se reinicia y te dice qué cambió.
+
+Instalación (una sola vez):
+
+```fish
+sudo pacman -S --needed bubblewrap
+curl -fsSL https://claude.ai/install.sh | bash   # instalador oficial de Claude Code
+claude                                           # entra con tu cuenta Pro (no con clave de API) y sal con /exit
+```
+
+Usa tu cuenta Pro, nunca una clave de API: Fénix le quita a Claude Code cualquier clave que encuentre, así que una
+mejora no cobra aparte. Sí gasta el cupo de tu plan Pro (el mismo que usas en claude.ai).
+
+Qué probar:
+- «Fénix, mejórate: ponte un reloj en el globo» → dice «Empiezo; te aviso cuando termine.». En el globo, junto a
+  «escuchando…», sale «Mejora: …» con lo que va haciendo. Al terminar se cierra, vuelve a abrirse solo y dice
+  «Instalé la mejora: …».
+- «Para la mejora» → la corta y no instala nada. «Deshaz la última mejora» → quita la última y se reinicia.
+- Pide otra mejora mientras una está en curso → «Ya estoy trabajando en otra mejora.»
+
+Qué no se instala nunca (te dice por qué):
+- una mejora con pruebas que fallan;
+- una que toca las partes protegidas (la automejora misma, la seguridad de Fénix, `CLAUDE.md`, los archivos de
+  Gradle; la lista está en `CLAUDE.md` en la raíz);
+- una que trae algo que parece un secreto (claves, contraseñas).
+
+Cada mejora instalada se sube a GitHub. Si no hay red o falta la sesión de git, queda instalada igual y te lo dice.
+
+Límites:
+- Claude trabaja dentro de una caja (bubblewrap): ve solo la copia, y desde ahí no puede cambiar sus propios ajustes
+  ni sus hooks.
+- Las pruebas corren en otra caja sin red: una mejora no puede añadir librerías nuevas.
+- Una mejora tarda varios minutos (como mucho 30; luego se corta). Fénix espera a que no estés hablando con él para
+  reiniciarse.
