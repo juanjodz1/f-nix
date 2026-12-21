@@ -102,4 +102,34 @@ class LanzadorTest {
         delay(300)
         assertFalse(vivo(pidArchivo))
     }
+
+    /** Orfano que perdió la marca (env -i): guarda su pid en "pid2" y se limpia al final del test. */
+    private val sinMarca = "env -i /bin/sh -c 'echo ${'$'}${'$'} > pid2; exec sleep 30' & exit 0"
+
+    private fun limpiarHuerfano() {
+        val f = File(tmp.root, "pid2")
+        if (f.exists()) f.readText().trim().toLongOrNull()?.let { ProcessHandle.of(it).ifPresent { p -> p.destroyForcibly() } }
+    }
+
+    @Test fun huerfanoSinMarcaNoCuelgaPorLimite() = runBlocking {
+        try {
+            val t0 = System.currentTimeMillis()
+            val fin = lanzador.correr(listOf("sh", "-c", sinMarca), tmp.root, path, 300)
+            assertEquals(124, fin.codigo)
+            assertTrue(System.currentTimeMillis() - t0 < 5_000)
+        } finally { limpiarHuerfano() }
+    }
+
+    @Test fun huerfanoSinMarcaNoCuelgaAlCancelar() = runBlocking {
+        try {
+            val t0 = System.currentTimeMillis()
+            val job = launch(kotlinx.coroutines.Dispatchers.Default) {
+                lanzador.correr(listOf("sh", "-c", sinMarca), tmp.root, path, 60_000)
+            }
+            delay(500)
+            job.cancel()
+            job.join()
+            assertTrue(System.currentTimeMillis() - t0 < 5_000)
+        } finally { limpiarHuerfano() }
+    }
 }
