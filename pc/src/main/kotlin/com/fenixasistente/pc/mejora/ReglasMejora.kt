@@ -30,9 +30,13 @@ private val PROTEGIDOS = listOf(
 
 /** El primer archivo protegido de [rutas] (relativas a la raíz del repo), o null. */
 fun archivoProtegido(rutas: List<String>): String? =
-    rutas.firstOrNull { ruta -> ruta.endsWith(".gradle.kts") || PROTEGIDOS.any { ruta.startsWith(it) } }
+    rutas.firstOrNull { ruta ->
+        ruta.endsWith(".gradle.kts") || ruta.endsWith(".gradle") ||
+            ruta.startsWith("buildSrc/") || ruta.substringAfterLast('/') == "gradle.properties" ||
+            PROTEGIDOS.any { ruta.startsWith(it) }
+    }
 
-private val ARCHIVOS_SECRETOS = listOf(".jks", ".keystore", ".p12", ".env")
+private val SUFIJOS_SECRETOS = listOf(".jks", ".keystore", ".p12", ".env")
 private val PATRONES_SECRETOS = listOf(
     Regex("sk-ant-[A-Za-z0-9_-]{10,}"),
     Regex("ghp_[A-Za-z0-9]{20,}"),
@@ -41,16 +45,21 @@ private val PATRONES_SECRETOS = listOf(
     Regex("AKIA[0-9A-Z]{16}"),
 )
 
+private fun esArchivoSecreto(ruta: String): Boolean {
+    val nombre = ruta.substringAfterLast('/').lowercase()
+    return SUFIJOS_SECRETOS.any { nombre.endsWith(it) } || nombre.startsWith(".env.")
+}
+
 /** Qué parece un secreto en el diff: el archivo que lo tiene, o null. [diff] = salida de `git diff base..rama`. */
 fun secretoEnDiff(rutas: List<String>, diff: String): String? {
-    rutas.firstOrNull { ruta -> ARCHIVOS_SECRETOS.any { ruta.endsWith(it) } }?.let { return it }
+    rutas.firstOrNull { esArchivoSecreto(it) }?.let { return it }
     var actual: String? = null
     for (linea in diff.lines()) {
-        when {
-            linea.startsWith("+++ ") -> actual = linea.removePrefix("+++ ").removePrefix("b/").trim()
-            linea.startsWith("+") && PATRONES_SECRETOS.any { it.containsMatchIn(linea) } ->
-                return actual?.takeIf { it != "/dev/null" } ?: rutas.firstOrNull() ?: "diff"
-        }
+        if (!linea.startsWith("+")) continue
+        val cabecera = linea.startsWith("+++ b/") || linea.startsWith("+++ /dev/null")
+        if (cabecera) actual = linea.removePrefix("+++ ").removePrefix("b/").trim()
+        if (PATRONES_SECRETOS.any { it.containsMatchIn(linea) })
+            return actual?.takeIf { it != "/dev/null" } ?: rutas.firstOrNull() ?: "diff"
     }
     return null
 }
@@ -74,9 +83,10 @@ fun pasoLegible(lineaJson: String, idioma: IdiomaActual = IdiomaActual()): Strin
         if (obj["type"]?.jsonPrimitive?.contentOrNull != "tool_use") continue
         val entrada = obj["input"] as? JsonObject
         val archivo = entrada?.get("file_path")?.jsonPrimitive?.contentOrNull?.substringAfterLast('/').orEmpty()
+        val objeto = archivo.ifEmpty { idioma.t("código", "codice", "code", "code") }
         val paso = when (obj["name"]?.jsonPrimitive?.contentOrNull) {
-            "Edit", "Write" -> idioma.t("Escribiendo $archivo", "Scrivo $archivo", "J'écris $archivo", "Writing $archivo")
-            "Read" -> idioma.t("Leyendo $archivo", "Leggo $archivo", "Je lis $archivo", "Reading $archivo")
+            "Edit", "Write" -> idioma.t("Escribiendo $objeto", "Scrivo $objeto", "J'écris $objeto", "Writing $objeto")
+            "Read" -> idioma.t("Leyendo $objeto", "Leggo $objeto", "Je lis $objeto", "Reading $objeto")
             "Bash" ->
                 if (entrada?.get("command")?.jsonPrimitive?.contentOrNull.orEmpty().contains("gradlew"))
                     idioma.t("Corriendo pruebas", "Eseguo i test", "J'exécute les tests", "Running tests")
@@ -101,20 +111,21 @@ private val SEÑAS_CUPO = listOf("usage limit", "limit reached", "rate limit")
 private val SEÑAS_SESION = listOf("/login", "not logged in", "invalid api key", "authentication")
 
 /** Lee las líneas de `stream-json` y la salida final; [codigo] = salida del proceso. */
-fun resultadoClaude(lineas: List<String>, codigo: Int): ResultadoClaude {
+fun resultadoClaude(lineas: List<String>, codigo: Int, idioma: IdiomaActual = IdiomaActual()): ResultadoClaude {
     val resultado = lineas.asReversed().firstNotNullOfOrNull { linea ->
         val obj = runCatching { json.parseToJsonElement(linea) as? JsonObject }.getOrNull()
         obj?.takeIf { it["type"]?.jsonPrimitive?.contentOrNull == "result" }
     }
     val texto = resultado?.get("result")?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-    if (resultado != null && resultado["is_error"]?.jsonPrimitive?.booleanOrNull == false)
-        return ResultadoClaude.Hecho(texto.ifEmpty { "Hice la mejora." })
-    val todo = (if (resultado != null) texto else lineas.joinToString("\n")).lowercase()
+    val todo = (lineas + texto).joinToString("\n").lowercase()
     return when {
         SEÑAS_CUPO.any { it in todo } -> ResultadoClaude.SinCupo
         SEÑAS_SESION.any { it in todo } -> ResultadoClaude.SinSesion
+        resultado != null && resultado["is_error"]?.jsonPrimitive?.booleanOrNull == false ->
+            ResultadoClaude.Hecho(texto.ifEmpty { idioma.t("Hice la mejora.", "Ho fatto il miglioramento.", "J'ai fait l'amélioration.", "I made the improvement.") })
         resultado != null && texto.isNotEmpty() -> ResultadoClaude.Fallo(texto)
-        else -> ResultadoClaude.Fallo(lineas.lastOrNull { it.isNotBlank() }?.trim() ?: "Claude terminó con código $codigo")
+        else -> ResultadoClaude.Fallo(lineas.lastOrNull { it.isNotBlank() }?.trim()
+            ?: idioma.t("Claude terminó con código $codigo", "Claude è terminato con codice $codigo", "Claude s'est terminé avec le code $codigo", "Claude finished with code $codigo"))
     }
 }
 

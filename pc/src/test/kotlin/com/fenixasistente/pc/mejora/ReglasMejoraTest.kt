@@ -42,6 +42,43 @@ class ReglasMejoraTest {
         assertNotNull(secretoEnDiff(listOf("k.pem"), "+-----BEGIN RSA PRIVATE KEY-----"))
     }
 
+    @Test fun secretoEnLineaQueEmpiezaPorMasMas() {
+        assertEquals("a.kt", secretoEnDiff(listOf("a.kt"), "+++ b/a.kt\n+++ sk-ant-api03-abcdefghijk"))
+    }
+
+    @Test fun archivosSecretosSinMayusculasNiVariantes() {
+        for (r in listOf(".env.local", "x/.env.production", ".ENV", "LLAVE.JKS", "x.P12", "a/b.KeyStore"))
+            assertEquals(r, secretoEnDiff(listOf(r), ""))
+        assertNull(secretoEnDiff(listOf("environment.kt", "env.md"), ""))
+    }
+
+    @Test fun masProtegidos() {
+        for (r in listOf("app/build.gradle", "settings.gradle", "buildSrc/src/X.kt", "pc/gradle.properties", "x/y/gradle.properties"))
+            assertEquals(r, archivoProtegido(listOf(r)))
+        assertNull(archivoProtegido(listOf("pc/src/main/kotlin/Gradle.kt")))
+    }
+
+    @Test fun cupoConIsErrorFalse() {
+        assertEquals(ResultadoClaude.SinCupo,
+            resultadoClaude(listOf("""{"type":"result","is_error":false,"result":"Claude AI usage limit reached|123"}"""), 0))
+        assertEquals(ResultadoClaude.SinCupo,
+            resultadoClaude(listOf("rate limit hit", """{"type":"result","is_error":false,"result":"ok"}"""), 0))
+    }
+
+    @Test fun resultadoTraducido() {
+        val italiano = IdiomaActual(setOf(Idioma.ES, Idioma.IT)).also { ia -> ia.valor = Idioma.IT }
+        val r = resultadoClaude(listOf("""{"type":"result","is_error":false,"result":""}"""), 0, italiano) as ResultadoClaude.Hecho
+        assertNotEquals("Hice la mejora.", r.resumen)
+        val f = resultadoClaude(emptyList(), 7, italiano) as ResultadoClaude.Fallo
+        assertTrue(f.detalle.endsWith("7"))
+        assertNotEquals("Claude terminó con código 7", f.detalle)
+    }
+
+    @Test fun pasoSinArchivoNoDejaEspacio() {
+        val p = pasoLegible(uso("Edit", "{}"))!!
+        assertEquals(p.trim(), p)
+    }
+
     @Test fun entornoSinClaves() {
         val e = entornoLimpio(mapOf(
             "ANTHROPIC_API_KEY" to "x", "ANTHROPIC_AUTH_TOKEN" to "y",
@@ -75,10 +112,10 @@ class ReglasMejoraTest {
     }
 
     @Test fun pasosEnOtrosIdiomas() {
-        val it = IdiomaActual(setOf(Idioma.ES, Idioma.IT)).also { it.valor = Idioma.IT }
+        val italiano = IdiomaActual(setOf(Idioma.ES, Idioma.IT)).also { ia -> ia.valor = Idioma.IT }
         val linea = uso("Read", """{"file_path":"/x/A.kt"}""")
-        assertNotEquals("Leyendo A.kt", pasoLegible(linea, it))
-        assertTrue(pasoLegible(linea, it)!!.endsWith("A.kt"))
+        assertNotEquals("Leyendo A.kt", pasoLegible(linea, italiano))
+        assertTrue(pasoLegible(linea, italiano)!!.endsWith("A.kt"))
     }
 
     private fun assertNotEquals(a: Any, b: Any?) = org.junit.Assert.assertNotEquals(a, b)
