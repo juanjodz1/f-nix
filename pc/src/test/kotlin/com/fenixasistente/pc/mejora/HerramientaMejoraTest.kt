@@ -75,7 +75,7 @@ class HerramientaMejoraTest {
 
     @Test fun disparadorSoloPideQueMejorar() {
         for (w in listOf("", "Fénix, ")) {
-            for (f in listOf("mejórate", "Mejórate.", "mejórate,", "actualízate", "mejórate a ti mismo")) {
+            for (f in listOf("mejórate", "Mejórate.", "mejórate,", "mejórate a ti mismo")) {
                 val a = atajoMejora(w + f)
                 assertEquals(f, "mejorar", a?.texto("accion")); assertNull(f, a?.texto("pedido"))
             }
@@ -103,7 +103,24 @@ class HerramientaMejoraTest {
         assertEquals(q, h.ejecutar(args("accion" to "mejorar", "pedido" to "")))
         assertEquals(q, h.ejecutar(args("accion" to "mejorar", "pedido" to "mejórate")))
         assertEquals(q, h.ejecutar(args("accion" to "mejorar", "pedido" to "Fénix, mejórate a ti mismo.")))
+        assertEquals(q, h.ejecutar(args("accion" to "mejorar", "pedido" to "mejórate pronto mamá")))
         assertTrue(!m.trabajando)
+    }
+
+    @Test fun soloConPedidoClaro() {
+        for (f in listOf("actualízate con las noticias", "mejórate pronto mamá", "mejórate mi amor", "agrégate más tarde", "actualízate"))
+            assertNull(f, atajoMejora(f))
+        assertNull(atajoMejora("aggiungiti al gruppo", Idioma.IT))
+        assertNull(atajoMejora("aggiornati", Idioma.IT))
+        assertNull(atajoMejora("mets-toi à jour", Idioma.FR))
+        assertNull(atajoMejora("update yourself", Idioma.EN))
+        assertEquals("mejorar", accion("aggiungiti un orologio", Idioma.IT))
+        assertEquals("Fénix, mejórate: luces en la bolita".substringAfter(", "), pedido("Fénix, mejórate: luces en la bolita"))
+        assertEquals("mejórate y pon un reloj", pedido("mejórate y pon un reloj"))
+        assertEquals("mejorar", accion("Phoenix mejora te para que hables más bajo"))
+        assertEquals("upgrade yourself: add a clock", pedido("upgrade yourself: add a clock", Idioma.EN))
+        assertEquals("mejorar", accion("migliorati e aggiungi un orologio", Idioma.IT))
+        assertEquals("mejorar", accion("améliore-toi et ajoute une horloge", Idioma.FR))
     }
 
     @Test fun noSaltaConOtrasFrases() {

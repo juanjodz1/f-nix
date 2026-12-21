@@ -3,6 +3,7 @@ package com.fenixasistente.pc.mejora
 import com.fenixasistente.app.herramientas.Atajo
 import com.fenixasistente.app.herramientas.Herramienta
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.simplificar
 import com.fenixasistente.app.herramientas.texto
 import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
@@ -12,43 +13,46 @@ import com.fenixasistente.pc.herramientas.normalizarOrden
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** El disparador solo («mejórate»…): lo que viene detrás es el grupo 1. */
+/** Disparador (tras «Fénix,»), su «a ti mismo» opcional, los dos puntos opcionales (grupo 1) y el resto (grupo 2). */
+private fun disparador(trig: String, aSiMismo: String = "") =
+    Regex("^(?:$trig)(?=[ :]|$)(?: (?:$aSiMismo))?\\s*(:)?\\s*(.*)$".replace("(?: (?:))?", ""))
 private val DISPARADOR = mapOf(
-    Idioma.ES to Regex("^(?:mejorate|mejora te|actualizate)(?: (.*))?$"),
-    Idioma.IT to Regex("^(?:migliorati|aggiornati)(?: (.*))?$"),
-    Idioma.FR to Regex("^(?:ameliore toi|ajoute toi|mets toi a jour)(?: (.*))?$"),
-    Idioma.EN to Regex("^(?:upgrade|improve) yourself(?: (.*))?$"),
+    Idioma.ES to disparador("mejorate|mejora te", "a ti mismo"),
+    Idioma.IT to disparador("migliorati", "a te stesso"),
+    Idioma.FR to disparador("ameliore toi|ajoute toi", "meme"),
+    Idioma.EN to disparador("(?:upgrade|improve) yourself"),
+)
+/** Primera palabra que convierte lo que sigue al disparador en un pedido («mejórate y pon…», «para que…»). */
+private val PALABRA_DE_PEDIDO = mapOf(
+    Idioma.ES to setOf("para", "y", "con", "anade", "agrega", "pon", "haz", "quita", "cambia", "crea", "que"),
+    Idioma.IT to setOf("per", "e", "con", "aggiungi", "metti", "fai", "togli", "cambia", "crea", "che"),
+    Idioma.FR to setOf("pour", "et", "avec", "ajoute", "mets", "fais", "enleve", "change", "cree", "que", "qu"),
+    Idioma.EN to setOf("to", "and", "with", "add", "put", "make", "remove", "change", "create", "so"),
 )
 /** Con objeto: «añádete un reloj», «añade a tu interfaz un reloj». */
 private val CON_OBJETO = mapOf(
-    Idioma.ES to Regex("^(?:(?:anadete|agregate) (?:un|una|unos|unas|el|la|los|las|otro|otra|mas|\\d+)|(?:anade|agrega|pon) (?:a|en) tu interfaz) .+$"),
-    Idioma.IT to Regex("^(?:aggiungiti|aggiungi alla tua interfaccia) .+$"),
+    Idioma.ES to Regex("^(?:(?:anadete|agregate) (?:un|una|unos|unas|el|la|los|las|otro|otra|\\d+)|(?:anade|agrega|pon) (?:a|en) tu interfaz) .+$"),
+    Idioma.IT to Regex("^(?:aggiungiti (?:un|uno|una|il|lo|la|i|gli|le|\\d+)|aggiungi alla tua interfaccia) .+$"),
     Idioma.FR to Regex("^ajoute a ton interface .+$"),
     Idioma.EN to Regex("^add to your interface .+$"),
 )
-private val A_SI_MISMO = Regex("^(?:a ti mismo|a te stesso|meme)$")
-private val RELLENO = mapOf(
-    Idioma.ES to setOf("a", "ti", "mismo", "pronto", "mucho", "ya", "por", "favor", "rapido", "amigo", "hermano", "porfa", "ahora", "bien", "mas", "un", "poco"),
-    Idioma.IT to setOf("a", "te", "stesso", "presto", "molto", "ora", "adesso", "per", "favore", "subito", "amico", "fratello", "di", "piu"),
-    Idioma.FR to setOf("meme", "vite", "bientot", "beaucoup", "maintenant", "s", "il", "te", "plait", "mon", "ami", "frere", "un", "peu", "plus"),
-    Idioma.EN to setOf("soon", "a", "lot", "now", "please", "quickly", "fast", "much", "my", "friend", "bro", "more", "already"),
-)
 
-/** Lo que Juan pide tras el disparador, o null si no hay disparador (o solo hay relleno: «mejórate pronto»); "" = nada. */
-private fun pedidoTrasDisparador(n: String, idioma: Idioma): String? {
-    val resto = DISPARADOR.getValue(idioma).matchEntire(n)?.groupValues?.get(1)?.trim() ?: return if (DISPARADOR.getValue(idioma).matches(n)) "" else null
-    if (resto.replace(A_SI_MISMO, "").trim().isEmpty()) return ""
-    return if (resto.split(" ").all { it in RELLENO.getValue(idioma) }) null else resto
+private class TrasDisparador(val resto: String, val valido: Boolean)
+
+/** null = no empieza por el disparador. Es pedido si lleva «:» justo detrás o el resto empieza por una palabra de pedido. */
+private fun trasDisparador(orden: String, idioma: Idioma): TrasDisparador? {
+    val s = simplificar(orden).replace(Regex("[^a-z0-9 :]"), " ").replace(Regex("\\s+"), " ").trim()
+    val m = DISPARADOR.getValue(idioma).matchEntire(s) ?: return null
+    val resto = m.groupValues[2].trim()
+    val valido = resto.isNotEmpty() && (m.groupValues[1].isNotEmpty() || resto.substringBefore(' ') in PALABRA_DE_PEDIDO.getValue(idioma))
+    return TrasDisparador(resto, valido)
 }
 
-/** true si [pedido] no pide nada: vacío o solo el disparador («mejórate», «mejórate a ti mismo»). */
+/** true si [pedido] no pide nada que valga: vacío, el disparador solo o con relleno («mejórate», «mejórate pronto»). */
 private fun sinContenido(pedido: String): Boolean {
-    val n = normalizarOrden(pedido.replaceFirst(LLAMADA, ""))
-    if (n.isEmpty()) return true
-    return Idioma.entries.any { i ->
-        DISPARADOR.getValue(i).matchEntire(n)?.groupValues?.get(1)?.trim()
-            ?.let { it.replace(A_SI_MISMO, "").isBlank() || it.split(" ").all { w -> w in RELLENO.getValue(i) } } == true
-    }
+    val o = pedido.replaceFirst(LLAMADA, "").trim()
+    if (normalizarOrden(o).isEmpty()) return true
+    return Idioma.entries.any { i -> trasDisparador(o, i)?.valido == false }
 }
 private val DESHACER = mapOf(
     Idioma.ES to Regex("^(?:deshaz|deshacer|quita|revierte|anula) la ultima mejora(?: por favor)?$"),
@@ -80,10 +84,11 @@ fun atajoMejora(t: String, idioma: Idioma = Idioma.ES): JsonObject? {
     if ('?' in t) return null
     val orden = t.replaceFirst(LLAMADA, "").trim()
     val n = normalizarOrden(orden)
+    val tras = trasDisparador(orden, idioma)
     return when {
         CON_OBJETO.getValue(idioma).matches(n) -> accion("mejorar", orden)
-        pedidoTrasDisparador(n, idioma) == "" -> accion("mejorar")
-        pedidoTrasDisparador(n, idioma) != null -> accion("mejorar", orden)
+        tras != null && tras.resto.isEmpty() -> accion("mejorar")
+        tras != null && tras.valido -> accion("mejorar", orden)
         DESHACER.getValue(idioma).matches(n) -> accion("deshacer")
         PARAR.getValue(idioma).matches(n) -> accion("parar")
         else -> null
