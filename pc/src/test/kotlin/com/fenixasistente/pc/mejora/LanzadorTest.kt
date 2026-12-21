@@ -1,0 +1,73 @@
+package com.fenixasistente.pc.mejora
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class LanzadorTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val lanzador = LanzadorReal()
+    private val path = mapOf("PATH" to (System.getenv("PATH") ?: "/usr/bin:/bin"))
+
+    @Test fun pasaLineasYCodigo() = runBlocking {
+        val lineas = mutableListOf<String>()
+        val fin = lanzador.correr(listOf("sh", "-c", "echo uno; echo dos >&2; exit 3"), tmp.root, path, 5_000) {
+            synchronized(lineas) { lineas += it }
+        }
+        assertEquals(3, fin.codigo)
+        assertTrue(lineas.contains("uno"))
+        assertTrue(lineas.contains("dos"))
+    }
+
+    @Test fun noHeredaElEntorno() = runBlocking {
+        val fin = lanzador.correr(
+            listOf("sh", "-c", "echo \"\$A-\${ANTHROPIC_API_KEY:-nada}\""), tmp.root, path + ("A" to "1"), 5_000,
+        )
+        assertTrue(fin.salida, fin.salida.contains("1-nada"))
+    }
+
+    @Test fun usaLaCarpeta() = runBlocking {
+        val fin = lanzador.correr(listOf("pwd"), tmp.root, path, 5_000)
+        assertEquals(tmp.root.canonicalPath, fin.salida.trim())
+    }
+
+    @Test fun cortaAlPasarseDelLimite() = runBlocking {
+        val t0 = System.currentTimeMillis()
+        val fin = lanzador.correr(listOf("sh", "-c", "sleep 30"), tmp.root, path, 300)
+        assertEquals(124, fin.codigo)
+        assertTrue(System.currentTimeMillis() - t0 < 5_000)
+    }
+
+    @Test fun cancelarMataElProceso() = runBlocking {
+        val marca = File(tmp.root, "hecho")
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) {
+            lanzador.correr(listOf("sh", "-c", "sleep 30; touch hecho"), tmp.root, path, 60_000)
+        }
+        delay(300)
+        job.cancel()
+        job.join()
+        delay(1_000)
+        assertFalse(marca.exists())
+    }
+
+    @Test fun programaQueNoExiste() = runBlocking {
+        val fin = lanzador.correr(listOf("no-existe-xyz"), tmp.root, path, 5_000)
+        assertEquals(127, fin.codigo)
+    }
+
+    @Test fun guardaSoloLasUltimas200Lineas() = runBlocking {
+        val fin = lanzador.correr(listOf("sh", "-c", "seq 1 500"), tmp.root, path, 5_000)
+        val lineas = fin.salida.lines().filter { it.isNotEmpty() }
+        assertEquals(200, lineas.size)
+        assertEquals("301", lineas.first())
+        assertEquals("500", lineas.last())
+    }
+}
