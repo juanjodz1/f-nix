@@ -23,17 +23,24 @@ data class AjustesPc(
     val modeloNube: String = MODELO_NUBE,
     /** Carpeta del vault de Obsidian con las notas y datos de Fénix; vacío = ~/Obsidian/Fénix. */
     val carpetaObsidian: String = "",
+    /** Carpeta (en una USB) para las copias de los recuerdos; vacío = sin respaldo en USB. */
+    val carpetaRespaldo: String = "",
 )
 
 /** La carpeta del vault: la de Ajustes (con ~ = casa) o ~/Obsidian/Fénix. */
 fun carpetaVault(a: AjustesPc, casa: File): File {
     val c = a.carpetaObsidian.trim()
-    return when {
-        c.isEmpty() -> File(casa, "Obsidian/Fénix")
-        c == "~" -> casa
-        c.startsWith("~/") -> File(casa, c.removePrefix("~/"))
-        else -> File(c)
-    }
+    return if (c.isEmpty()) File(casa, "Obsidian/Fénix") else carpetaEscrita(c, casa)
+}
+
+/** La carpeta de respaldo de Ajustes (con ~ = casa), o null si no hay ninguna elegida. */
+fun carpetaRespaldo(a: AjustesPc, casa: File): File? =
+    a.carpetaRespaldo.trim().takeIf { it.isNotEmpty() }?.let { carpetaEscrita(it, casa) }
+
+private fun carpetaEscrita(c: String, casa: File): File = when {
+    c == "~" -> casa
+    c.startsWith("~/") -> File(casa, c.removePrefix("~/"))
+    else -> File(c)
 }
 
 const val MODELO_NUBE = "claude-opus-5-5"
@@ -54,6 +61,7 @@ fun cargar(archivo: File): AjustesPc = runCatching {
         responderEnVoz = o["responderEnVoz"]?.jsonPrimitive?.booleanOrNull ?: true,
         modeloNube = o["modeloNube"]?.jsonPrimitive?.content?.takeIf { it in MODELOS_NUBE } ?: MODELO_NUBE,
         carpetaObsidian = o["carpetaObsidian"]?.jsonPrimitive?.content.orEmpty(),
+        carpetaRespaldo = o["carpetaRespaldo"]?.jsonPrimitive?.content.orEmpty(),
     )
 }.getOrDefault(AjustesPc())
 
@@ -63,7 +71,7 @@ fun guardar(archivo: File, a: AjustesPc) {
         put("nombre", a.nombre); put("ciudad", a.ciudad); put("arrancarConSesion", a.arrancarConSesion)
         put("escucharFrase", a.escucharFrase); put("sensibilidad", a.sensibilidad.name)
         put("responderEnVoz", a.responderEnVoz); put("modeloNube", a.modeloNube)
-        put("carpetaObsidian", a.carpetaObsidian)
+        put("carpetaObsidian", a.carpetaObsidian); put("carpetaRespaldo", a.carpetaRespaldo)
     }.toString())
 }
 

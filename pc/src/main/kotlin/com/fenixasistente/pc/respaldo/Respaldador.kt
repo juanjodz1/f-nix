@@ -98,17 +98,33 @@ class Respaldador(
     /** La copia más nueva con fecha <= [fecha], o null. */
     fun copiaPara(fecha: LocalDate): Copia? = copias().firstOrNull { it.fecha <= fecha }
 
+    /** La copia de antes de la última restauración (la más nueva de las dos carpetas), o null. */
+    fun ultimaPrevia(): File? = try {
+        val enUsb = usb()?.takeUnless(::dentroDelVault)?.let(::previasEn).orEmpty()
+        val enPc = if (dentroDelVault(planB)) emptyList() else previasEn(planB)
+        // El nombre lleva el momento: el mayor es el más nuevo.
+        (enUsb + enPc).maxByOrNull { it.name }
+    } catch (e: Exception) {
+        registrar(e)
+        null
+    }
+
     /**
      * Guarda aparte una copia del estado actual (sin pisar la diaria) y restaura [copia]. Si lanza [RecuperacionFallida], falló al
      * restaurar ([fraseFalloRecuperar]); cualquier otra [IOException] es de antes y no se tocó nada
      * ([fraseSinCambios]).
      */
-    suspend fun recuperar(copia: Copia): Unit = enArchivos {
+    suspend fun recuperar(copia: Copia): Unit = restaurarDesde(copia.archivo)
+
+    /** Vuelve a como estaba todo antes de una restauración ([ultimaPrevia]); falla igual que [recuperar]. */
+    suspend fun recuperarPrevia(archivo: File): Unit = restaurarDesde(archivo)
+
+    private suspend fun restaurarDesde(origen: File): Unit = enArchivos {
         limpiarRestos()
         val apartada = archivoApartado()
         try {
             // Aparte: así restaurar no depende de que la USB siga puesta.
-            Files.copy(copia.archivo.toPath(), apartada, REPLACE_EXISTING)
+            Files.copy(origen.toPath(), apartada, REPLACE_EXISTING)
             val actual = fuentes()
             // Sin notas no hay nada que guardar (es justo cuando más se necesita restaurar).
             if (actual.vault.isDirectory && !copiaPrevia()) {
@@ -193,9 +209,11 @@ class Respaldador(
         }
     }
 
+    private fun previasEn(carpeta: File): List<File> =
+        carpeta.listFiles().orEmpty().filter { it.isFile && NOMBRE_PREVIA.matches(it.name) }
+
     private fun podarPrevias(carpeta: File) {
-        carpeta.listFiles().orEmpty()
-            .filter { it.isFile && NOMBRE_PREVIA.matches(it.name) }
+        previasEn(carpeta)
             .sortedByDescending { it.name }
             .drop(PREVIAS)
             .forEach { it.delete() }

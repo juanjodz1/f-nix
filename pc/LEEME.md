@@ -296,6 +296,34 @@ Qué probar:
 Para usar otra carpeta: ⚙ → «Carpeta de Obsidian». Nada del vault viaja a la nube. Los recordatorios no están en
 Obsidian (siguen como antes).
 
+## Copia de tus recuerdos
+
+Una vez al día (al abrir Fénix y luego cada hora mientras está abierto) guarda un zip con tus recuerdos,
+`Fénix-AAAA-MM-DD.zip`. Lleva la carpeta del vault entera, tus recordatorios (`datos.json`) y tus ajustes
+(`ajustes.json`). No lleva modelos, voces, registros ni ninguna clave.
+
+**Las copias no van cifradas:** quien tenga la USB puede leer tus notas.
+
+### Elegir la carpeta en la USB
+
+1. Conecta la USB y crea en ella una carpeta, p. ej. «Fénix». Tiene que existir: Fénix nunca la crea.
+2. ⚙ → «Carpeta de respaldo» y escribe su ruta, p. ej. `/run/media/<usuario>/<USB>/Fénix`.
+
+Si la USB no está conectada (o dejas el campo vacío), la copia queda en `~/.local/share/fenix/respaldos/` y Fénix
+te lo dice una vez al día. Cuando la USB vuelve, Fénix le pasa las copias que le faltan. En cada carpeta se guardan
+las 7 más nuevas y, de las anteriores, una por semana durante 4 semanas.
+
+### Qué probar (y qué debería pasar)
+
+- «Fénix, haz una copia de mis recuerdos» (o «respalda mis recuerdos») → «Listo, copié tus recuerdos en la USB.»
+- «Fénix, recupera mis recuerdos de ayer» (o «de anteayer», «del 20 de diciembre», o sin fecha = la última) →
+  pregunta antes de tocar nada. Con «sí» guarda una copia de cómo están ahora, restaura, y Fénix se reinicia. Las
+  notas que sobran van a la papelera, no se borran.
+- «Fénix, deshaz la recuperación» → pregunta y vuelve a como estaba antes de la última recuperación.
+
+Las copias de «cómo estaba antes de recuperar» se llaman `Fénix-antes-de-recuperar-*.zip`; se guardan las 3 más
+nuevas en cada carpeta.
+
 ## Escritorio con Claude
 
 Como el navegador con Claude, pero en tu escritorio de verdad: Claude ve tu pantalla y mueve el ratón y el teclado de

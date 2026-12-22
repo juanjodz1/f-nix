@@ -2,6 +2,7 @@ package com.fenixasistente.pc.ajustes
 
 import com.fenixasistente.app.activacion.Sensibilidad
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,5 +77,22 @@ class AjustesPcTest {
         assertEquals("/home/juan/Notas Fénix", cargar(f).carpetaObsidian)
         assertEquals(File("/home/juan/Notas Fénix"), carpetaVault(a, casa))
         assertEquals(File(casa, "mi vault"), carpetaVault(AjustesPc(carpetaObsidian = "~/mi vault"), casa))
+    }
+
+    @Test fun carpetaRespaldoVaciaEsNull() {
+        val casa = File("/home/juan")
+        assertNull(carpetaRespaldo(AjustesPc(), casa))
+        assertNull(carpetaRespaldo(AjustesPc(carpetaRespaldo = "   "), casa))
+        assertEquals(casa, carpetaRespaldo(AjustesPc(carpetaRespaldo = "~"), casa))
+        assertEquals(File(casa, "copias"), carpetaRespaldo(AjustesPc(carpetaRespaldo = "~/copias"), casa))
+        assertEquals(File("/run/media/juan/USB/Fénix"), carpetaRespaldo(AjustesPc(carpetaRespaldo = " /run/media/juan/USB/Fénix "), casa))
+    }
+
+    @Test fun ajustesGuardanCarpetaRespaldo() {
+        val f = File(tmp.root, "ajustes.json")
+        f.writeText("{\"nombre\":\"Juan\"}")
+        assertEquals("", cargar(f).carpetaRespaldo)
+        guardar(f, AjustesPc(carpetaRespaldo = "/run/media/juan/USB/Fénix"))
+        assertEquals("/run/media/juan/USB/Fénix", cargar(f).carpetaRespaldo)
     }
 }

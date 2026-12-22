@@ -77,6 +77,10 @@ import com.fenixasistente.pc.datos.AlmacenJson
 import com.fenixasistente.pc.datos.VaultObsidian
 import com.fenixasistente.pc.datos.migrarAObsidian
 import com.fenixasistente.pc.ajustes.carpetaVault
+import com.fenixasistente.pc.ajustes.carpetaRespaldo
+import com.fenixasistente.pc.respaldo.Fuentes
+import com.fenixasistente.pc.respaldo.HerramientaRespaldo
+import com.fenixasistente.pc.respaldo.Respaldador
 import kotlinx.coroutines.runBlocking
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
 import com.fenixasistente.pc.correo.CarteroSmtp
@@ -134,6 +138,8 @@ import com.fenixasistente.pc.ventanas.posicionGlobo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -277,11 +283,19 @@ fun main() {
         // «Deshaz la última mejora» pide el reinicio mientras Fénix aún contesta: se espera a que termine de hablar.
         reiniciar = { alcance.launch { esperarLibre(libreParaMejora); pedirReinicio.value = true } },
     )
+    // Copia diaria de los recuerdos (USB elegida en Ajustes o, si no está, la PC).
+    val respaldador = Respaldador(
+        { Fuentes(carpetaVault(ajustes.value, casa), archivoDatos, archivoAjustes) },
+        { carpetaRespaldo(ajustes.value, casa) },
+        File(Rutas.datos, "respaldos"), idioma, PapeleraGio(comandos),
+    )
     val herramientas = listOf(
         // «Llegué a casa»: va la primera para que la respuesta a «¿A qué jugamos?» no caiga en otra herramienta.
         HerramientaLlegada(comandos, { leerApps(carpetasDeApps()) }, { leerJuegosSteam(carpetasSteam()) }, { ajustes.value.nombre }, idioma),
         // «Mejórate: …», «deshaz la última mejora», «para la mejora».
         HerramientaMejora(mejorador, idioma),
+        // «Haz una copia de mis recuerdos», «recupera mis recuerdos de ayer», «deshaz la recuperación».
+        HerramientaRespaldo(respaldador, idioma, reiniciar = { alcance.launch { esperarLibre(libreParaMejora); pedirReinicio.value = true } }),
         // Luego: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
         HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
             AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
@@ -364,6 +378,13 @@ fun main() {
     alcance.launch { programador.rearmarAlIniciar() }
     // Limpia restos de una mejora a medias y dice el aviso pendiente («Instalé la mejora: …»).
     alcance.launch { mejorador.alArrancar()?.let(conversador::anunciar) }
+    // La copia del día: al abrir y luego cada hora (por si cambia el día o vuelve la USB).
+    alcance.launch {
+        while (isActive) {
+            runCatching { respaldador.siToca() }.getOrNull()?.let(conversador::anunciar)
+            delay(60 * 60 * 1000L)
+        }
+    }
     // «Fénix, despierta»: pitido y a escuchar (el globo no se abre: solo con la bolita).
     val carpetaVosk = ModeloVosk.carpetaModelo(Rutas.vosk)
     if (estadoVoz.frase && carpetaVosk != null) {
