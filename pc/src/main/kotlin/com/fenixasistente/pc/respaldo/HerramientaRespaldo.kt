@@ -276,20 +276,24 @@ class HerramientaRespaldo(
                 restaurar()
                 hecho()
             } catch (e: RecuperacionFallida) {
-                respaldador.fraseFalloRecuperar()
+                conReinicio(respaldador.fraseFalloRecuperar())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
                 System.err.println("Respaldo: $e")
-                respaldador.fraseSinCambios()
+                conReinicio(respaldador.fraseSinCambios())
             } catch (e: RuntimeException) {
                 System.err.println("Respaldo: $e")
-                respaldador.fraseSinCambios()
+                conReinicio(respaldador.fraseSinCambios())
             }
             // Fuera del try de arriba: que falle el reinicio no cambia lo que pasó con los recuerdos.
             runCatching { reiniciar() }.onFailure { System.err.println("Respaldo: no pude reiniciar: $it") }
             frase
         }
+
+    /** Tras un fallo Fénix se reinicia igual: que no parezca que se cerró solo. */
+    private fun conReinicio(frase: String) =
+        frase + " " + idioma.t("Me reinicio.", "Mi riavvio.", "Je redémarre.", "I'm restarting.")
 
     /** La fecha que da el modelo: AAAA-MM-DD o, en cualquiera de los idiomas, como en el atajo. */
     private fun leerFecha(t: String): LocalDate? {

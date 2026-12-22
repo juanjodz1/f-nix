@@ -171,7 +171,7 @@ class HerramientaRespaldoTest {
             override suspend fun mandar(f: File) = false
         }
         val a = accion(ejecutar(herramienta(respaldador(rota)), "recuperar"))
-        assertEquals("No pude recuperar tus recuerdos; tu copia de antes está guardada.", si(a))
+        assertEquals("No pude recuperar tus recuerdos; tu copia de antes está guardada. Me reinicio.", si(a))
         assertEquals(1, reinicios)
     }
 
@@ -179,7 +179,7 @@ class HerramientaRespaldoTest {
         copiaDel(20, "día 20")
         val a = accion(ejecutar(herramienta(), "recuperar"))
         File(usb, nombreCopia(LocalDate.of(2026, 12, 20))).delete()
-        assertEquals("No pude recuperar tus recuerdos; no cambié nada.", si(a))
+        assertEquals("No pude recuperar tus recuerdos; no cambié nada. Me reinicio.", si(a))
         assertEquals("hoy", nota.readText())
         // Fénix ya dejó de guardar: reinicia aunque no se haya tocado nada.
         assertEquals(1, reinicios)
