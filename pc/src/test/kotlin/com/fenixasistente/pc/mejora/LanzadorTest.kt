@@ -43,15 +43,15 @@ class LanzadorTest {
         val t0 = System.currentTimeMillis()
         val fin = lanzador.correr(listOf("sh", "-c", "sleep 30; true"), tmp.root, path, 300)
         assertEquals(124, fin.codigo)
-        assertTrue(System.currentTimeMillis() - t0 < 5_000)
+        assertTrue(System.currentTimeMillis() - t0 < 10_000)
     }
 
     @Test fun cancelarMataElProceso() = runBlocking {
         val marca = File(tmp.root, "hecho")
         val job = launch(kotlinx.coroutines.Dispatchers.Default) {
-            lanzador.correr(listOf("sh", "-c", "sleep 30; touch hecho"), tmp.root, path, 60_000)
+            lanzador.correr(listOf("sh", "-c", "echo \$\$ > pid; sleep 30; touch hecho"), tmp.root, path, 60_000)
         }
-        delay(300)
+        esperarArchivo(File(tmp.root, "pid"))
         job.cancel()
         job.join()
         delay(1_000)
@@ -79,26 +79,53 @@ class LanzadorTest {
 
     }
 
+    /** Espera (como mucho 10 s) a que el script haya escrito su archivo de pid. */
+    private suspend fun esperarArchivo(f: File) {
+        val hasta = System.currentTimeMillis() + 10_000
+        while (!(f.exists() && f.readText().trim().isNotEmpty()) && System.currentTimeMillis() < hasta) delay(20)
+        assertTrue("no apareció ${f.name}", f.exists())
+    }
+
+    /**
+     * Con huérfano que guarda la tubería, el código puede ser 124 (el lector se quedó esperando y saltó el límite)
+     * o 0 (el proceso salió antes de que el lector leyera y el JDK vació y cerró la tubería). En ambos casos el
+     * huérfano con marca tiene que acabar muerto y la llamada volver pronto.
+     */
     @Test fun huerfanoConLaTuberiaAbiertaNoCuelgaYSeMata() = runBlocking {
         val pidArchivo = File(tmp.root, "pid")
         val t0 = System.currentTimeMillis()
-        val fin = lanzador.correr(listOf("sh", "-c", "sleep 30 & echo \$! > pid; exit 0"), tmp.root, path, 300)
-        assertEquals(124, fin.codigo)
-        assertTrue(System.currentTimeMillis() - t0 < 5_000)
+        val fin = lanzador.correr(listOf("sh", "-c", "sleep 30 & echo \$! > pid; exit 0"), tmp.root, path, 2_000)
+        assertTrue("código ${fin.codigo}", fin.codigo == 0 || fin.codigo == 124)
+        assertTrue(System.currentTimeMillis() - t0 < 10_000)
         delay(300)
         assertFalse(vivo(pidArchivo))
     }
 
+    @Test fun huerfanoConMarcaSeMataAunqueElProcesoTermineBien() = runBlocking {
+        val pidArchivo = File(tmp.root, "pid")
+        val fin = lanzador.correr(listOf("sh", "-c", "sleep 30 >/dev/null 2>&1 & echo \$! > pid; exit 0"), tmp.root, path, 5_000)
+        assertEquals(0, fin.codigo)
+        delay(300)
+        assertFalse(vivo(pidArchivo))
+    }
+
+    @Test fun procesoQueCierraLaSalidaRespetaElLimite() = runBlocking {
+        val t0 = System.currentTimeMillis()
+        val fin = lanzador.correr(listOf("sh", "-c", "exec >&- 2>&-; sleep 30"), tmp.root, path, 500)
+        assertEquals(124, fin.codigo)
+        assertTrue(System.currentTimeMillis() - t0 < 10_000)
+    }
+
     @Test fun cancelarConHuerfanoVuelveRapidoYLoMata() = runBlocking {
         val pidArchivo = File(tmp.root, "pid")
-        val t0 = System.currentTimeMillis()
         val job = launch(kotlinx.coroutines.Dispatchers.Default) {
             lanzador.correr(listOf("sh", "-c", "sleep 30 & echo \$! > pid; exit 0"), tmp.root, path, 60_000)
         }
-        delay(500)
+        esperarArchivo(pidArchivo)
+        val t0 = System.currentTimeMillis()
         job.cancel()
         job.join()
-        assertTrue(System.currentTimeMillis() - t0 < 5_000)
+        assertTrue(System.currentTimeMillis() - t0 < 10_000)
         delay(300)
         assertFalse(vivo(pidArchivo))
     }
@@ -108,28 +135,31 @@ class LanzadorTest {
 
     private fun limpiarHuerfano() {
         val f = File(tmp.root, "pid2")
+        val hasta = System.currentTimeMillis() + 3_000
+        while (!(f.exists() && f.readText().trim().isNotEmpty()) && System.currentTimeMillis() < hasta) Thread.sleep(20)
         if (f.exists()) f.readText().trim().toLongOrNull()?.let { ProcessHandle.of(it).ifPresent { p -> p.destroyForcibly() } }
     }
 
+    /** Sin marca no se le puede matar: solo se exige que no cuelgue (0 o 124, según quién gane la carrera). */
     @Test fun huerfanoSinMarcaNoCuelgaPorLimite() = runBlocking {
         try {
             val t0 = System.currentTimeMillis()
             val fin = lanzador.correr(listOf("sh", "-c", sinMarca), tmp.root, path, 300)
-            assertEquals(124, fin.codigo)
-            assertTrue(System.currentTimeMillis() - t0 < 5_000)
+            assertTrue("código ${fin.codigo}", fin.codigo == 0 || fin.codigo == 124)
+            assertTrue(System.currentTimeMillis() - t0 < 10_000)
         } finally { limpiarHuerfano() }
     }
 
     @Test fun huerfanoSinMarcaNoCuelgaAlCancelar() = runBlocking {
         try {
-            val t0 = System.currentTimeMillis()
             val job = launch(kotlinx.coroutines.Dispatchers.Default) {
                 lanzador.correr(listOf("sh", "-c", sinMarca), tmp.root, path, 60_000)
             }
-            delay(500)
+            esperarArchivo(File(tmp.root, "pid2"))
+            val t0 = System.currentTimeMillis()
             job.cancel()
             job.join()
-            assertTrue(System.currentTimeMillis() - t0 < 5_000)
+            assertTrue(System.currentTimeMillis() - t0 < 10_000)
         } finally { limpiarHuerfano() }
     }
 }

@@ -4,11 +4,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Resultado de un proceso: código de salida (124 = se pasó del límite, 127 = no existe el programa). */
@@ -68,7 +70,12 @@ class LanzadorReal : Lanzador {
             val codigo = try {
                 withTimeoutOrNull(limiteMs) {
                     lectorFin.await()
-                    withContext(Dispatchers.IO) { proceso.waitFor() }
+                    // waitFor() a secas no se puede interrumpir: un proceso que cerró su salida y sigue vivo
+                    // ignoraría el límite y la cancelación. Se espera a trozos de 100 ms.
+                    withContext(Dispatchers.IO) {
+                        while (!proceso.waitFor(100, TimeUnit.MILLISECONDS)) ensureActive()
+                        proceso.exitValue()
+                    }
                 }
             } catch (e: CancellationException) {
                 matar(proceso, marca)
@@ -82,6 +89,9 @@ class LanzadorReal : Lanzador {
             return Fin(codigo ?: 124, salida)
         } finally {
             if (!terminado || proceso.isAlive) matar(proceso, marca)
+            // Siempre: si el proceso salió antes de que el lector leyera, el JDK vacía y cierra la tubería y el
+            // lector ve el final aunque un huérfano con marca siga vivo (y quizá con la tubería abierta).
+            huerfanos(marca).forEach { it.destroyForcibly() }
         }
     }
 
