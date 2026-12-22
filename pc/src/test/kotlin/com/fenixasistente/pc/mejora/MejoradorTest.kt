@@ -440,6 +440,48 @@ class MejoradorTest {
         assertTrue(File(datos, "mejoras/ultima").exists())
     }
 
+    @Test fun deshacerMientrasTrabajaNoHaceNada() {
+        val m = mejorador()
+        m.empezar("pon luces")
+        esperar(m)
+        val instalada = head()
+        val m2 = mejorador(guion = "sleep 5; $guionBueno")
+        m2.empezar("pon más luces")
+        assertTrue(m2.trabajando)
+        assertEquals("Espera a que termine la mejora que estoy haciendo.", runBlocking { m2.deshacer() })
+        assertEquals(instalada, head())
+        assertEquals(instalada, git(origen, "rev-parse", "main"))
+        assertTrue(File(datos, "mejoras/ultima").exists())
+        assertEquals(1, reinicios.get())
+        assertTrue(m2.trabajando)
+        m2.parar()
+        esperar(m2)
+    }
+
+    @Test fun sinRamaNoSeInstala() {
+        git(repo, "checkout", "-q", "--detach")
+        val m = mejorador()
+        m.empezar("pon luces")
+        esperar(m)
+        assertEquals(listOf("La carpeta de Fénix no está en ninguna rama; no instalé la mejora."), avisos)
+        assertEquals(base, head())
+        assertEquals(0, reinicios.get())
+        assertFalse(File(datos, "mejoras/ultima").exists())
+        sinRestos()
+    }
+
+    @Test fun falloTrasElMergeNoDiceQueNoInstalo() {
+        aviso.mkdirs() // aviso.txt es una carpeta: no se puede escribir el aviso
+        val m = mejorador()
+        m.empezar("pon luces")
+        esperar(m)
+        assertEquals("luces", git(repo, "log", "-1", "--format=%s"))
+        assertEquals(listOf("Instalé la mejora, pero algo falló al terminar."), avisos)
+        assertEquals(1, reinicios.get())
+        assertEquals(head(), git(origen, "rev-parse", "main"))
+        sinRestos()
+    }
+
     @Test fun limpiaRestosAlArrancar() {
         val mejoras = File(datos, "mejoras").apply { mkdirs() }
         git(repo, "worktree", "add", "-q", File(mejoras, "20261220-120000").path, "-b", "mejora/20261220-120000", "HEAD")

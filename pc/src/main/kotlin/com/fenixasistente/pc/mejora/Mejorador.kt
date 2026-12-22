@@ -94,6 +94,9 @@ class Mejorador(
 
     /** Deshace la última mejora instalada (revert + push + reinicio). Devuelve la frase si no hay reinicio. */
     suspend fun deshacer(): String? = candadoRepo.withLock {
+        // Revertir, subir y reiniciar con una mejora en marcha la mataría sin avisar.
+        if (trabajando) return t("Espera a que termine la mejora que estoy haciendo.", "Aspetta che finisca il miglioramento che sto facendo.",
+            "Attends que j'aie fini l'amélioration en cours.", "Wait until I finish the upgrade I'm working on.")
         val lineas = ultima.takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }
         if (lineas == null || lineas.size < 2) return t("No hay ninguna mejora que deshacer.", "Non c'è nessun miglioramento da annullare.",
             "Il n'y a aucune amélioration à annuler.", "There's no upgrade to undo.")
@@ -179,6 +182,10 @@ class Mejorador(
         carpeta.mkdirs()
         val base = git("rev-parse", "HEAD") ?: return algoFallo()
         val ramaRepo = git("rev-parse", "--abbrev-ref", "HEAD") ?: return algoFallo()
+        if (ramaRepo == "HEAD") return t("La carpeta de Fénix no está en ninguna rama; no instalé la mejora.",
+            "La cartella di Fénix non è su nessun ramo; non ho installato il miglioramento.",
+            "Le dossier de Fénix n'est sur aucune branche ; je n'ai pas installé l'amélioration.",
+            "Fénix's folder isn't on any branch; I didn't install the upgrade.")
         // La copia es un clon con su propio .git: la caja de Claude nunca ve el .git del repo de Fénix
         // (objetos de reemplazo, objetos sueltos reescritos o un info/exclude no pueden llegar a él).
         git("clone", "--no-hardlinks", "--no-checkout", "-q", repo.path, copia.path) ?: return algoFallo()
@@ -270,12 +277,17 @@ class Mejorador(
                 if (previa != null) ultima.writeText(previa) else ultima.delete()
                 return cambio
             }
-            val subida = subir(ramaRepo)
-            aviso.writeText(t("Instalé la mejora: $resumen Pasaron $total pruebas. Si no te gusta, di «deshaz la última mejora».",
+            // Ya está instalada: nada de aquí en adelante puede acabar en «no instalé…».
+            val subida = runCatching { subir(ramaRepo) }.getOrDefault(false)
+            val escrito = runCatching { aviso.writeText(t("Instalé la mejora: $resumen Pasaron $total pruebas. Si no te gusta, di «deshaz la última mejora».",
                 "Ho installato il miglioramento: $resumen Sono passati $total test. Se non ti piace, di' «annulla l'ultimo miglioramento».",
                 "J'ai installé l'amélioration : $resumen $total tests ont réussi. Si elle ne te plaît pas, dis « annule la dernière amélioration ».",
                 "I installed the upgrade: $resumen $total tests passed. If you don't like it, say \"undo the last upgrade\".") +
-                if (subida) "" else noSubi())
+                if (subida) "" else noSubi()) }.isSuccess
+            if (!escrito) anunciar(t("Instalé la mejora, pero algo falló al terminar.",
+                "Ho installato il miglioramento, ma qualcosa è andato storto alla fine.",
+                "J'ai installé l'amélioration, mais quelque chose a échoué à la fin.",
+                "I installed the upgrade, but something went wrong at the end."))
         }
         return null
     }
