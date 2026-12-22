@@ -11,7 +11,9 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 class RespaldoTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -94,20 +96,33 @@ class RespaldoTest {
         assertEquals("nota a", contenido(zip)["vault/Notas/a.md"])
     }
 
-    // Sin permisos (las pruebas corren como root): el fallo se provoca poniendo un directorio
-    // donde se espera datos.json, así leerlo revienta a mitad del zip, con el vault ya escrito.
+    // Sin permisos (las pruebas corren como root): el fallo se provoca con /proc/self/mem, un archivo
+    // normal que da error al leerlo, así el zip revienta con el vault ya escrito.
     @Test fun falloDejaLaCopiaBuenaIntacta() {
         val f = fuentes()
         val usb = tmp.newFolder("usb")
         val buena = hacerCopia(f, usb, hoy)
         val antes = buena.readBytes()
-        f.datos.delete()
-        f.datos.mkdir()
 
-        assertThrows(Exception::class.java) { hacerCopia(f, usb, hoy) }
+        assertThrows(Exception::class.java) { hacerCopia(f.copy(datos = File("/proc/self/mem")), usb, hoy) }
 
         assertArrayEquals(antes, buena.readBytes())
         assertEquals(listOf("Fénix-2026-12-22.zip"), usb.list()!!.toList())
+    }
+
+    @Test fun datosYAjustesQueSonEnlacesNoEntran() {
+        val f = fuentes()
+        val secreto = archivo(tmp.root, "fuera/clave.txt", "clave")
+        f.datos.delete()
+        f.ajustes.delete()
+        Files.createSymbolicLink(f.datos.toPath(), secreto.toPath())
+        Files.createSymbolicLink(f.ajustes.toPath(), secreto.toPath())
+
+        val dentro = contenido(hacerCopia(f, tmp.newFolder("usb"), hoy))
+
+        assertFalse("datos.json" in dentro)
+        assertFalse("ajustes.json" in dentro)
+        assertTrue(dentro.values.none { it == "clave" })
     }
 
     @Test fun sinVaultNoHaceUnaCopiaVaciaQueTapeLaBuena() {
@@ -166,19 +181,38 @@ class RespaldoTest {
         assertEquals((diarias + semanales + "otro.txt").sorted(), usb.list()!!.sorted())
     }
 
+    private fun zipCon(carpeta: File, nombre: String, texto: String): File = File(carpeta, nombre).also {
+        ZipOutputStream(it.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("vault/a.md"))
+            z.write(texto.toByteArray())
+            z.closeEntry()
+        }
+    }
+
     @Test fun sincronizarCopiaSoloLasQueFaltan() {
         val a = tmp.newFolder("a")
         val b = tmp.newFolder("b")
         val nombres = (0L until 3L).map { nombreCopia(hoy.minusDays(it)) }
-        nombres.forEach { archivo(a, it, "de a: $it") }
+        nombres.forEach { zipCon(a, it, "de a: $it") }
         archivo(b, nombres[1], "ya estaba")
 
         assertEquals(2, sincronizar(a, b))
 
         assertEquals(nombres.sorted(), b.list()!!.sorted())
-        assertEquals("de a: ${nombres[0]}", File(b, nombres[0]).readText())
+        assertEquals("de a: ${nombres[0]}", contenido(File(b, nombres[0]))["vault/a.md"])
         assertEquals("ya estaba", File(b, nombres[1]).readText())
         assertEquals(0, sincronizar(a, b))
+    }
+
+    @Test fun sincronizarSaltaLaCopiaRotaYSigue() {
+        val a = tmp.newFolder("a")
+        val b = tmp.newFolder("b")
+        archivo(a, nombreCopia(hoy), "esto no es un zip")
+        zipCon(a, nombreCopia(hoy.minusDays(1)), "buena")
+
+        assertEquals(1, sincronizar(a, b))
+
+        assertEquals(listOf(nombreCopia(hoy.minusDays(1))), b.list()!!.toList())
     }
 
     @Test fun sincronizarNoCreaElDestino() {

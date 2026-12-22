@@ -29,6 +29,8 @@ data class Copia(val fecha: LocalDate, val archivo: File)
 private val NOMBRE_COPIA = Regex("""Fénix-(\d{4}-\d{2}-\d{2})\.zip""")
 private const val DIARIAS = 7
 private const val SEMANALES = 4
+/** La carpeta temporal de [restaurar], junto al vault. */
+internal const val PREFIJO_RESTAURAR = ".fenix-restaurar-"
 
 fun nombreCopia(fecha: LocalDate): String = "Fénix-$fecha.zip"
 
@@ -48,8 +50,10 @@ fun hacerCopia(fuentes: Fuentes, carpeta: File, fecha: LocalDate): File {
                 rutas.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }
                     .forEach { zip.meter("vault/" + vault.relativize(it).joinToString("/"), it) }
             }
-            if (fuentes.datos.exists()) zip.meter("datos.json", fuentes.datos.toPath())
-            if (fuentes.ajustes.exists()) zip.meter("ajustes.json", fuentes.ajustes.toPath())
+            listOf("datos.json" to fuentes.datos, "ajustes.json" to fuentes.ajustes)
+                .map { (nombre, archivo) -> nombre to archivo.toPath() }
+                .filter { (_, ruta) -> Files.isRegularFile(ruta, NOFOLLOW_LINKS) }
+                .forEach { (nombre, ruta) -> zip.meter(nombre, ruta) }
         }
         comprobar(temporal.toFile())
     }
@@ -85,15 +89,25 @@ fun podar(carpeta: File, hoy: LocalDate) {
         .forEach { it.delete() }
 }
 
-/** Pasa a [hacia] (que nunca se crea) las copias de [desde] que le falten; devuelve cuántas. */
+/**
+ * Pasa a [hacia] (que nunca se crea) las copias de [desde] que le falten; devuelve cuántas pasó. Una
+ * copia rota o que no se puede escribir se salta, y se sigue con las demás.
+ */
 fun sincronizar(desde: File, hacia: File): Int {
     val faltan = copiasEn(desde).map { it.archivo }.filterNot { File(hacia, it.name).exists() }
-    faltan.forEach { origen ->
-        escribirYRenombrar(File(hacia, origen.name)) { temporal ->
-            Files.copy(origen.toPath(), temporal, REPLACE_EXISTING)
+    if (faltan.isNotEmpty() && !hacia.isDirectory) throw IOException("No existe la carpeta de respaldo: $hacia")
+    return faltan.count { origen ->
+        try {
+            escribirYRenombrar(File(hacia, origen.name)) { temporal ->
+                Files.copy(origen.toPath(), temporal, REPLACE_EXISTING)
+                comprobar(temporal.toFile())
+            }
+            true
+        } catch (e: IOException) {
+            System.err.println("Respaldo: no se pudo pasar ${origen.name}: $e")
+            false
         }
     }
-    return faltan.size
 }
 
 /** Una carpeta que ya existe y se puede escribir. Nunca crea nada: la USB puede no estar montada. */
@@ -112,7 +126,7 @@ suspend fun restaurar(zip: File, destino: Fuentes, papelera: PapeleraSistema) {
         Files.createDirectories(destino.vault.toPath())
         val vault = destino.vault.toPath().toRealPath()
         // Hermana del vault: en el mismo disco, así cada archivo entra con un renombrado.
-        val temporal = Files.createTempDirectory(vault.parent, ".fenix-restaurar-")
+        val temporal = Files.createTempDirectory(vault.parent, PREFIJO_RESTAURAR)
         try {
             entradas.forEach { extraer(z, it, temporal.resolve(it.name)) }
             val nombres = entradas.map { it.name }
