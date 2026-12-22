@@ -1,9 +1,11 @@
 package com.fenixasistente.pc.respaldo
 
+import com.fenixasistente.pc.archivos.PapeleraSistema
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.channels.FileChannel
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -13,6 +15,8 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import java.util.zip.CRC32
+import java.util.zip.CheckedInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -94,6 +98,97 @@ fun sincronizar(desde: File, hacia: File): Int {
 
 /** Una carpeta que ya existe y se puede escribir. Nunca crea nada: la USB puede no estar montada. */
 fun carpetaUsable(c: File?): Boolean = c != null && c.isDirectory && Files.isWritable(c.toPath())
+
+/**
+ * Deja el vault, los recordatorios y los ajustes como estaban en [zip]. Si alguna entrada no es de
+ * una copia de Fénix, lanza [IllegalArgumentException] sin tocar nada. Todo se extrae y comprueba
+ * aparte antes de tocar lo actual, y lo que sobra del vault va a la [papelera], no se borra.
+ */
+suspend fun restaurar(zip: File, destino: Fuentes, papelera: PapeleraSistema) {
+    ZipFile(zip).use { z ->
+        val entradas = z.entries().toList()
+        entradas.forEach { require(esDeCopia(it.name)) { "Entrada no permitida en la copia: ${it.name}" } }
+
+        Files.createDirectories(destino.vault.toPath())
+        val vault = destino.vault.toPath().toRealPath()
+        // Hermana del vault: en el mismo disco, así cada archivo entra con un renombrado.
+        val temporal = Files.createTempDirectory(vault.parent, ".fenix-restaurar-")
+        try {
+            entradas.forEach { extraer(z, it, temporal.resolve(it.name)) }
+            val nombres = entradas.map { it.name }
+            val enLaCopia = nombres.filter { it.startsWith("vault/") }.map { it.removePrefix("vault/") }
+
+            // Primero lo que sobra: si la papelera falla, todavía no se ha escrito nada.
+            val sobran = Files.walk(vault).use { rutas ->
+                rutas.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }
+                    .filter { vault.relativize(it).joinToString("/") !in enLaCopia }
+                    .toList()
+            }
+            sobran.forEach { botar(it, papelera) }
+
+            enLaCopia.forEach { ruta ->
+                val final = prepararSitio(vault, ruta, papelera)
+                reemplazar(temporal.resolve("vault/$ruta"), final)
+            }
+            listOf("datos.json" to destino.datos, "ajustes.json" to destino.ajustes)
+                .filter { (nombre, _) -> nombre in nombres }
+                .forEach { (nombre, archivo) ->
+                    archivo.absoluteFile.parentFile.mkdirs()
+                    reemplazar(temporal.resolve(nombre), archivo.toPath())
+                }
+        } finally {
+            // Dentro solo hay archivos que extrajimos nosotros: no hay enlaces que seguir.
+            temporal.toFile().deleteRecursively()
+        }
+    }
+}
+
+/** `datos.json`, `ajustes.json` o `vault/<ruta>` sin partes vacías, `.` ni `..`. */
+private fun esDeCopia(nombre: String): Boolean {
+    if (nombre == "datos.json" || nombre == "ajustes.json") return true
+    val partes = nombre.split('/')
+    return partes.size > 1 && partes[0] == "vault" &&
+        partes.none { it == "" || it == "." || it == ".." || '\u0000' in it }
+}
+
+/** Saca una entrada a [destino] y comprueba que sale tal como se guardó. */
+private fun extraer(zip: ZipFile, entrada: ZipEntry, destino: Path) {
+    Files.createDirectories(destino.parent)
+    val crc = CRC32()
+    CheckedInputStream(zip.getInputStream(entrada), crc).use { Files.copy(it, destino) }
+    if (crc.value != entrada.crc) throw IOException("Copia dañada: ${entrada.name}")
+}
+
+/**
+ * Deja libre el sitio de [ruta] dentro del vault: un enlace por el camino (que llevaría la escritura
+ * fuera) o en el propio sitio, y una carpeta donde va un archivo, van a la papelera.
+ */
+private suspend fun prepararSitio(vault: Path, ruta: String, papelera: PapeleraSistema): Path {
+    val partes = ruta.split('/')
+    var actual = vault
+    partes.dropLast(1).forEach {
+        actual = actual.resolve(it)
+        if (Files.isSymbolicLink(actual)) botar(actual, papelera)
+        if (!Files.isDirectory(actual, NOFOLLOW_LINKS)) Files.createDirectory(actual)
+    }
+    val final = actual.resolve(partes.last())
+    if (Files.isSymbolicLink(final) || Files.isDirectory(final, NOFOLLOW_LINKS)) botar(final, papelera)
+    return final
+}
+
+private suspend fun botar(ruta: Path, papelera: PapeleraSistema) {
+    if (!papelera.mandar(ruta.toFile())) throw IOException("No se pudo mandar a la papelera: $ruta")
+}
+
+/** Pone [origen] en [destino]; si ahí hay un enlace, se reemplaza el enlace, no a donde apunta. */
+private fun reemplazar(origen: Path, destino: Path) {
+    try {
+        Files.move(origen, destino, ATOMIC_MOVE, REPLACE_EXISTING)
+    } catch (e: AtomicMoveNotSupportedException) {
+        // Los ajustes pueden estar en otro disco que las notas.
+        Files.move(origen, destino, REPLACE_EXISTING)
+    }
+}
 
 private fun escribirYRenombrar(destino: File, escribir: (Path) -> Unit) {
     val temporal = File(destino.path + ".tmp").toPath()
