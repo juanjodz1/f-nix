@@ -8,6 +8,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.io.File
 
 /** Reglas puras de la automejora: qué no se toca, qué parece un secreto y cómo leer a Claude. */
@@ -133,13 +135,25 @@ fun resultadoClaude(lineas: List<String>, codigo: Int, idioma: IdiomaActual = Id
     }
 }
 
-/** (total, fallidas) sumando los XML de JUnit en `<raiz>/{nucleo,pc}/build/test-results/test/`. */
+/** Un XML de resultados más grande que esto no es de JUnit: no se lee. */
+private const val MAX_XML_PRUEBAS = 20L * 1024 * 1024
+
+/**
+ * (total, fallidas) sumando los XML de JUnit en `<raiz>/{nucleo,pc}/build/test-results/test/`.
+ * Solo archivos normales (sin seguir enlaces): las pruebas de la mejora podrían dejar ahí un FIFO que colgaría
+ * la lectura o un enlace a otro archivo del host.
+ */
 fun contarPruebas(raiz: File): Pair<Int, Int> {
     var total = 0
     var fallidas = 0
     for (modulo in listOf("nucleo", "pc")) {
         val xmls = File(raiz, "$modulo/build/test-results/test").listFiles { f -> f.extension == "xml" } ?: continue
         for (xml in xmls) {
+            val ruta = xml.toPath()
+            val normal = runCatching {
+                Files.isRegularFile(ruta, LinkOption.NOFOLLOW_LINKS) && Files.size(ruta) <= MAX_XML_PRUEBAS
+            }.getOrDefault(false)
+            if (!normal) continue
             val cabecera = runCatching { xml.useLines { ls -> ls.firstOrNull { "<testsuite " in it } } }.getOrNull() ?: continue
             fun atributo(n: String) = Regex("""\b$n="(\d+)"""").find(cabecera)?.groupValues?.get(1)?.toInt() ?: 0
             total += atributo("tests")

@@ -154,4 +154,29 @@ class ReglasMejoraTest {
         assertEquals(8 to 2, contarPruebas(tmp.root))
         assertEquals(0 to 0, contarPruebas(File(tmp.root, "vacio")))
     }
+
+    @Test fun cuentaPruebasSoloConArchivosNormales() {
+        val d = File(tmp.root, "pc/build/test-results/test").apply { mkdirs() }
+        File(d, "TEST-a.xml").writeText("""<?xml version="1.0"?><testsuite name="a" tests="2" skipped="0" failures="0" errors="0"></testsuite>""")
+        // Un enlace a un XML de fuera, uno a /etc/passwd, un FIFO (abrirlo colgaría) y uno enorme.
+        val fuera = tmp.newFile("fuera.xml").apply {
+            writeText("""<?xml version="1.0"?><testsuite name="f" tests="50" skipped="0" failures="0" errors="0"></testsuite>""")
+        }
+        java.nio.file.Files.createSymbolicLink(File(d, "TEST-enlace.xml").toPath(), fuera.toPath())
+        java.nio.file.Files.createSymbolicLink(File(d, "TEST-passwd.xml").toPath(), File("/etc/passwd").toPath())
+        val fifo = File(d, "x.xml")
+        assertEquals(0, ProcessBuilder("mkfifo", fifo.path).start().waitFor())
+        java.io.RandomAccessFile(File(d, "TEST-enorme.xml"), "rw").use {
+            it.write("""<testsuite name="e" tests="70" failures="0" errors="0">""".toByteArray())
+            it.setLength(21L * 1024 * 1024)
+        }
+        var resultado: Pair<Int, Int>? = null
+        val hilo = Thread { resultado = contarPruebas(tmp.root) }.apply { isDaemon = true; start() }
+        hilo.join(5_000)
+        val colgado = hilo.isAlive
+        // Si se colgó en el FIFO, abrirlo para escribir lo suelta.
+        if (colgado) runCatching { java.io.FileOutputStream(fifo).close() }
+        assertFalse("contarPruebas se colgó", colgado)
+        assertEquals(2 to 0, resultado)
+    }
 }

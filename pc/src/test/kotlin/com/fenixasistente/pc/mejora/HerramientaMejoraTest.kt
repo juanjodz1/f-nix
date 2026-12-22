@@ -96,6 +96,24 @@ class HerramientaMejoraTest {
         assertEquals("mejorar", accion("agrégate un reloj"))
     }
 
+    @Test fun trasYoConHaceFaltaUnPedido() {
+        for (f in listOf("mejórate con el tiempo", "mejórate y descansa", "mejórate y cuídate", "mejórate con calma", "mejórate y ponte bien"))
+            assertNull(f, atajoMejora(f))
+        assertNull(atajoMejora("migliorati con calma", Idioma.IT))
+        assertNull(atajoMejora("migliorati e riposa", Idioma.IT))
+        assertNull(atajoMejora("améliore-toi avec le temps", Idioma.FR))
+        assertNull(atajoMejora("améliore-toi et repose-toi", Idioma.FR))
+        assertNull(atajoMejora("improve yourself with time", Idioma.EN))
+        assertNull(atajoMejora("improve yourself and rest", Idioma.EN))
+        assertEquals("mejorar", accion("mejórate y pon un reloj"))
+        assertEquals("mejorar", accion("mejórate con un botón de silencio"))
+        assertEquals("mejorar", accion("mejórate y la bolita que brille"))
+        assertEquals("mejorar", accion("upgrade yourself and add a clock", Idioma.EN))
+        assertEquals("mejorar", accion("improve yourself with a mute button", Idioma.EN))
+        assertEquals("mejorar", accion("migliorati con un pulsante", Idioma.IT))
+        assertEquals("mejorar", accion("améliore-toi avec un bouton", Idioma.FR))
+    }
+
     @Test fun ejecutarSinPedidoPreguntaYNoEmpieza() = runBlocking {
         val (h, m) = herramienta()
         val q = ResultadoHerramienta.Ok("¿Qué quieres que mejore?")

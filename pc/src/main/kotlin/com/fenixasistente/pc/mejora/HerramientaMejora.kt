@@ -29,6 +29,48 @@ private val PALABRA_DE_PEDIDO = mapOf(
     Idioma.FR to setOf("pour", "et", "avec", "ajoute", "mets", "fais", "enleve", "change", "cree", "que", "qu"),
     Idioma.EN to setOf("to", "and", "with", "add", "put", "make", "remove", "change", "create", "so"),
 )
+/** Enlaces tras los que hace falta un pedido de verdad («mejórate y pon…» sí; «mejórate y descansa» no). */
+private val Y = mapOf(Idioma.ES to "y", Idioma.IT to "e", Idioma.FR to "et", Idioma.EN to "and")
+private val CON = mapOf(Idioma.ES to "con", Idioma.IT to "con", Idioma.FR to "avec", Idioma.EN to "with")
+/** Verbos de pedido que pueden ir tras «y»/«con» (los de [PALABRA_DE_PEDIDO] sin los enlaces). */
+private val VERBO_DE_PEDIDO = mapOf(
+    Idioma.ES to setOf("anade", "agrega", "pon", "haz", "quita", "cambia", "crea", "que"),
+    Idioma.IT to setOf("aggiungi", "metti", "fai", "togli", "cambia", "crea", "che"),
+    Idioma.FR to setOf("ajoute", "mets", "fais", "enleve", "change", "cree", "que", "qu"),
+    Idioma.EN to setOf("add", "put", "make", "remove", "change", "create", "so"),
+)
+/** Verbos con pronombre («ponte», «añádete»): solo valen seguidos de artículo («ponte un reloj», no «ponte bien»). */
+private val VERBO_REFLEXIVO = mapOf(
+    Idioma.ES to setOf("ponte", "anadete", "agregate", "hazte"),
+    Idioma.IT to setOf("aggiungiti", "mettiti"),
+    Idioma.FR to emptySet(),
+    Idioma.EN to emptySet(),
+)
+private val ARTICULO = mapOf(
+    Idioma.ES to setOf("un", "una", "unos", "unas", "el", "la", "los", "las"),
+    Idioma.IT to setOf("un", "uno", "una", "il", "lo", "la", "l", "i", "gli", "le"),
+    Idioma.FR to setOf("un", "une", "des", "le", "la", "l", "les"),
+    Idioma.EN to setOf("a", "an", "the"),
+)
+/** Tras «con» solo artículo indeterminado: «con un botón» es un pedido, «con el tiempo» no. */
+private val ARTICULO_INDETERMINADO = mapOf(
+    Idioma.ES to setOf("un", "una", "unos", "unas"),
+    Idioma.IT to setOf("un", "uno", "una"),
+    Idioma.FR to setOf("un", "une", "des"),
+    Idioma.EN to setOf("a", "an"),
+)
+
+/** ¿Es pedido lo que sigue a «y»/«con» en [palabras] (la primera es el enlace)? Otras primeras palabras: sí. */
+private fun pedidoTrasEnlace(palabras: List<String>, idioma: Idioma): Boolean {
+    val siguiente = palabras.getOrNull(1) ?: return false
+    return when (palabras.first()) {
+        Y.getValue(idioma) -> siguiente in VERBO_DE_PEDIDO.getValue(idioma) || siguiente in ARTICULO.getValue(idioma) ||
+            (siguiente in VERBO_REFLEXIVO.getValue(idioma) && palabras.getOrNull(2) in ARTICULO.getValue(idioma))
+        CON.getValue(idioma) -> siguiente in ARTICULO_INDETERMINADO.getValue(idioma)
+        else -> true
+    }
+}
+
 /** Con objeto: «añádete un reloj», «añade a tu interfaz un reloj». */
 private val CON_OBJETO = mapOf(
     Idioma.ES to Regex("^(?:(?:anadete|agregate) (?:un|una|unos|unas|el|la|los|las|otro|otra|\\d+)|(?:anade|agrega|pon) (?:a|en) tu interfaz) .+$"),
@@ -44,7 +86,9 @@ private fun trasDisparador(orden: String, idioma: Idioma): TrasDisparador? {
     val s = simplificar(orden).replace(Regex("[^a-z0-9 :]"), " ").replace(Regex("\\s+"), " ").trim()
     val m = DISPARADOR.getValue(idioma).matchEntire(s) ?: return null
     val resto = m.groupValues[2].trim()
-    val valido = resto.isNotEmpty() && (m.groupValues[1].isNotEmpty() || resto.substringBefore(' ') in PALABRA_DE_PEDIDO.getValue(idioma))
+    val palabras = resto.split(' ')
+    val valido = resto.isNotEmpty() && (m.groupValues[1].isNotEmpty() ||
+        (palabras.first() in PALABRA_DE_PEDIDO.getValue(idioma) && pedidoTrasEnlace(palabras, idioma)))
     return TrasDisparador(resto, valido)
 }
 

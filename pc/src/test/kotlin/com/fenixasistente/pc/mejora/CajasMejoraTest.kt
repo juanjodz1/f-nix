@@ -79,7 +79,7 @@ class CajasMejoraTest {
         // ~/.claude con escritura, pero lo que podría ejecutar algo fuera de la caja, solo lectura.
         val claude = m.indexOf(Triple("--bind", "$home/.claude", "$home/.claude"))
         assertTrue(claude >= 0)
-        for (n in listOf("settings.json", "settings.local.json", "CLAUDE.md", "hooks", "commands", "agents", "skills", "plugins")) {
+        for (n in listOf("settings.json", "settings.local.json", "CLAUDE.md", "hooks", "commands", "agents", "skills", "plugins", "rules", "output-styles", "memory")) {
             assertTrue(n, m.indexOf(Triple("--ro-bind", "$home/.claude/$n", "$home/.claude/$n")) > claude)
             assertTrue(n, File(home, ".claude/$n").exists())
         }

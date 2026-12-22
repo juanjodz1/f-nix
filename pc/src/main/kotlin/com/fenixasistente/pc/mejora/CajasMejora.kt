@@ -44,7 +44,7 @@ internal class CajasMejora(
     ): List<String> {
         val claude = File(home, ".claude").apply { mkdirs() }
         val protegidosClaude = listOf("settings.json", "settings.local.json", "CLAUDE.md").map { File(claude, it) } +
-            listOf("hooks", "commands", "agents", "skills", "plugins").map { File(claude, it).apply { mkdirs() } }
+            listOf("hooks", "commands", "agents", "skills", "plugins", "rules", "output-styles", "memory").map { File(claude, it).apply { mkdirs() } }
         for (f in protegidosClaude) if (!f.exists()) f.writeText(if (f.name.endsWith(".json")) "{}" else "")
         val extra = mutableListOf<Montaje>()
         val real = File(home, ".claude.json")
