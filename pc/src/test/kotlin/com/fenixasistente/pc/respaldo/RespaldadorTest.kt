@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -17,6 +18,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.zip.ZipFile
 
 private const val SIN_USB = "La USB de respaldo no está conectada; guardé la copia de tus recuerdos en la PC."
@@ -28,6 +30,7 @@ class RespaldadorTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private var dia = LocalDate.of(2026, 12, 18)
+    private var hora = LocalTime.of(10, 0, 0)
     private var usb: File? = null
     private val idioma = IdiomaActual(Idioma.entries.toSet())
     private lateinit var fuentes: Fuentes
@@ -45,13 +48,15 @@ class RespaldadorTest {
     }
 
     private fun respaldador(papelera: PapeleraSistema = PapeleraFalsa(File(tmp.root, "papelera"))) =
-        Respaldador({ fuentes }, { usb }, planB, idioma, papelera) { dia }
+        Respaldador({ fuentes }, { usb }, planB, idioma, papelera, { dia }, { dia.atTime(hora) })
 
     private fun siToca(r: Respaldador) = runBlocking { r.siToca() }
     private fun copiarAhora(r: Respaldador) = runBlocking { r.copiarAhora() }
     private fun recuperar(r: Respaldador, c: Copia) = runBlocking { r.recuperar(c) }
 
     private fun nombres(carpeta: File) = carpeta.list().orEmpty().sorted()
+    private fun previa(fecha: Int, hhmmss: String) = "Fénix-antes-de-recuperar-2026-12-$fecha-$hhmmss.zip"
+    private fun previas(carpeta: File) = nombres(carpeta).filter { "antes-de-recuperar" in it }
     private fun zip(fecha: Int) = nombreCopia(LocalDate.of(2026, 12, fecha))
     private fun notaEn(zip: File) = ZipFile(zip).use { it.getInputStream(it.getEntry("vault/a.md")).readBytes().decodeToString() }
 
@@ -164,21 +169,38 @@ class RespaldadorTest {
     }
 
     @Test fun siFallaTodoLoDiceSinElMensajeDeLaExcepcionYUnaVezPorDia() {
-        fuentes.vault.deleteRecursively()
-        val r = respaldador()
+        // Files.walk envuelve sus errores en UncheckedIOException; cualquier RuntimeException igual.
+        val r = Respaldador(
+            { throw java.io.UncheckedIOException(java.io.IOException("roto")) }, { null }, planB, idioma,
+            PapeleraFalsa(File(tmp.root, "papelera")), { dia },
+        )
 
         assertEquals(FALLO, siToca(r))
         assertNull(siToca(r))
         assertEquals(FALLO, copiarAhora(r))
     }
 
-    @Test fun errorAlRecorrerElVaultNoSeEscapa() {
-        // Files.walk envuelve sus errores en UncheckedIOException; cualquier RuntimeException igual.
-        val r = Respaldador({ throw java.io.UncheckedIOException(java.io.IOException("roto")) }, { null }, planB, idioma,
-            PapeleraFalsa(File(tmp.root, "papelera"))) { dia }
+    @Test fun sinCarpetaDeNotasSiTocaCallaYCopiarAhoraLoExplica() {
+        usb = tmp.newFolder("usb")
+        fuentes.vault.deleteRecursively()
+        val r = respaldador()
 
-        assertEquals(FALLO, siToca(r))
-        assertEquals(FALLO, copiarAhora(r))
+        assertNull(siToca(r))
+        assertEquals("Todavía no tienes notas que copiar.", copiarAhora(r))
+
+        assertEquals(emptyList<String>(), nombres(usb!!))
+        assertFalse(planB.exists())
+    }
+
+    @Test fun unAvisoDeOtroDiaNoSeRecuerda() {
+        val r = respaldador()
+        siToca(r)
+        dia = dia.plusDays(1)
+        siToca(r)
+        dia = dia.minusDays(1)
+        planB.deleteRecursively()
+
+        assertEquals(SIN_USB, siToca(r))
     }
 
     @Test fun usbDentroDelVaultNoSeUsa() {
@@ -239,31 +261,77 @@ class RespaldadorTest {
         assertNull(para(10))
     }
 
-    @Test fun recuperarGuardaAntesElEstadoActual() {
+    @Test fun recuperarGuardaAntesElEstadoActualSinPisarLaCopiaDeHoy() {
         usb = tmp.newFolder("usb")
         val r = respaldador()
         dosCopias(r)
+        nota.writeText("buena de la mañana")
+        siToca(r)
+        nota.writeText("cambiada")
 
         recuperar(r, r.copiaPara(LocalDate.of(2026, 12, 18))!!)
 
         assertEquals("día 18", nota.readText())
-        assertEquals("hoy", notaEn(File(usb, zip(22))))
+        assertEquals("buena de la mañana", notaEn(File(usb, zip(22))))
+        assertEquals("cambiada", notaEn(File(usb, previa(22, "100000"))))
+        assertEquals(listOf(zip(22), zip(20), zip(18)), r.copias().map { it.archivo.name })
     }
 
-    // La copia previa se guarda como la de hoy: sin apartar antes la elegida, se restauraría lo de ahora.
-    @Test fun recuperarLaDeHoyRestauraLaElegidaYNoLaPrevia() {
+    @Test fun dosRecuperacionesDejanDosCopiasPreviasAunEnElMismoSegundo() {
         usb = tmp.newFolder("usb")
         val r = respaldador()
+        dosCopias(r)
+        val elegida = r.copiaPara(LocalDate.of(2026, 12, 18))!!
+
+        recuperar(r, elegida)
+        recuperar(r, elegida)
+
+        assertEquals(listOf(previa(22, "100000"), previa(22, "100001")), previas(usb!!))
+        assertEquals("hoy", notaEn(File(usb, previa(22, "100000"))))
+        assertEquals("día 18", notaEn(File(usb, previa(22, "100001"))))
+    }
+
+    @Test fun soloQuedanLasTresCopiasPreviasMasNuevas() {
+        usb = tmp.newFolder("usb")
+        val r = respaldador()
+        dosCopias(r)
+        val elegida = r.copiaPara(LocalDate.of(2026, 12, 18))!!
+
+        (11..15).forEach { hora = LocalTime.of(it, 0); recuperar(r, elegida) }
+
+        assertEquals(listOf("130000", "140000", "150000").map { previa(22, it) }, previas(usb!!))
+        assertTrue(File(usb, zip(18)).exists())
+    }
+
+    @Test fun sinUsbLaCopiaPreviaVaAlPlanB() {
+        val r = respaldador()
         siToca(r)
-        nota.writeText("estropeada")
+        nota.writeText("cambiada")
 
         recuperar(r, r.copiaPara(dia)!!)
 
         assertEquals("día 18", nota.readText())
-        assertEquals("estropeada", notaEn(File(usb, zip(18))))
+        assertEquals("cambiada", notaEn(File(planB, previa(18, "100000"))))
+        assertEquals("día 18", notaEn(File(planB, zip(18))))
     }
 
-    @Test fun recuperarConElVaultBorradoNoPisaLaCopiaDeHoy() {
+    @Test fun laElegidaSeApartaEnElPlanBYSeLimpia() {
+        usb = tmp.newFolder("usb")
+        val apartadas = mutableListOf<String>()
+        val r = respaldador(papelera = {
+            apartadas += nombres(planB).filter { n -> n.startsWith("fenix-recuperar-") }
+            it.delete()
+        })
+        siToca(r)
+        File(fuentes.vault, "sobra.md").writeText("x")
+
+        recuperar(r, r.copiaPara(dia)!!)
+
+        assertEquals(1, apartadas.size)
+        assertEquals(emptyList<String>(), nombres(planB))
+    }
+
+    @Test fun recuperarConElVaultBorradoNoHaceCopiaPrevia() {
         usb = tmp.newFolder("usb")
         val r = respaldador()
         siToca(r)
@@ -272,7 +340,7 @@ class RespaldadorTest {
         recuperar(r, r.copiaPara(dia)!!)
 
         assertEquals("día 18", nota.readText())
-        assertEquals("día 18", notaEn(File(usb, zip(18))))
+        assertEquals(listOf(zip(18)), nombres(usb!!))
     }
 
     @Test fun recuperarQueFallaDiceQueLaCopiaDeAntesEstaGuardada() {
@@ -283,24 +351,22 @@ class RespaldadorTest {
 
         assertThrows(RecuperacionFallida::class.java) { recuperar(r, r.copiaPara(LocalDate.of(2026, 12, 18))!!) }
 
-        assertEquals("hoy", notaEn(File(usb, zip(22))))
+        assertEquals("hoy", notaEn(File(usb, previa(22, "100000"))))
         assertEquals("No pude recuperar tus recuerdos; tu copia de antes está guardada.", r.fraseFalloRecuperar())
     }
 
     @Test fun sinCopiaPreviaNoSeRestaura() {
+        Assume.assumeTrue(File("/proc/self/mem").exists())
         usb = tmp.newFolder("usb")
         val r = respaldador()
         dosCopias(r)
         val elegida = r.copiaPara(LocalDate.of(2026, 12, 18))!!
-        // La USB ya no admite la copia y la carpeta del plan B no se puede crear.
-        File(usb, zip(22)).mkdir()
-        planB.parentFile.mkdirs()
-        planB.writeText("un archivo donde iría la carpeta")
+        // Un archivo que da error al leerlo: la copia previa no sale ni en la USB ni en la PC.
+        fuentes = fuentes.copy(datos = File("/proc/self/mem"))
 
         val fallo = assertThrows(java.io.IOException::class.java) { recuperar(r, elegida) }
 
         assertFalse(fallo is RecuperacionFallida)
-
         assertEquals("hoy", nota.readText())
         assertEquals("No pude recuperar tus recuerdos; no cambié nada.", r.fraseSinCambios())
     }

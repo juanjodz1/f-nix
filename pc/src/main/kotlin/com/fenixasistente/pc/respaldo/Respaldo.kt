@@ -38,10 +38,10 @@ fun nombreCopia(fecha: LocalDate): String = "Fénix-$fecha.zip"
  * Escribe la copia del día en [carpeta] (que nunca se crea) y la devuelve. Se escribe aparte y solo
  * se renombra cuando está entera y abre: si algo falla, la copia que ya había queda como estaba.
  */
-fun hacerCopia(fuentes: Fuentes, carpeta: File, fecha: LocalDate): File {
+fun hacerCopia(fuentes: Fuentes, carpeta: File, fecha: LocalDate, nombre: String = nombreCopia(fecha)): File {
     // Sin vault saldría una copia vacía que taparía la buena del mismo día.
     if (!fuentes.vault.isDirectory) throw IOException("No existe la carpeta de notas: ${fuentes.vault}")
-    val destino = File(carpeta, nombreCopia(fecha))
+    val destino = File(carpeta, nombre)
     escribirYRenombrar(destino) { temporal ->
         ZipOutputStream(Files.newOutputStream(temporal)).use { zip ->
             // La carpeta elegida puede ser un enlace; los enlaces de dentro no se siguen.
@@ -79,22 +79,34 @@ fun copiasEn(carpeta: File): List<Copia> =
 @Suppress("UNUSED_PARAMETER") // Lo que se guarda depende de las copias que hay, no del día.
 fun podar(carpeta: File, hoy: LocalDate) {
     val copias = copiasEn(carpeta)
-    val semanales = copias.drop(DIARIAS)
-        .distinctBy { it.fecha.with(DayOfWeek.MONDAY) }
-        .take(SEMANALES)
-    val guardadas = (copias.take(DIARIAS) + semanales).toSet()
+    val guardadas = fechasGuardadas(copias.map { it.fecha })
+        .let { fechas -> copias.filter { it.fecha in fechas } }.toSet()
     copias.filterNot { it in guardadas }.forEach { it.archivo.delete() }
     carpeta.listFiles().orEmpty()
         .filter { it.isFile && it.name.endsWith(".zip.tmp") }
         .forEach { it.delete() }
 }
 
+/** De [fechas] (de la más nueva a la más vieja, sin repetir), las que la retención conserva. */
+private fun fechasGuardadas(fechas: List<LocalDate>): Set<LocalDate> {
+    val semanales = fechas.drop(DIARIAS)
+        .distinctBy { it.with(DayOfWeek.MONDAY) }
+        .take(SEMANALES)
+    return (fechas.take(DIARIAS) + semanales).toSet()
+}
+
 /**
- * Pasa a [hacia] (que nunca se crea) las copias de [desde] que le falten; devuelve cuántas pasó. Una
- * copia rota o que no se puede escribir se salta, y se sigue con las demás.
+ * Pasa a [hacia] (que nunca se crea) las copias de [desde] que le falten y que [podar] no quitaría
+ * enseguida; devuelve cuántas pasó. Una copia rota o que no se puede escribir se salta, y se sigue
+ * con las demás.
  */
 fun sincronizar(desde: File, hacia: File): Int {
-    val faltan = copiasEn(desde).map { it.archivo }.filterNot { File(hacia, it.name).exists() }
+    val origen = copiasEn(desde)
+    val guardadas = fechasGuardadas(
+        (origen + copiasEn(hacia)).map { it.fecha }.distinct().sortedDescending(),
+    )
+    val faltan = origen.filter { it.fecha in guardadas }
+        .map { it.archivo }.filterNot { File(hacia, it.name).exists() }
     if (faltan.isNotEmpty() && !hacia.isDirectory) throw IOException("No existe la carpeta de respaldo: $hacia")
     return faltan.count { origen ->
         try {

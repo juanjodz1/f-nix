@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -99,6 +100,8 @@ class RespaldoTest {
     // Sin permisos (las pruebas corren como root): el fallo se provoca con /proc/self/mem, un archivo
     // normal que da error al leerlo, así el zip revienta con el vault ya escrito.
     @Test fun falloDejaLaCopiaBuenaIntacta() {
+        // Es cosa de Linux: donde no exista, esta forma de provocar el fallo no sirve.
+        Assume.assumeTrue(File("/proc/self/mem").exists())
         val f = fuentes()
         val usb = tmp.newFolder("usb")
         val buena = hacerCopia(f, usb, hoy)
@@ -213,6 +216,42 @@ class RespaldoTest {
         assertEquals(1, sincronizar(a, b))
 
         assertEquals(listOf(nombreCopia(hoy.minusDays(1))), b.list()!!.toList())
+    }
+
+    // Si pasara las que la poda va a quitar, cada día volvería a copiarlas en la USB para borrarlas.
+    @Test fun sincronizarNoPasaLoQueLaPodaQuitaria() {
+        val a = tmp.newFolder("a")
+        val b = tmp.newFolder("b")
+        (0L until 40L).forEach { zipCon(a, nombreCopia(hoy.minusDays(it)), "x") }
+
+        assertEquals(11, sincronizar(a, b))
+        podar(b, hoy)
+
+        assertEquals(11, b.list()!!.size)
+        assertEquals(0, sincronizar(a, b))
+    }
+
+    @Test fun sincronizarNoPasaUnaViejaQueElDestinoYaDescartaria() {
+        val a = tmp.newFolder("a")
+        val b = tmp.newFolder("b")
+        (0L until 7L).forEach { zipCon(b, nombreCopia(hoy.minusDays(it)), "x") }
+        (1L..4L).forEach { zipCon(b, nombreCopia(hoy.minusWeeks(it + 1)), "x") }
+        zipCon(a, nombreCopia(hoy.minusWeeks(30)), "vieja")
+
+        assertEquals(0, sincronizar(a, b))
+    }
+
+    @Test fun lasCopiasDeAntesDeRecuperarNiSeListanNiSePodan() {
+        val usb = tmp.newFolder("usb")
+        val antes = "Fénix-antes-de-recuperar-2020-01-01-101010.zip"
+        archivo(usb, antes, "x")
+        (0L until 40L).forEach { archivo(usb, nombreCopia(hoy.minusDays(it)), "x") }
+
+        assertTrue(copiasEn(usb).none { it.archivo.name == antes })
+        podar(usb, hoy)
+
+        assertTrue(File(usb, antes).exists())
+        assertEquals(12, usb.list()!!.size)
     }
 
     @Test fun sincronizarNoCreaElDestino() {

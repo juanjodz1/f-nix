@@ -13,9 +13,18 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 /** Falló la restauración; las copias de antes (incluida la de justo antes) siguen guardadas. */
 class RecuperacionFallida(causa: Throwable) : IOException(causa)
+
+private const val PREVIAS = 3
+private val NOMBRE_PREVIA = Regex("""Fénix-antes-de-recuperar-\d{4}-\d{2}-\d{2}-\d{6}\.zip""")
+private val MOMENTO = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss")
+
+/** No casa con el nombre de las copias diarias: ni se listan ni las toca [podar]. */
+private fun nombrePrevia(momento: LocalDateTime) = "Fénix-antes-de-recuperar-${momento.format(MOMENTO)}.zip"
 
 /**
  * Decide cuándo se copian los recuerdos, a dónde (la USB elegida o, si no está, la PC) y qué decirle
@@ -28,10 +37,9 @@ class Respaldador(
     private val idioma: IdiomaActual,
     private val papelera: PapeleraSistema,
     private val hoy: () -> LocalDate = { LocalDate.now() },
+    private val ahora: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
     private enum class Aviso { EN_PC, DENTRO, FALLO }
-
-    private class Hecho(val guardada: Boolean, val aviso: Aviso?)
 
     private val turno = Mutex()
     private val avisados = mutableSetOf<Pair<Aviso, LocalDate>>()
@@ -39,25 +47,35 @@ class Respaldador(
     /** Si hoy no hay copia (ni en la USB ni en el plan B), la hace. Devuelve la frase a anunciar o null. */
     suspend fun siToca(): String? = enArchivos {
         limpiarRestos()
+        // Sin carpeta de notas (recién instalado) no hay nada que copiar ni que contar.
+        if (faltanNotas()) return@enArchivos null
         val dia = hoy()
         val aviso = try {
             val destino = usbParaEscribir()
             // Una USB que vuelve recibe lo que quedó en la PC, aunque hoy ya no toque copiar.
             if (destino != null && copiasEn(destino).none { it.fecha == dia }) ponerAlDia(destino)
-            if (copias().any { it.fecha == dia }) null else copiar(dia, podar = true).aviso
+            if (copias().any { it.fecha == dia }) null else copiar(dia)
         } catch (e: Exception) {
             registrar(e)
             Aviso.FALLO
         }
         // Cada aviso, una vez al día: esto se llama cada hora.
-        aviso?.takeIf { avisados.add(it to dia) }?.let(::frase)
+        aviso?.takeIf { apuntar(it, dia) }?.let(::frase)
     }
 
     /** Copia ya, aunque hoy ya haya una (la reemplaza). Devuelve la frase para Juan. */
     suspend fun copiarAhora(): String = enArchivos {
+        if (faltanNotas()) {
+            return@enArchivos idioma.t(
+                "Todavía no tienes notas que copiar.",
+                "Non hai ancora note da copiare.",
+                "Tu n'as pas encore de notes à copier.",
+                "You don't have any notes to copy yet.",
+            )
+        }
         val dia = hoy()
-        val aviso = copiar(dia, podar = true).aviso
-        if (aviso != null) avisados.add(aviso to dia)
+        val aviso = copiar(dia)
+        if (aviso != null) apuntar(aviso, dia)
         aviso?.let(::frase) ?: idioma.t(
             "Listo, copié tus recuerdos en la USB.",
             "Fatto, ho copiato i tuoi ricordi sulla chiavetta USB.",
@@ -81,20 +99,19 @@ class Respaldador(
     fun copiaPara(fecha: LocalDate): Copia? = copias().firstOrNull { it.fecha <= fecha }
 
     /**
-     * Guarda una copia del estado actual y restaura [copia]. Si lanza [RecuperacionFallida], falló al
+     * Guarda aparte una copia del estado actual (sin pisar la diaria) y restaura [copia]. Si lanza [RecuperacionFallida], falló al
      * restaurar ([fraseFalloRecuperar]); cualquier otra [IOException] es de antes y no se tocó nada
      * ([fraseSinCambios]).
      */
     suspend fun recuperar(copia: Copia): Unit = enArchivos {
         limpiarRestos()
-        val apartada = Files.createTempFile("fenix-recuperar-", ".zip")
+        val apartada = archivoApartado()
         try {
-            // Apartada antes de la copia previa: si la elegida es la de hoy, la previa la reemplaza.
+            // Aparte: así restaurar no depende de que la USB siga puesta.
             Files.copy(copia.archivo.toPath(), apartada, REPLACE_EXISTING)
             val actual = fuentes()
-            // Sin notas no hay nada que guardar (es justo cuando más se necesita restaurar). Sin podar:
-            // que la copia previa no se lleve por delante la elegida.
-            if (actual.vault.isDirectory && !copiar(hoy(), podar = false).guardada) {
+            // Sin notas no hay nada que guardar (es justo cuando más se necesita restaurar).
+            if (actual.vault.isDirectory && !copiaPrevia()) {
                 throw IOException("No se pudo guardar la copia previa")
             }
             try {
@@ -137,6 +154,53 @@ class Respaldador(
     private fun dentroDelVault(carpeta: File): Boolean =
         carpeta.canonicalFile.toPath().startsWith(fuentes().vault.canonicalFile.toPath())
 
+    private fun faltanNotas(): Boolean = try {
+        !fuentes().vault.isDirectory
+    } catch (e: Exception) {
+        false // Que lo cuente la copia, que fallará.
+    }
+
+    /** true la primera vez de [dia]; solo se recuerdan los del día. */
+    private fun apuntar(aviso: Aviso, dia: LocalDate): Boolean {
+        avisados.removeAll { it.second != dia }
+        return avisados.add(aviso to dia)
+    }
+
+    /** Junto a las copias de la PC, no en /tmp: son las notas de Juan. */
+    private fun archivoApartado() = if (dentroDelVault(planB)) {
+        Files.createTempFile("fenix-recuperar-", ".zip.tmp")
+    } else {
+        planB.mkdirs()
+        Files.createTempFile(planB.toPath(), "fenix-recuperar-", ".zip.tmp")
+    }
+
+    /** La copia del estado actual antes de restaurar, donde iría la diaria. false si no se pudo. */
+    private fun copiaPrevia(): Boolean {
+        val destinos = listOfNotNull(usbParaEscribir(), planB.takeUnless(::dentroDelVault))
+        return destinos.any { carpeta ->
+            try {
+                if (carpeta == planB) planB.mkdirs()
+                var momento = ahora()
+                // Dos en el mismo segundo no se pisan.
+                while (File(carpeta, nombrePrevia(momento)).exists()) momento = momento.plusSeconds(1)
+                hacerCopia(fuentes(), carpeta, momento.toLocalDate(), nombrePrevia(momento))
+                podarPrevias(carpeta)
+                true
+            } catch (e: Exception) {
+                registrar(e)
+                false
+            }
+        }
+    }
+
+    private fun podarPrevias(carpeta: File) {
+        carpeta.listFiles().orEmpty()
+            .filter { it.isFile && NOMBRE_PREVIA.matches(it.name) }
+            .sortedByDescending { it.name }
+            .drop(PREVIAS)
+            .forEach { it.delete() }
+    }
+
     private fun ponerAlDia(destino: File) {
         try {
             if (!dentroDelVault(planB) && sincronizar(planB, destino) > 0) podar(destino, hoy())
@@ -145,26 +209,27 @@ class Respaldador(
         }
     }
 
-    private fun copiar(dia: LocalDate, podar: Boolean): Hecho = try {
+    /** Hace la copia diaria; devuelve lo que hay que avisar, o null si quedó en la USB. */
+    private fun copiar(dia: LocalDate): Aviso? = try {
         val dentro = usb()?.let(::dentroDelVault) == true
         val destino = usbParaEscribir()
         when {
-            destino != null && copiarEnUsb(destino, dia, podar) -> Hecho(true, null)
-            dentroDelVault(planB) -> Hecho(false, Aviso.DENTRO)
+            destino != null && copiarEnUsb(destino, dia) -> null
+            dentroDelVault(planB) -> Aviso.DENTRO
             else -> {
                 planB.mkdirs()
                 hacerCopia(fuentes(), planB, dia)
-                if (podar) podar(planB, dia)
-                Hecho(true, if (dentro) Aviso.DENTRO else Aviso.EN_PC)
+                podar(planB, dia)
+                if (dentro) Aviso.DENTRO else Aviso.EN_PC
             }
         }
     } catch (e: Exception) {
         registrar(e)
-        Hecho(false, Aviso.FALLO)
+        Aviso.FALLO
     }
 
     /** false si no se pudo escribir (la sacaron, está llena…): toca el plan B. */
-    private fun copiarEnUsb(destino: File, dia: LocalDate, podar: Boolean): Boolean {
+    private fun copiarEnUsb(destino: File, dia: LocalDate): Boolean {
         ponerAlDia(destino)
         try {
             hacerCopia(fuentes(), destino, dia)
@@ -174,7 +239,7 @@ class Respaldador(
         }
         // La copia ya está: que falle la limpieza no la manda al plan B.
         try {
-            if (podar) podar(destino, dia)
+            podar(destino, dia)
         } catch (e: Exception) {
             registrar(e)
         }
