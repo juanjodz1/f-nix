@@ -42,6 +42,20 @@ class AlmacenJsonTest {
         assertEquals(2, a.recordatorios.todos().size)
     }
 
+    @Test fun congeladoYaNoEscribe() = runBlocking {
+        val f = File(tmp.root, "datos.json")
+        val a = AlmacenJson(f)
+        a.notas.insertar(Nota(texto = "antes", creada = 1))
+        val id = a.recordatorios.insertar(Recordatorio(mensaje = "estufa", cuando = 100))
+        a.congelar()
+        f.writeText("""{"notas":[{"id":9,"texto":"restaurada","creada":1}]}""")
+
+        a.notas.insertar(Nota(texto = "despues", creada = 2))
+        a.recordatorios.marcarHecho(id)
+
+        assertEquals(listOf("restaurada"), AlmacenJson(f).notas.todos().map { it.texto })
+    }
+
     @Test fun archivoDanadoNoTumbaLaApp() = runBlocking {
         val f = File(tmp.root, "datos.json").apply { writeText("{basura") }
         val a = AlmacenJson(f)

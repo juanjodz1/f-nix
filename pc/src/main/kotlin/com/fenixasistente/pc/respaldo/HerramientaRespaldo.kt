@@ -71,6 +71,8 @@ private val PREPOSICION = mapOf(
     Idioma.FR to Regex("^(?:de|du|d) "),
     Idioma.EN to Regex("^(?:from|of) "),
 )
+/** «el 20 de diciembre», «on December 20»: el modelo a veces lo deja. */
+private val ARTICULO = Regex("^(?:el|il|le|on) ")
 private val MESES: Map<Idioma, Map<String, Month>> = Idioma.entries.associateWith { i ->
     Month.entries.associateBy { simplificar(it.getDisplayName(TextStyle.FULL, i.locale)) }
 }
@@ -133,6 +135,8 @@ class HerramientaRespaldo(
     private val idioma: IdiomaActual,
     private val reiniciar: () -> Unit,
     private val hoy: () -> LocalDate = { LocalDate.now() },
+    /** Se llama justo antes de restaurar: desde ahí Fénix no debe escribir el estado viejo. */
+    private val alRestaurar: () -> Unit = {},
 ) : Herramienta {
     override val nombre = "respaldo"
     override val descripcion = "Copia de seguridad de los recuerdos y notas de Fénix: accion \"copiar\" la hace ya, " +
@@ -164,6 +168,7 @@ class HerramientaRespaldo(
     }
 
     private suspend fun recuperar(dicha: String?): ResultadoHerramienta {
+        respaldador.avisoVaultEsCasa()?.let { return ResultadoHerramienta.Ok(it) }
         val pedida = dicha?.let {
             leerFecha(it) ?: return ResultadoHerramienta.Error(
                 idioma.t(
@@ -218,6 +223,7 @@ class HerramientaRespaldo(
     }
 
     private suspend fun deshacer(): ResultadoHerramienta {
+        respaldador.avisoVaultEsCasa()?.let { return ResultadoHerramienta.Ok(it) }
         val previa = withContext(Dispatchers.IO) { respaldador.ultimaPrevia() }
             ?: return ResultadoHerramienta.Ok(
                 idioma.t(
@@ -257,12 +263,17 @@ class HerramientaRespaldo(
     /**
      * No se puede cancelar: Super+F o el micrófono cortan el turno, y las notas quedarían a medias y sin
      * reinicio. La frase nunca lleva el mensaje de la excepción (ya va al registro).
+     *
+     * Tras [alRestaurar] Fénix ya no guarda nada, así que se reinicia siempre, también si la
+     * recuperación falló sin tocar nada: es la forma más simple de volver a un estado coherente.
      */
     private suspend fun restaurarYReiniciar(restaurar: suspend () -> Unit, hecho: () -> String): String =
         withContext(NonCancellable) {
-            try {
+            // Los ajustes pueden haber cambiado entre la pregunta y el «sí».
+            respaldador.avisoVaultEsCasa()?.let { return@withContext it }
+            alRestaurar()
+            val frase = try {
                 restaurar()
-                reiniciar()
                 hecho()
             } catch (e: RecuperacionFallida) {
                 respaldador.fraseFalloRecuperar()
@@ -275,17 +286,20 @@ class HerramientaRespaldo(
                 System.err.println("Respaldo: $e")
                 respaldador.fraseSinCambios()
             }
+            // Fuera del try de arriba: que falle el reinicio no cambia lo que pasó con los recuerdos.
+            runCatching { reiniciar() }.onFailure { System.err.println("Respaldo: no pude reiniciar: $it") }
+            frase
         }
 
-    private fun leerFecha(t: String): LocalDate? = when (simplificar(t)) {
-        "hoy" -> hoy()
-        "ayer" -> hoy().minusDays(1)
-        "anteayer" -> hoy().minusDays(2)
-        else -> try {
-            LocalDate.parse(t)
+    /** La fecha que da el modelo: AAAA-MM-DD o, en cualquiera de los idiomas, como en el atajo. */
+    private fun leerFecha(t: String): LocalDate? {
+        try {
+            return LocalDate.parse(t.trim())
         } catch (e: DateTimeException) {
-            null
+            // No es ISO.
         }
+        val dicho = normalizarOrden(t).replaceFirst(ARTICULO, "")
+        return Idioma.entries.firstNotNullOfOrNull { fechaDicha(dicho, it, hoy()) }
     }
 
     /** «del 20 de diciembre», «dell'8 dicembre», «du 1er janvier», «from December 20»; con el año si no es este. */

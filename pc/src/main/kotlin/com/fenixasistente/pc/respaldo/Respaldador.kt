@@ -1,6 +1,8 @@
 package com.fenixasistente.pc.respaldo
 
 import com.fenixasistente.app.idioma.IdiomaActual
+import com.fenixasistente.pc.ajustes.cargar
+import com.fenixasistente.pc.ajustes.guardar
 import com.fenixasistente.pc.archivos.PapeleraSistema
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,12 +21,17 @@ import java.time.format.DateTimeFormatter
 /** Falló la restauración; las copias de antes (incluida la de justo antes) siguen guardadas. */
 class RecuperacionFallida(causa: Throwable) : IOException(causa)
 
+/** Cuántas copias apartadas (de antes de recuperar, de antes de copiar) se guardan en cada carpeta. */
 private const val PREVIAS = 3
 private val NOMBRE_PREVIA = Regex("""Fénix-antes-de-recuperar-\d{4}-\d{2}-\d{2}-\d{6}\.zip""")
+private val NOMBRE_REEMPLAZADA = Regex("""Fénix-antes-de-copiar-\d{4}-\d{2}-\d{2}-\d{6}\.zip""")
 private val MOMENTO = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss")
 
 /** No casa con el nombre de las copias diarias: ni se listan ni las toca [podar]. */
 private fun nombrePrevia(momento: LocalDateTime) = "Fénix-antes-de-recuperar-${momento.format(MOMENTO)}.zip"
+
+/** La copia del día que [Respaldador.copiarAhora] iba a pisar; tampoco casa con las diarias. */
+private fun nombreReemplazada(momento: LocalDateTime) = "Fénix-antes-de-copiar-${momento.format(MOMENTO)}.zip"
 
 /**
  * Decide cuándo se copian los recuerdos, a dónde (la USB elegida o, si no está, la PC) y qué decirle
@@ -38,14 +45,17 @@ class Respaldador(
     private val papelera: PapeleraSistema,
     private val hoy: () -> LocalDate = { LocalDate.now() },
     private val ahora: () -> LocalDateTime = { LocalDateTime.now() },
+    private val casa: File = File(System.getProperty("user.home")),
 ) {
-    private enum class Aviso { EN_PC, DENTRO, FALLO }
+    private enum class Aviso { EN_PC, DENTRO, FALLO, CASA }
 
     private val turno = Mutex()
     private val avisados = mutableSetOf<Pair<Aviso, LocalDate>>()
 
     /** Si hoy no hay copia (ni en la USB ni en el plan B), la hace. Devuelve la frase a anunciar o null. */
     suspend fun siToca(): String? = enArchivos {
+        // Antes que nada: ni siquiera se limpian restos alrededor de la carpeta personal.
+        if (vaultEsCasa()) return@enArchivos Aviso.CASA.takeIf { apuntar(it, hoy()) }?.let(::frase)
         limpiarRestos()
         // Sin carpeta de notas (recién instalado) no hay nada que copiar ni que contar.
         if (faltanNotas()) return@enArchivos null
@@ -63,8 +73,9 @@ class Respaldador(
         aviso?.takeIf { apuntar(it, dia) }?.let(::frase)
     }
 
-    /** Copia ya, aunque hoy ya haya una (la reemplaza). Devuelve la frase para Juan. */
+    /** Copia ya, aunque hoy ya haya una (la anterior se guarda aparte). Devuelve la frase para Juan. */
     suspend fun copiarAhora(): String = enArchivos {
+        avisoVaultEsCasa()?.let { return@enArchivos it }
         if (faltanNotas()) {
             return@enArchivos idioma.t(
                 "Todavía no tienes notas que copiar.",
@@ -83,6 +94,9 @@ class Respaldador(
             "Done, I copied your memories to the USB drive.",
         )
     }
+
+    /** Por qué no se copia ni se restaura, si la carpeta de notas es la personal (o la contiene); si no, null. */
+    fun avisoVaultEsCasa(): String? = if (vaultEsCasa()) frase(Aviso.CASA) else null
 
     /** Las copias disponibles, de la más nueva a la más vieja; misma fecha en ambas = la de la USB. */
     fun copias(): List<Copia> = try {
@@ -120,6 +134,8 @@ class Respaldador(
     suspend fun recuperarPrevia(archivo: File): Unit = restaurarDesde(archivo)
 
     private suspend fun restaurarDesde(origen: File): Unit = enArchivos {
+        // Restaurar mandaría a la papelera todo lo que no está en la copia: toda la carpeta personal.
+        if (vaultEsCasa()) throw IOException("La carpeta de notas es la carpeta personal")
         limpiarRestos()
         val apartada = archivoApartado()
         try {
@@ -130,8 +146,18 @@ class Respaldador(
             if (actual.vault.isDirectory && !copiaPrevia()) {
                 throw IOException("No se pudo guardar la copia previa")
             }
+            // Las carpetas elegidas son de esta PC de hoy, no de cuando se hizo la copia.
+            val antes = cargar(actual.ajustes)
             try {
                 restaurar(apartada.toFile(), actual, papelera)
+                if (actual.ajustes.isFile) {
+                    guardar(
+                        actual.ajustes,
+                        cargar(actual.ajustes).copy(
+                            carpetaObsidian = antes.carpetaObsidian, carpetaRespaldo = antes.carpetaRespaldo,
+                        ),
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -170,6 +196,12 @@ class Respaldador(
     private fun dentroDelVault(carpeta: File): Boolean =
         carpeta.canonicalFile.toPath().startsWith(fuentes().vault.canonicalFile.toPath())
 
+    private fun vaultEsCasa(): Boolean = try {
+        casa.canonicalFile.toPath().startsWith(fuentes().vault.canonicalFile.toPath())
+    } catch (e: Exception) {
+        false // Que lo cuente la copia, que fallará.
+    }
+
     private fun faltanNotas(): Boolean = try {
         !fuentes().vault.isDirectory
     } catch (e: Exception) {
@@ -196,11 +228,9 @@ class Respaldador(
         return destinos.any { carpeta ->
             try {
                 if (carpeta == planB) planB.mkdirs()
-                var momento = ahora()
-                // Dos en el mismo segundo no se pisan.
-                while (File(carpeta, nombrePrevia(momento)).exists()) momento = momento.plusSeconds(1)
+                val momento = momentoLibre(carpeta, ::nombrePrevia)
                 hacerCopia(fuentes(), carpeta, momento.toLocalDate(), nombrePrevia(momento))
-                podarPrevias(carpeta)
+                podarApartadas(carpeta, NOMBRE_PREVIA)
                 true
             } catch (e: Exception) {
                 registrar(e)
@@ -209,14 +239,47 @@ class Respaldador(
         }
     }
 
-    private fun previasEn(carpeta: File): List<File> =
-        carpeta.listFiles().orEmpty().filter { it.isFile && NOMBRE_PREVIA.matches(it.name) }
+    /** Ahora, o los segundos siguientes si ya hay una copia con ese nombre: dos seguidas no se pisan. */
+    private fun momentoLibre(carpeta: File, nombre: (LocalDateTime) -> String): LocalDateTime =
+        generateSequence(ahora()) { it.plusSeconds(1) }.first { !File(carpeta, nombre(it)).exists() }
 
-    private fun podarPrevias(carpeta: File) {
-        previasEn(carpeta)
+    private fun apartadasEn(carpeta: File, nombre: Regex): List<File> =
+        carpeta.listFiles().orEmpty().filter { it.isFile && nombre.matches(it.name) }
+
+    private fun previasEn(carpeta: File): List<File> = apartadasEn(carpeta, NOMBRE_PREVIA)
+
+    private fun podarApartadas(carpeta: File, nombre: Regex) {
+        apartadasEn(carpeta, nombre)
             .sortedByDescending { it.name }
             .drop(PREVIAS)
             .forEach { it.delete() }
+    }
+
+    /**
+     * La copia del día en [carpeta]. Si ya había una, antes se aparta con otro nombre: la nueva puede
+     * salir de unas notas dañadas. Si la nueva no sale, la apartada vuelve a su nombre.
+     */
+    private fun copiaDelDia(carpeta: File, dia: LocalDate) {
+        val delDia = File(carpeta, nombreCopia(dia))
+        val apartada = if (delDia.isFile) {
+            File(carpeta, nombreReemplazada(momentoLibre(carpeta, ::nombreReemplazada)))
+                .also { Files.move(delDia.toPath(), it.toPath()) }
+        } else {
+            null
+        }
+        var hecha = false
+        try {
+            hacerCopia(fuentes(), carpeta, dia)
+            hecha = true
+        } finally {
+            if (!hecha) apartada?.renameTo(delDia)
+        }
+        // La copia ya está: que falle la limpieza no la da por perdida.
+        try {
+            podarApartadas(carpeta, NOMBRE_REEMPLAZADA)
+        } catch (e: Exception) {
+            registrar(e)
+        }
     }
 
     private fun ponerAlDia(destino: File) {
@@ -236,7 +299,7 @@ class Respaldador(
             dentroDelVault(planB) -> Aviso.DENTRO
             else -> {
                 planB.mkdirs()
-                hacerCopia(fuentes(), planB, dia)
+                copiaDelDia(planB, dia)
                 podar(planB, dia)
                 if (dentro) Aviso.DENTRO else Aviso.EN_PC
             }
@@ -250,7 +313,7 @@ class Respaldador(
     private fun copiarEnUsb(destino: File, dia: LocalDate): Boolean {
         ponerAlDia(destino)
         try {
-            hacerCopia(fuentes(), destino, dia)
+            copiaDelDia(destino, dia)
         } catch (e: Exception) {
             registrar(e)
             return false
@@ -293,6 +356,12 @@ class Respaldador(
             "La cartella di backup è dentro le tue note; scegline un'altra nelle Impostazioni.",
             "Le dossier de sauvegarde est dans tes notes ; choisis-en un autre dans les Réglages.",
             "The backup folder is inside your notes; choose another one in Settings.",
+        )
+        Aviso.CASA -> idioma.t(
+            "Tu carpeta de notas es toda tu carpeta personal; elige en Ajustes una carpeta solo para las notas.",
+            "La cartella delle note è tutta la tua cartella personale; scegli nelle Impostazioni una cartella solo per le note.",
+            "Ton dossier de notes est tout ton dossier personnel ; choisis dans les Réglages un dossier réservé aux notes.",
+            "Your notes folder is your whole home folder; choose a folder just for notes in Settings.",
         )
         Aviso.FALLO -> idioma.t(
             "No pude hacer la copia de tus recuerdos.",

@@ -324,6 +324,13 @@ las 7 más nuevas y, de las anteriores, una por semana durante 4 semanas.
 Las copias de «cómo estaba antes de recuperar» se llaman `Fénix-antes-de-recuperar-*.zip`; se guardan las 3 más
 nuevas en cada carpeta.
 
+Recuperar una copia vieja devuelve también los recordatorios y ajustes de ese día (los recordatorios que ya habías
+hecho pueden anunciarse como perdidos), salvo la carpeta de notas y la de respaldo, que se quedan como están.
+
+Si pides una copia y ya había una de hoy, la anterior se guarda como `Fénix-antes-de-copiar-*.zip` (las 3 más nuevas
+en cada carpeta). Si la carpeta de notas es toda tu carpeta personal, Fénix no copia ni recupera: elige en ⚙ una
+carpeta solo para las notas.
+
 ## Escritorio con Claude
 
 Como el navegador con Claude, pero en tu escritorio de verdad: Claude ve tu pantalla y mueve el ratón y el teclado de

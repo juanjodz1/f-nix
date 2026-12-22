@@ -147,6 +147,7 @@ import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.Rectangle
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val MARGEN = 24
 
@@ -220,6 +221,8 @@ fun main() {
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val archivoAjustes = File(Rutas.ajustes, "ajustes.json")
     val ajustes = MutableStateFlow(cargar(archivoAjustes))
+    // Al restaurar una copia se dejan de guardar los ajustes: los de memoria taparían los recuperados.
+    val ajustesCongelados = AtomicBoolean(false)
     val repo = File(System.getProperty("fenix.repo") ?: System.getProperty("user.dir"))
     val cliente = OkHttpClient()
     lateinit var motor: MotorServidor
@@ -295,7 +298,11 @@ fun main() {
         // «Mejórate: …», «deshaz la última mejora», «para la mejora».
         HerramientaMejora(mejorador, idioma),
         // «Haz una copia de mis recuerdos», «recupera mis recuerdos de ayer», «deshaz la recuperación».
-        HerramientaRespaldo(respaldador, idioma, reiniciar = { alcance.launch { esperarLibre(libreParaMejora); pedirReinicio.value = true } }),
+        HerramientaRespaldo(
+            respaldador, idioma,
+            reiniciar = { alcance.launch { esperarLibre(libreParaMejora); pedirReinicio.value = true } },
+            alRestaurar = { almacen.congelar(); ajustesCongelados.set(true) },
+        ),
         // Luego: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
         HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
             AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
@@ -482,7 +489,7 @@ fun main() {
                             aplicarAutoarranque(a.arrancarConSesion, File(System.getProperty("user.home")), repo)
                         }
                         ajustes.value = a
-                        guardar(archivoAjustes, a)
+                        if (!ajustesCongelados.get()) guardar(archivoAjustes, a)
                     },
                     estadoModelo = textoEstadoMotor(estadoMotor, gestor.info.nombre),
                     estadoVoz = textoEstadoVoz(estadoVoz),

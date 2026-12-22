@@ -34,6 +34,7 @@ class AlmacenJson(private val archivo: File) {
     private val datosL = mutableListOf<Dato>()
     private val recordatoriosL = mutableListOf<Recordatorio>()
     private var siguienteId = 1L
+    private var congelado = false
 
     init { cargar() }
 
@@ -58,7 +59,16 @@ class AlmacenJson(private val archivo: File) {
         }
     }
 
+    /**
+     * Desde aquí no se escribe más en disco: al restaurar una copia, lo que Fénix tiene en memoria es el
+     * estado viejo y taparía el recuperado. Espera a la escritura que esté en marcha.
+     */
+    @Synchronized
+    fun congelar() { congelado = true }
+
+    @Synchronized
     private fun guardar() {
+        if (congelado) return
         val o = buildJsonObject {
             put("siguienteId", siguienteId)
             put("notas", JsonArray(notasL.map { buildJsonObject { put("id", it.id); put("texto", it.texto); put("creada", it.creada) } }))

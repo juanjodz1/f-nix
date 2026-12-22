@@ -164,7 +164,7 @@ class HerramientaRespaldoTest {
         assertTrue(ejecutar(herramienta(), "recuperar", "la semana pasada") is ResultadoHerramienta.Error)
     }
 
-    @Test fun recuperarQueFallaNoReinicia() {
+    @Test fun recuperarQueFallaTambienReinicia() {
         copiaDel(20, "día 20")
         File(fuentes.vault, "sobra.md").writeText("x")
         val rota = object : PapeleraSistema {
@@ -172,7 +172,7 @@ class HerramientaRespaldoTest {
         }
         val a = accion(ejecutar(herramienta(respaldador(rota)), "recuperar"))
         assertEquals("No pude recuperar tus recuerdos; tu copia de antes está guardada.", si(a))
-        assertEquals(0, reinicios)
+        assertEquals(1, reinicios)
     }
 
     @Test fun copiaRotaDiceQueNoCambioNada() {
@@ -181,7 +181,8 @@ class HerramientaRespaldoTest {
         File(usb, nombreCopia(LocalDate.of(2026, 12, 20))).delete()
         assertEquals("No pude recuperar tus recuerdos; no cambié nada.", si(a))
         assertEquals("hoy", nota.readText())
-        assertEquals(0, reinicios)
+        // Fénix ya dejó de guardar: reinicia aunque no se haya tocado nada.
+        assertEquals(1, reinicios)
     }
 
     @Test fun deshacerPideConfirmacionYReinicia() {
@@ -236,5 +237,66 @@ class HerramientaRespaldoTest {
         }
         assertEquals("día 20", nota.readText())
         assertEquals(1, reinicios)
+    }
+
+    @Test fun alRestaurarSeLlamaAntesDeRestaurarYReiniciarDespues() {
+        copiaDel(20, "día 20")
+        val pasos = mutableListOf<String>()
+        val h = HerramientaRespaldo(
+            respaldador(), idioma, { pasos += "reiniciar:${nota.readText()}" }, { dia },
+            alRestaurar = { pasos += "antes:${nota.readText()}" },
+        )
+
+        val recuperarlo = accion(ejecutar(h, "recuperar"))
+        assertEquals(emptyList<String>(), pasos)
+        si(recuperarlo)
+        si(accion(ejecutar(h, "deshacer")))
+
+        assertEquals(listOf("antes:hoy", "reiniciar:día 20", "antes:día 20", "reiniciar:hoy"), pasos)
+    }
+
+    @Test fun siReiniciarFallaNoDiceQueNoCambioNada() {
+        copiaDel(20, "día 20")
+        val h = HerramientaRespaldo(respaldador(), idioma, { throw IllegalStateException("roto") }, { dia })
+
+        assertEquals("Recuperé tus recuerdos del 20 de diciembre. Me reinicio para cargarlos.", si(accion(ejecutar(h, "recuperar"))))
+        assertEquals("día 20", nota.readText())
+    }
+
+    @Test fun laFechaDelModeloAdmiteLasFormasDelAtajo() {
+        hacerCopia(fuentes, usb, LocalDate.of(2026, 12, 20))
+        hacerCopia(fuentes, usb, LocalDate.of(2026, 12, 21))
+        hacerCopia(fuentes, usb, dia)
+        fun resumen(fecha: String) = ejecutar(herramienta(), "recuperar", fecha).let {
+            (it as? ResultadoHerramienta.Confirmar)?.accion?.resumen
+        }
+        mapOf(
+            22 to listOf("hoy", "oggi", "aujourd'hui", "Today", "2026-12-22"),
+            21 to listOf("ayer", "de ayer", "ieri", "hier", "yesterday"),
+            20 to listOf(
+                "anteayer", "l'altro ieri", "avant-hier", "the day before yesterday", "20 de diciembre", "el 20 de diciembre",
+                "del 20 de diciembre", "20 dicembre", "20 décembre", "December 20", "20 December", "2026-12-20",
+            ),
+        ).forEach { (n, formas) ->
+            formas.forEach { assertEquals(it, "Recuperar tus recuerdos del $n de diciembre", resumen(it)) }
+        }
+    }
+
+    @Test fun conLasNotasEnLaCarpetaPersonalNoRecuperaNiDeshace() {
+        val frase = "Tu carpeta de notas es toda tu carpeta personal; elige en Ajustes una carpeta solo para las notas."
+        copiaDel(20, "día 20")
+        File(usb, "Fénix-antes-de-recuperar-2026-12-21-100000.zip").writeText("x")
+        var antes = 0
+        val r = Respaldador(
+            { fuentes }, { usb }, planB, idioma, PapeleraFalsa(File(tmp.root, "papelera")), { dia }, { dia.atTime(10, 0) },
+            fuentes.vault,
+        )
+        val h = HerramientaRespaldo(r, idioma, { reinicios++ }, { dia }, alRestaurar = { antes++ })
+
+        assertEquals(frase, texto(ejecutar(h, "recuperar")))
+        assertEquals(frase, texto(ejecutar(h, "deshacer")))
+        assertEquals(frase, texto(ejecutar(h, "copiar")))
+        assertEquals(0, antes + reinicios)
+        assertEquals("hoy", nota.readText())
     }
 }

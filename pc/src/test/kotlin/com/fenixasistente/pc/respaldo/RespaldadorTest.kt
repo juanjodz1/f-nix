@@ -2,6 +2,9 @@ package com.fenixasistente.pc.respaldo
 
 import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
+import com.fenixasistente.pc.ajustes.AjustesPc
+import com.fenixasistente.pc.ajustes.cargar
+import com.fenixasistente.pc.ajustes.guardar
 import com.fenixasistente.pc.archivos.PapeleraFalsa
 import com.fenixasistente.pc.archivos.PapeleraSistema
 import kotlinx.coroutines.runBlocking
@@ -25,6 +28,7 @@ private const val SIN_USB = "La USB de respaldo no está conectada; guardé la c
 private const val EN_USB = "Listo, copié tus recuerdos en la USB."
 private const val DENTRO = "La carpeta de respaldo está dentro de tus notas; elige otra en Ajustes."
 private const val FALLO = "No pude hacer la copia de tus recuerdos."
+private const val ES_CASA = "Tu carpeta de notas es toda tu carpeta personal; elige en Ajustes una carpeta solo para las notas."
 
 class RespaldadorTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -390,5 +394,89 @@ class RespaldadorTest {
         assertFalse(dos.exists())
         assertEquals("x", fuera.readText())
         assertEquals(listOf("vault"), nombres(fuentes.vault.parentFile))
+    }
+
+    private fun antesDeCopiar(carpeta: File) = nombres(carpeta).filter { "antes-de-copiar" in it }
+    private fun apartada(hhmmss: String) = "Fénix-antes-de-copiar-2026-12-18-$hhmmss.zip"
+
+    @Test fun copiarAhoraNoDestruyeLaCopiaAnteriorDeHoy() {
+        usb = tmp.newFolder("usb")
+        val r = respaldador()
+        siToca(r)
+        nota.writeText("dañada")
+
+        assertEquals(EN_USB, copiarAhora(r))
+
+        assertEquals("dañada", notaEn(File(usb, zip(18))))
+        assertEquals(listOf(apartada("100000")), antesDeCopiar(usb!!))
+        assertEquals("día 18", notaEn(File(usb, apartada("100000"))))
+    }
+
+    @Test fun soloQuedanTresAntesDeCopiarYPodarLasIgnora() {
+        usb = tmp.newFolder("usb")
+        val r = respaldador()
+        siToca(r)
+
+        // Dos en el mismo segundo no se pisan.
+        repeat(2) { nota.writeText("v$it"); copiarAhora(r) }
+        assertEquals(listOf(apartada("100000"), apartada("100001")), antesDeCopiar(usb!!))
+        (2..4).forEach { hora = LocalTime.of(10 + it, 0); nota.writeText("v$it"); copiarAhora(r) }
+        assertEquals(3, antesDeCopiar(usb!!).size)
+        assertEquals("v3", notaEn(File(usb, antesDeCopiar(usb!!).last())))
+        podar(usb!!, dia)
+        assertEquals(3, antesDeCopiar(usb!!).size)
+        assertEquals(listOf(zip(18)), copiasEn(usb!!).map { it.archivo.name })
+    }
+
+    @Test fun siLaCopiaNuevaFallaLaDeHoyVuelveASuNombre() {
+        Assume.assumeTrue(File("/proc/self/mem").exists())
+        usb = tmp.newFolder("usb")
+        val r = respaldador()
+        siToca(r)
+        fuentes = fuentes.copy(datos = File("/proc/self/mem"))
+
+        assertEquals(FALLO, copiarAhora(r))
+
+        assertEquals(listOf(zip(18)), nombres(usb!!))
+        assertEquals("día 18", notaEn(File(usb, zip(18))))
+    }
+
+    @Test fun recuperarConservaLasCarpetasDeAjustesDeAhora() {
+        usb = tmp.newFolder("usb")
+        val r = respaldador()
+        guardar(fuentes.ajustes, AjustesPc(nombre = "antes", carpetaObsidian = "/vieja", carpetaRespaldo = "/usb-vieja"))
+        siToca(r)
+        guardar(fuentes.ajustes, AjustesPc(nombre = "ahora", carpetaObsidian = "/nueva", carpetaRespaldo = "/usb-nueva"))
+
+        recuperar(r, r.copiaPara(dia)!!)
+
+        assertEquals(
+            AjustesPc(nombre = "antes", carpetaObsidian = "/nueva", carpetaRespaldo = "/usb-nueva"),
+            cargar(fuentes.ajustes),
+        )
+    }
+
+    @Test fun vaultQueEsLaCarpetaPersonalOMasNoSeCopiaNiSeRestaura() {
+        usb = tmp.newFolder("usb")
+        val casa = File(tmp.root, "casa")
+        val enlace = File(tmp.root, "enlace-casa").also { Files.createSymbolicLink(it.toPath(), casa.toPath()) }
+        val zipBueno = File(usb, zip(17)).also { hacerCopia(fuentes, usb!!, LocalDate.of(2026, 12, 17)) }
+        listOf(casa, enlace, tmp.root).forEach { vault ->
+            fuentes = fuentes.copy(vault = vault)
+            val r = Respaldador(
+                { fuentes }, { usb }, planB, idioma, PapeleraFalsa(File(tmp.root, "papelera")), { dia },
+                { dia.atTime(hora) }, casa,
+            )
+
+            assertEquals(ES_CASA, siToca(r))
+            assertNull(siToca(r))
+            assertEquals(ES_CASA, copiarAhora(r))
+            assertThrows(java.io.IOException::class.java) { recuperar(r, Copia(dia, zipBueno)) }
+            assertThrows(java.io.IOException::class.java) { runBlocking { r.recuperarPrevia(zipBueno) } }
+
+            assertEquals(listOf(zip(17)), nombres(usb!!))
+            assertFalse(planB.exists())
+            assertEquals("día 18", nota.readText())
+        }
     }
 }
