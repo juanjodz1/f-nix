@@ -1,6 +1,14 @@
 package com.fenixasistente.pc.correo
 
+import com.fenixasistente.app.asistente.Asistente
+import com.fenixasistente.app.asistente.EventoTurno
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.SinPreguntar
+import com.fenixasistente.app.llm.EstadoMotor
+import com.fenixasistente.app.llm.MotorLlm
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
 import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.pc.sistema.ComandosFalsos
@@ -18,7 +26,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.time.LocalDate
 
 class CorreoTest {
     private fun args(vararg p: Pair<String, String>) = JsonObject(p.associate { it.first to JsonPrimitive(it.second) })
@@ -38,9 +50,14 @@ class CorreoTest {
 
     private val conCuenta = LlaveroFalso(mapOf(GMAIL_CUENTA to "yo@gmail.com", GMAIL_CLAVE to "abcd efgh ijkl mnop"))
 
+    @get:Rule val tmp = TemporaryFolder()
+    private val contactos by lazy { Contactos(File(tmp.root, "contactos.json")) }
+
     private fun herramienta(cartero: Cartero = CarteroFalso(), llavero: Llavero = conCuenta,
-                            datos: List<String> = emptyList(), i: Idioma = Idioma.ES) =
-        HerramientaEscribirCorreo(llavero, cartero, { datos }, idioma(i))
+                            lista: Map<String, String> = emptyMap(), i: Idioma = Idioma.ES): HerramientaEscribirCorreo {
+        lista.forEach { (n, c) -> contactos.agregar(Contacto(n, c, LocalDate.of(2026, 12, 23))) }
+        return HerramientaEscribirCorreo(llavero, cartero, contactos, idioma(i))
+    }
 
     private val enfermo = arrayOf("asunto" to "No podré ir hoy", "cuerpo" to "Hola, hoy estoy enfermo y no podré ir al trabajo.")
 
@@ -83,7 +100,7 @@ class CorreoTest {
 
     @Test fun conIdeaLoRedactaElModelo() = runBlocking {
         var pedido: String? = null
-        val h = HerramientaEscribirCorreo(conCuenta, CarteroFalso(), { emptyList() }, idioma(),
+        val h = HerramientaEscribirCorreo(conCuenta, CarteroFalso(), contactos, idioma(),
             redactar = { idea, _ -> pedido = idea; "Asunto: Saludo\n\nHola,\n\n¿Cómo estás?\n\nUn abrazo." })
         val accion = (h.ejecutar(args("para" to "yo", "idea" to "hola, ¿cómo estás?")) as ResultadoHerramienta.Confirmar).accion
         assertEquals("hola, ¿cómo estás?", pedido)
@@ -92,7 +109,7 @@ class CorreoTest {
     }
 
     @Test fun siElModeloFallaVaLaIdeaTalCual() = runBlocking {
-        val h = HerramientaEscribirCorreo(conCuenta, CarteroFalso(), { emptyList() }, idioma(),
+        val h = HerramientaEscribirCorreo(conCuenta, CarteroFalso(), contactos, idioma(),
             redactar = { _, _ -> throw IllegalStateException("sin modelo") })
         val accion = (h.ejecutar(args("para" to "yo", "idea" to "hola, ¿cómo estás?")) as ResultadoHerramienta.Confirmar).accion
         assertTrue(accion.resumen, accion.resumen.contains("Hola, ¿cómo estás?"))
@@ -143,31 +160,100 @@ class CorreoTest {
         assertTrue(dicho, dicho.contains("Enviado"))
     }
 
-    @Test fun buscaLaDireccionEnLoQueRecuerda() = runBlocking {
-        val datos = listOf("Vive en Cali", "El correo de mi jefe es Carlos.Ruiz@empresa.co")
-        val r = herramienta(datos = datos).ejecutar(args("para" to "mi jefe", *enfermo))
-        val accion = (r as ResultadoHerramienta.Confirmar).accion
-        assertTrue(accion.resumen, accion.resumen.contains("Carlos.Ruiz@empresa.co"))
-        assertFalse("la dirección ya es conocida", accion.resumen.contains("nueva"))
+    private fun accion(r: ResultadoHerramienta) = (r as ResultadoHerramienta.Confirmar).accion
+
+    @Test fun aUnContactoSeEnviaConAvisoParaCancelar() = runBlocking {
+        val a = accion(herramienta(lista = mapOf("mi jefe" to "carlos@ejemplo.com")).ejecutar(args("para" to "mi jefe", *enfermo)))
+        assertTrue(a.resumen, a.resumen.contains("carlos@ejemplo.com"))
+        assertFalse("la dirección ya es conocida", a.resumen.contains("nueva"))
+        assertEquals(SinPreguntar.CON_AVISO, a.sinPreguntar)
+        assertEquals("Envío el correo a mi jefe en 10 segundos; di «cancela» para pararlo.", a.aviso)
+        a.ejecutar()
+        assertNull(a.siguiente())
     }
 
-    @Test fun sinDireccionConocidaPideQueSeLaEnsene() = runBlocking {
-        val r = herramienta(datos = listOf("Vive en Cali")).ejecutar(args("para" to "mi jefe", *enfermo))
-        val m = (r as ResultadoHerramienta.Error).mensaje
+    @Test fun unaDireccionSoloEnLosRecuerdosNoSirve() = runBlocking {
+        // La lista está vacía: lo que diga «Sobre mí» ya no decide a quién se escribe.
+        val m = (herramienta().ejecutar(args("para" to "mi jefe", *enfermo)) as ResultadoHerramienta.Error).mensaje
         assertTrue(m, m.contains("No sé el correo de tu jefe"))
-        assertTrue(m, m.contains("recuerda que el correo de"))
+        assertTrue(m, m.contains("guarda el correo de mi jefe"))
     }
 
-    @Test fun dosDireccionesPosiblesNoAdivina() = runBlocking {
-        val datos = listOf("El correo de mi jefe es a@x.co", "Mi jefe también usa b@y.co")
-        val r = herramienta(datos = datos).ejecutar(args("para" to "jefe", *enfermo))
-        assertTrue(r is ResultadoHerramienta.Error)
+    @Test fun dosContactosPosiblesNoAdivina() = runBlocking {
+        val r = herramienta(lista = mapOf("jefe de obra" to "a@ejemplo.com", "jefe de ventas" to "b@ejemplo.com"))
+            .ejecutar(args("para" to "jefe", *enfermo))
+        val m = (r as ResultadoHerramienta.Error).mensaje
+        assertTrue(m, m.contains("jefe de obra") && m.contains("jefe de ventas"))
     }
 
-    @Test fun direccionNuevaSeAvisaEnLaTarjeta() = runBlocking {
-        val r = herramienta(datos = listOf("El correo de mi jefe es a@x.co")).ejecutar(args("para" to "otra@z.com", *enfermo))
-        val accion = (r as ResultadoHerramienta.Confirmar).accion
-        assertTrue(accion.resumen, accion.resumen.contains("Dirección nueva"))
+    @Test fun unaDireccionEscritaSiemprePregunta() = runBlocking {
+        val h = herramienta(lista = mapOf("mi jefe" to "a@ejemplo.com"))
+        val nueva = accion(h.ejecutar(args("para" to "otra@ejemplo.com", *enfermo)))
+        assertEquals(SinPreguntar.NUNCA, nueva.sinPreguntar)
+        assertTrue(nueva.resumen, nueva.resumen.contains("Dirección nueva"))
+        nueva.ejecutar()
+        assertNull("sin nombre no ofrece guardarla", nueva.siguiente())
+        val conocida = accion(h.ejecutar(args("para" to "a@ejemplo.com", *enfermo)))
+        assertEquals(SinPreguntar.NUNCA, conocida.sinPreguntar)
+        assertFalse(conocida.resumen.contains("Dirección nueva"))
+    }
+
+    @Test fun aMiTambienPregunta() = runBlocking {
+        assertEquals(SinPreguntar.NUNCA, accion(herramienta().ejecutar(args("para" to "yo", "idea" to "hola"))).sinPreguntar)
+    }
+
+    @Test fun direccionDictadaSePregunta() = runBlocking {
+        val a = accion(herramienta().ejecutar(args("para" to "ana arroba ejemplo punto com", *enfermo)))
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+        assertTrue(a.resumen, a.resumen.contains("ana@ejemplo.com"))
+    }
+
+    @Test fun direccionNuevaConNombreOfreceGuardarla() = runBlocking {
+        for (args in listOf(args("para" to "ana@ejemplo.com", "nombre" to "Ana", *enfermo),
+            args("para" to "Ana a ana@ejemplo.com", *enfermo), args("para" to "Ana a ana arroba ejemplo punto com", *enfermo))) {
+            contactos.quitar("Ana")
+            val a = accion(herramienta().ejecutar(args))
+            assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+            assertNull("antes de enviar no ofrece", a.siguiente())
+            a.ejecutar()
+            val oferta = a.siguiente()!!
+            assertEquals(SinPreguntar.NUNCA, oferta.sinPreguntar)
+            assertTrue(oferta.lectura, oferta.lectura.startsWith("¿Guardo ana arroba ejemplo punto com en tus contactos como Ana?"))
+            assertTrue(contactos.todos().isEmpty())
+            oferta.ejecutar()
+            assertEquals(listOf("Ana" to "ana@ejemplo.com"), contactos.todos().map { it.nombre to it.correo })
+        }
+    }
+
+    @Test fun siNoSeEnvioNoOfreceGuardar() = runBlocking {
+        val a = accion(herramienta(CarteroFalso(java.io.IOException("sin red")))
+            .ejecutar(args("para" to "ana@ejemplo.com", "nombre" to "Ana", *enfermo)))
+        a.ejecutar()
+        assertNull(a.siguiente())
+    }
+
+    @Test fun unNombreConAtNoSeTomaPorDireccion() = runBlocking {
+        val m = (herramienta(i = Idioma.EN).ejecutar(args("para" to "my friend at work", *enfermo)) as ResultadoHerramienta.Error).mensaje
+        assertTrue(m, m.contains("I don't know"))
+    }
+
+    @Test fun dictadoConPalabrasSueltasNoSePega() = runBlocking {
+        val r = herramienta().ejecutar(args("para" to "juan perez arroba ejemplo punto com", *enfermo))
+        assertTrue(r.toString(), r is ResultadoHerramienta.Error)
+    }
+
+    @Test fun soloLaOrdenDirectaAUnContactoVaSinPreguntar() = runBlocking {
+        val motor = object : MotorLlm {
+            override val estado = MutableStateFlow<EstadoMotor>(EstadoMotor.SinModelo)
+            override suspend fun asegurarCargado() = true
+            override fun generar(prompt: String, gramatica: String?, maxTokens: Int): Flow<String> = error("no hace falta")
+            override fun liberar() {}
+        }
+        val asistente = Asistente(motor, listOf(herramienta(lista = mapOf("mamá" to "m@ejemplo.com"))),
+            memoria = { emptyList() }, hayInternet = { true }, idioma = idioma())
+        val frase = "Fénix, mándale un correo a mamá diciendo hola"
+        assertTrue(asistente.turno(frase, directa = true).toList().any { it is EventoTurno.HacerSinPreguntar })
+        assertTrue(asistente.turno(frase, directa = false).toList().any { it is EventoTurno.PedirConfirmacion })
     }
 
     @Test fun direccionRotaEsError() = runBlocking {

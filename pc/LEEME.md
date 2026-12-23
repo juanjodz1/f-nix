@@ -153,6 +153,7 @@ env FENIX_SERVIDOR=$HOME/.local/share/fenix/llama/llama-server FENIX_MODELO_PC=$
 - Modelo, llama-server y tus notas/recordatorios: `~/.local/share/fenix/`
 - Voz (whisper, Piper, Vosk): `~/.local/share/fenix/voz/`
 - Ajustes: `~/.config/fenix/ajustes.json`
+- Contactos: `~/.config/fenix/contactos.json` (solo tu usuario puede leerlo)
 
 ## Etapa 5 · Tus archivos
 
@@ -219,17 +220,31 @@ Como en los videos de «Jarvis»: le pides un correo y Fénix lo redacta, te lo 
    en https://myaccount.google.com/apppasswords (16 letras; no es tu contraseña normal).
 2. En una terminal: `fish ~/f-nix/pc/configurar-gmail.fish`. Te pide tu dirección y esa contraseña y las guarda en el
    llavero de GNOME (no en archivos). **Nunca la pegues en un chat.**
-3. Enséñale direcciones: «Fénix, recuerda que el correo de mi jefe es nombre@empresa.com».
+3. Guarda tus contactos (ver «Contactos», abajo): «Fénix, guarda el correo de mi jefe: jefe arroba empresa punto com».
 
 Qué probar (mándate el primero a ti mismo):
-- «Escríbeme un correo a mí diciendo hola» (antes: «recuerda que mi correo es …») → el globo muestra Para, Asunto y el
+- «Escríbeme un correo a mí diciendo hola» → va a la cuenta que configuraste; el globo muestra Para, Asunto y el
   texto; Fénix lee a quién va y pregunta «¿Lo envío?». Di «sí» → «Enviado.» y te llega el correo.
 - Responde «no» → no se envía nada.
-- «Escríbele a mi jefe que hoy no puedo ir porque estoy enfermo» → usa la dirección que le enseñaste.
-- Una dirección que no conoce → la tarjeta dice «⚠ Dirección nueva: revísala».
-- Alguien sin dirección guardada → «No sé el correo de …» y cómo enseñársela.
+- «Escríbele a mi jefe que hoy no puedo ir porque estoy enfermo» (con «mi jefe» en tus contactos) → dice «Envío el
+  correo a mi jefe en 10 segundos; di "cancela" para pararlo.» Cualquier palabra o el botón Cancelar lo paran.
+- Una dirección que no está en tus contactos → la tarjeta dice «⚠ Dirección nueva: revísala» y pide «sí».
+- Alguien que no está en tus contactos → «No sé el correo de …» y cómo guardarlo.
 
 Todavía no: leer, resumir, buscar ni borrar correos (siguiente parte de la etapa 7).
+
+## Contactos
+
+Fénix solo escribe a quien está en tu lista o a una dirección que digas en la misma orden. Ya **no** saca direcciones de
+lo que recuerda de ti (`Sobre mí.md`).
+
+- **Por voz:** «Fénix, guarda el correo de mamá: mamá arroba gmail punto com» → deletrea la dirección y pide «sí».
+- **A mano:** ⚙ → «Contactos»: se ven, se borran y se añaden.
+- **Los que ya tenías en tus notas:** «Fénix, pasa los correos a contactos» → lee la lista y pide «sí». No pisa los que
+  ya están. La primera vez que abre, si encuentra alguno, te lo dice.
+- **Sin «sí»:** solo a un contacto, con la orden dada directamente (no en los 7 s de seguimiento) y sin textos de fuera
+  en la conversación; aun así espera 10 s por si quieres cancelar.
+- A una dirección nueva dicha con nombre («escríbele a Ana a ana@ejemplo.com …»), tras enviarlo ofrece guardarla.
 
 ## Pantalla grande (Super+J)
 

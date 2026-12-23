@@ -11,6 +11,10 @@ object Rutas {
 
     val datos: File get() = File(xdg("XDG_DATA_HOME", ".local/share"), "fenix")
     val ajustes: File get() = File(xdg("XDG_CONFIG_HOME", ".config"), "fenix")
+    /** A quién puede escribir Fénix: nombre y dirección (lo lee y escribe solo Fénix). */
+    val contactos: File get() = File(ajustes, "contactos.json")
+    /** Marca de que ya se avisó, una vez, de que hay correos en las notas. */
+    val avisoContactos: File get() = File(datos, "contactos-aviso")
     val modelos: File get() = File(datos, "modelos")
     val llamaServer: File get() = File(datos, "llama/llama-server")
     val registroServidor: File get() = File(datos, "llama-server.log")

@@ -16,6 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -26,6 +30,11 @@ import androidx.compose.ui.unit.sp
 import com.fenixasistente.app.activacion.Sensibilidad
 import com.fenixasistente.pc.ajustes.MODELOS_NUBE
 import com.fenixasistente.pc.ajustes.AjustesPc
+import com.fenixasistente.pc.correo.Contacto
+import com.fenixasistente.pc.correo.Contactos
+import com.fenixasistente.pc.correo.DIRECCION
+import com.fenixasistente.pc.correo.palabrasDeNombre
+import java.time.LocalDate
 
 private val FORMA = RoundedCornerShape(16.dp)
 
@@ -41,6 +50,7 @@ fun PantallaAjustes(
     estadoVoz: String,
     crearAtajo: () -> Unit,
     avisoAtajo: String?,
+    contactos: Contactos,
     volver: () -> Unit,
     salir: () -> Unit,
 ) {
@@ -78,11 +88,51 @@ fun PantallaAjustes(
             Boton("Crear atajos Super+F y Super+J", crearAtajo, Colores.primario)
         }
         avisoAtajo?.let { Text(it, color = Colores.suave, fontSize = 12.sp) }
+        SeccionContactos(contactos)
         Text("Modelo: $estadoModelo", color = Colores.suave, fontSize = 12.sp)
         Text("Voz: $estadoVoz", color = Colores.suave, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Boton("Cerrar Fénix", salir, Colores.fuego)
     }
+}
+
+/** La lista de contactos: se ven, se borran y se agregan escribiendo. */
+@Composable
+private fun SeccionContactos(contactos: Contactos) {
+    var lista by remember { mutableStateOf(contactos.todos()) }
+    var nombre by remember { mutableStateOf("") }
+    var correo by remember { mutableStateOf("") }
+    var aviso by remember { mutableStateOf<String?>(null) }
+    fun cambiar(cambio: () -> Unit) {
+        aviso = runCatching(cambio).exceptionOrNull()?.let { "No pude guardar los contactos: ${it.message}" }
+        lista = contactos.todos()
+    }
+    Text("Contactos", color = Colores.texto, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    if (lista.isEmpty()) Text("Todavía no hay contactos.", color = Colores.suave, fontSize = 12.sp)
+    lista.forEach { c ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.nombre, color = Colores.texto, fontSize = 14.sp)
+                Text(c.correo, color = Colores.suave, fontSize = 12.sp)
+            }
+            Boton("Borrar", { cambiar { contactos.quitar(c.nombre) } }, Colores.suave)
+        }
+    }
+    Campo("Nombre (p. ej. mamá)", nombre) { nombre = it }
+    Campo("Correo", correo) { correo = it }
+    Boton("Añadir", {
+        val n = nombre.trim()
+        val d = correo.trim()
+        when {
+            palabrasDeNombre(n).isEmpty() -> aviso = "Falta el nombre."
+            !DIRECCION.matches(d) -> aviso = "Eso no parece una dirección de correo."
+            else -> {
+                cambiar { contactos.agregar(Contacto(n, d, LocalDate.now())) }
+                if (aviso == null) { nombre = ""; correo = "" }
+            }
+        }
+    }, Colores.primario)
+    aviso?.let { Text(it, color = Colores.fuego, fontSize = 12.sp) }
 }
 
 private val NOMBRE_SENSIBILIDAD = mapOf(Sensibilidad.BAJA to "Baja", Sensibilidad.MEDIA to "Media", Sensibilidad.ALTA to "Alta")

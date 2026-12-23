@@ -84,6 +84,9 @@ import com.fenixasistente.pc.respaldo.Respaldador
 import kotlinx.coroutines.runBlocking
 import com.fenixasistente.pc.herramientas.HerramientaAbrirApp
 import com.fenixasistente.pc.correo.CarteroSmtp
+import com.fenixasistente.pc.correo.Contactos
+import com.fenixasistente.pc.correo.HerramientaContactos
+import com.fenixasistente.pc.correo.avisoContactos
 import com.fenixasistente.pc.ventanas.ControlVentanas
 import com.fenixasistente.pc.ventanas.VentanaGrande
 import com.fenixasistente.pc.correo.HerramientaEscribirCorreo
@@ -292,6 +295,9 @@ fun main() {
         { carpetaRespaldo(ajustes.value, casa) },
         File(Rutas.datos, "respaldos"), idioma, PapeleraGio(comandos),
     )
+    // A quién se escribe sale de aquí (o de la orden), nunca de las notas libres.
+    val contactos = Contactos(Rutas.contactos)
+    val recuerdos: suspend () -> List<String> = { vault.datos.todos().map { it.texto } }
     val herramientas = listOf(
         // «Llegué a casa»: va la primera para que la respuesta a «¿A qué jugamos?» no caiga en otra herramienta.
         HerramientaLlegada(comandos, { leerApps(carpetasDeApps()) }, { leerJuegosSteam(carpetasSteam()) }, { ajustes.value.nombre }, idioma),
@@ -303,6 +309,8 @@ fun main() {
             reiniciar = { alcance.launch { esperarLibre(libreParaMejora); pedirReinicio.value = true } },
             alRestaurar = { almacen.congelar(); ajustesCongelados.set(true) },
         ),
+        // «Guarda el correo de mamá: …»: antes de navegador y de escribir correo, para que no se queden la frase.
+        HerramientaContactos(contactos, idioma, recuerdos),
         // Luego: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
         HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
             AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
@@ -331,8 +339,8 @@ fun main() {
         HerramientaVerRecordatorios(almacen.recordatorios, idioma),
         HerramientaClima(red, ciudadPorDefecto = { ajustes.value.ciudad }, idioma = idioma),
         HerramientaNoticias(red, idioma),
-        // Correo (etapa 7): la dirección y la contraseña de aplicación salen del llavero de GNOME.
-        HerramientaEscribirCorreo(LlaveroGnome(comandos), CarteroSmtp(), { vault.datos.todos().map { it.texto } }, idioma,
+        // Correo (etapa 7): la cuenta y la contraseña de aplicación salen del llavero de GNOME.
+        HerramientaEscribirCorreo(LlaveroGnome(comandos), CarteroSmtp(), contactos, idioma,
             redactar = { idea, i -> redactarCorreo(motor, idea, i, ajustes.value.nombre) }),
         // Archivos (etapa 5): antes de abrir_busqueda, porque «busca repetidos» es para revisar carpetas.
         HerramientaEscanear(zonasArchivos, ejecutorArchivos, idioma = idioma),
@@ -385,6 +393,10 @@ fun main() {
     alcance.launch { programador.rearmarAlIniciar() }
     // Limpia restos de una mejora a medias y dice el aviso pendiente («Instalé la mejora: …»).
     alcance.launch { mejorador.alArrancar()?.let(conversador::anunciar) }
+    // Una sola vez: si las notas tienen correos y aún no hay lista, se dice cómo pasarlos.
+    alcance.launch {
+        runCatching { avisoContactos(contactos, Rutas.avisoContactos, recuerdos, idioma) }.getOrNull()?.let(conversador::anunciar)
+    }
     // La copia del día: al abrir y luego cada hora (por si cambia el día o vuelve la USB).
     alcance.launch {
         while (isActive) {
@@ -500,6 +512,7 @@ fun main() {
                         }
                     },
                     avisoAtajo = avisoAtajo,
+                    contactos = contactos,
                     volver = { verAjustes = false },
                     salir = ::salir,
                 )
