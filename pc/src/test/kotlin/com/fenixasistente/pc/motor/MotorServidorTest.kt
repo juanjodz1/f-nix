@@ -68,28 +68,32 @@ class MotorServidorTest {
     }
 
     @Test fun argumentosConProyector() {
-        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), File("/m/mmproj.gguf"), 8080, "k")
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), File("/m/mmproj.gguf"), 8080)
         val i = a.indexOf("--mmproj")
         assertTrue(i > 0)
         assertEquals("/m/mmproj.gguf", a[i + 1])
-        assertFalse("--mmproj" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "k"))
+        assertFalse("--mmproj" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
     }
 
     /** 4096 no alcanzaba: la lista de herramientas y la conversación ya llegaban a 4100. */
     @Test fun contextoDe8192() {
-        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "k")
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080)
         assertEquals("8192", a[a.indexOf("-c") + 1])
     }
 
     /** Sin «-ngl» fijo, llama-server reparte el modelo según la memoria libre de la tarjeta (un juego abierto ya no lo tumba). */
     @Test fun noFijaCapasEnLaTarjeta() {
-        assertFalse("-ngl" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "k"))
+        assertFalse("-ngl" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
     }
 
-    @Test fun argumentosLlevanClaveYSinSlots() {
-        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "abc123")
-        assertEquals("abc123", a[a.indexOf("--api-key") + 1])
+    @Test fun laClaveVaEnElEntornoYNoEnLosArgumentos() {
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080)
+        // Los argumentos los ve cualquier usuario del PC en /proc; el entorno, solo el mismo usuario.
+        assertFalse(a.toString(), "--api-key" in a)
         assertTrue(a.toString(), "--no-slots" in a)
+        val e = entornoServidor("abc123")
+        assertEquals("abc123", e["LLAMA_API_KEY"])
+        assertEquals(MARCA_IMAGEN, e["LLAMA_MEDIA_MARKER"])
     }
 
     @Test fun claveAleatoriaDe32Hex() {
@@ -295,6 +299,6 @@ class MotorServidorTest {
 
     /** llama-server inventa la marca de la imagen al azar en cada arranque si no se la fija (LLAMA_MEDIA_MARKER). */
     @Test fun elServidorUsaLaMismaMarcaQueElPrompt() {
-        assertEquals(MARCA_IMAGEN, entornoServidor()["LLAMA_MEDIA_MARKER"])
+        assertEquals(MARCA_IMAGEN, entornoServidor("k")["LLAMA_MEDIA_MARKER"])
     }
 }

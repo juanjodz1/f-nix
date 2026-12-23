@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit
  * Un programa local que habla por HTTP en 127.0.0.1 (p. ej. whisper-server): se arranca la primera vez que hace falta,
  * se espera a que `/health` diga 200, y se cierra tras [inactividadMs] sin uso para devolver la memoria de la tarjeta.
  * Si el proceso murió, el siguiente [asegurar] arranca otro.
+ * [prefijo]: el comienzo de todas las rutas del servidor («» = ninguno; whisper usa [rutaSecreta]).
  */
 class ServidorLocal(
     private val nombre: String,
@@ -29,6 +30,7 @@ class ServidorLocal(
     private val sondeoMs: Long = 500,
     private val esperaArranqueMs: Long = 60_000,
     private val inactividadMs: Long = 30 * 60_000L,
+    val prefijo: String = "",
 ) {
     private val cliente = cliente.newBuilder().retryOnConnectionFailure(false).build()
     private val candado = Mutex()
@@ -70,7 +72,7 @@ class ServidorLocal(
 
     private suspend fun esperarSalud(p: ProcesoServidor): Boolean = withContext(Dispatchers.IO) {
         val limite = System.currentTimeMillis() + esperaArranqueMs
-        val peticion = Request.Builder().url("http://127.0.0.1:${p.puerto}/health").build()
+        val peticion = Request.Builder().url("http://127.0.0.1:${p.puerto}$prefijo/health").build()
         while (System.currentTimeMillis() < limite && p.vivo) {
             val ok = runCatching { cliente.newCall(peticion).execute().use { it.code == 200 } }.getOrDefault(false)
             if (ok) return@withContext true
@@ -84,23 +86,17 @@ class ServidorLocal(
     override fun toString() = "ServidorLocal($nombre)"
 }
 
-/**
- * Lanza whisper-server (español, sin marcas de tiempo) con su registro y su número de proceso.
- * Sin clave: whisper-server v1.9.6 (la que instala instalar-voz.fish) no tiene `--api-key`, así que cualquier programa
- * del PC puede llamarlo en 127.0.0.1 (no lee conversaciones; /load sí carga otro modelo). Si una versión nueva trae
- * clave, ponerla aquí como en llama-server (MotorServidor).
- */
+/** Lanza whisper-server con su registro y su número de proceso, con las rutas bajo [prefijo] ([rutaSecreta]). */
 class LanzadorWhisper(
     private val binario: File,
     private val modelo: File,
     private val registro: File,
     private val archivoPid: File,
+    private val prefijo: String,
 ) : (Int) -> ProcesoServidor {
     override fun invoke(puerto: Int): ProcesoServidor {
         registro.parentFile?.mkdirs()
-        val proc = ProcessBuilder(
-            binario.path, "-m", modelo.path, "--host", "127.0.0.1", "--port", puerto.toString(), "-l", "es", "-nt",
-        ).redirectErrorStream(true).redirectOutput(registro).start()
+        val proc = ProcessBuilder(argumentosWhisper(binario, modelo, puerto, prefijo)).redirectErrorStream(true).redirectOutput(registro).start()
         runCatching { archivoPid.writeText(proc.pid().toString()) }
         val gancho = Thread { proc.destroy() }
         Runtime.getRuntime().addShutdownHook(gancho)
@@ -117,3 +113,16 @@ class LanzadorWhisper(
         }
     }
 }
+
+/**
+ * Un prefijo de ruta al azar («/» y 32 cifras hex) para whisper-server, nuevo en cada arranque de Fénix: whisper-server
+ * v1.9.6 no tiene clave, pero con `--request-path` todas sus rutas (también /load, /inference y /health) quedan debajo,
+ * así que otro programa o una página web no las encuentra.
+ */
+fun rutaSecreta(): String = "/" + claveAleatoria()
+
+/** Argumentos de whisper-server: español, sin marcas de tiempo, solo en 127.0.0.1 y bajo [prefijo]. */
+fun argumentosWhisper(binario: File, modelo: File, puerto: Int, prefijo: String): List<String> = listOf(
+    binario.path, "-m", modelo.path, "--host", "127.0.0.1", "--port", puerto.toString(), "-l", "es", "-nt",
+    "--request-path", prefijo,
+)

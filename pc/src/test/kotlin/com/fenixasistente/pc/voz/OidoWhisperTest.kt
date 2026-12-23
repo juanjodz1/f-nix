@@ -29,11 +29,12 @@ class OidoWhisperTest {
     /** Respuestas en orden para las primeras peticiones; después, [respuesta]. */
     private val respuestas = ArrayDeque<String>()
     private val cuerpos = mutableListOf<String>()
+    private val rutas = java.util.Collections.synchronizedList(mutableListOf<String?>())
 
     init {
         web.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) = when (request.path) {
-                "/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
+            override fun dispatch(request: RecordedRequest) = when (request.path.also { rutas += it }) {
+                "/health", "/secreto/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
                 else -> { cuerpos += request.body.readUtf8(); MockResponse().setBody(respuestas.removeFirstOrNull() ?: respuesta) }
             }
         }
@@ -55,15 +56,21 @@ class OidoWhisperTest {
     private fun microfono(audio: ShortArray, alFinal: Int = 0, tiempoReal: Boolean = false) =
         Microfono { Canal(FuenteFalsa(audio, alFinal), tiempoReal).also { canales += it } }
 
-    private fun servidor() = ServidorLocal("whisper", { _ ->
+    private fun servidor(prefijo: String = "") = ServidorLocal("whisper", { _ ->
         object : ProcesoServidor {
             override val vivo = true
             override val puerto = web.port
             override fun detener() {}
         }
-    }, OkHttpClient(), GlobalScope, sondeoMs = 10)
+    }, OkHttpClient(), GlobalScope, sondeoMs = 10, prefijo = prefijo)
 
-    private fun oido(m: Microfono, idioma: IdiomaActual = IdiomaActual()) = OidoWhisper(m, servidor(), OkHttpClient(), idioma)
+    private fun oido(m: Microfono, idioma: IdiomaActual = IdiomaActual(), prefijo: String = "") =
+        OidoWhisper(m, servidor(prefijo), OkHttpClient(), idioma)
+
+    @Test fun conPrefijoTodoVaBajoLaRutaSecreta() = runBlocking {
+        assertEquals(ResultadoOido.Texto("Sube el volumen."), oido(microfono(frase), prefijo = "/secreto").escuchar(5000))
+        assertEquals(listOf("/secreto/health", "/secreto/inference"), rutas.toList())
+    }
     private fun todos(i: Idioma = Idioma.ES) = IdiomaActual(Idioma.entries.toSet()).apply { valor = i }
 
     /** El valor de un campo del formulario multipart. */

@@ -54,7 +54,7 @@ interface ProcesoServidor {
 fun interface LanzadorServidor {
     /**
      * [proyector]: la pieza de visión (`--mmproj`), o null para arrancar solo con texto.
-     * [clave]: la clave de esta vez (`--api-key`); sin ella llama-server no responde.
+     * [clave]: la clave de esta vez (va en LLAMA_API_KEY, ver [entornoServidor]); sin ella llama-server no responde.
      */
     fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int, clave: String): ProcesoServidor
 }
@@ -71,8 +71,11 @@ private const val SISTEMA_VISION =
  */
 const val MARCA_IMAGEN = "<__media__>"
 
-/** Variables de entorno con que se arranca llama-server. */
-fun entornoServidor(): Map<String, String> = mapOf("LLAMA_MEDIA_MARKER" to MARCA_IMAGEN)
+/**
+ * Variables de entorno con que se arranca llama-server. La clave va aquí (LLAMA_API_KEY, igual que `--api-key`) y no en
+ * los argumentos: los argumentos los ve cualquier usuario del PC en /proc; el entorno, solo el mismo usuario.
+ */
+fun entornoServidor(clave: String): Map<String, String> = mapOf("LLAMA_MEDIA_MARKER" to MARCA_IMAGEN, "LLAMA_API_KEY" to clave)
 
 /** Falta la pieza de visión (mmproj): el modelo no puede mirar imágenes. */
 class SinVision : Exception("falta la pieza de visión")
@@ -280,20 +283,20 @@ class MotorServidor(
     private fun puertoLibre(): Int = ServerSocket(0).use { it.localPort }
 }
 
-fun argumentosServidor(binario: File, modelo: File, proyector: File?, puerto: Int, clave: String): List<String> = buildList {
+fun argumentosServidor(binario: File, modelo: File, proyector: File?, puerto: Int): List<String> = buildList {
     addAll(listOf(binario.path, "-m", modelo.path))
     if (proyector != null) addAll(listOf("--mmproj", proyector.path))
     addAll(listOf("--host", "127.0.0.1", "--port", puerto.toString(), "-c", CONTEXTO.toString()))
-    // Sin la clave no responde; sin /slots nadie puede leer lo que está procesando.
-    addAll(listOf("--api-key", clave, "--no-slots"))
+    // Sin /slots nadie puede leer lo que está procesando (la clave va en el entorno: entornoServidor).
+    add("--no-slots")
 }
 
 /** Lanza el llama-server de verdad, con el registro en [registro] y su número de proceso en [archivoPid]. */
 class LanzadorReal(private val registro: File, private val archivoPid: File? = null) : LanzadorServidor {
     override fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int, clave: String): ProcesoServidor {
         registro.parentFile?.mkdirs()
-        val proc = ProcessBuilder(argumentosServidor(binario, modelo, proyector, puerto, clave))
-            .apply { environment().putAll(entornoServidor()) }
+        val proc = ProcessBuilder(argumentosServidor(binario, modelo, proyector, puerto))
+            .apply { environment().putAll(entornoServidor(clave)) }
             .redirectErrorStream(true).redirectOutput(registro).start()
         archivoPid?.let { runCatching { it.writeText(proc.pid().toString()) } }
         val gancho = Thread { proc.destroy() }

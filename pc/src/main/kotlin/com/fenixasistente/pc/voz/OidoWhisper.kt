@@ -158,7 +158,7 @@ class OidoWhisper(
             .addFormDataPart("temperature", "0")
             .addFormDataPart("prompt", "Fénix")
             .build()
-        val l = cliente.newCall(Request.Builder().url("http://127.0.0.1:$puerto/inference").post(cuerpo).build())
+        val l = cliente.newCall(Request.Builder().url("http://127.0.0.1:$puerto${servidor.prefijo}/inference").post(cuerpo).build())
         llamada = l
         try {
             return l.execute().use { r ->

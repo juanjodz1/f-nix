@@ -52,6 +52,7 @@ import com.fenixasistente.app.activacion.ModeloVosk
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.Voz
 import com.fenixasistente.pc.motor.LanzadorWhisper
+import com.fenixasistente.pc.motor.rutaSecreta
 import com.fenixasistente.pc.motor.ServidorLocal
 import com.fenixasistente.pc.sistema.Buzon
 import com.fenixasistente.pc.sistema.MicrofonoPipeWire
@@ -375,9 +376,10 @@ fun main() {
     // Voz: whisper-server para oír, Piper para hablar, Vosk para «Fénix, despierta». Lo que falte, se avisa.
     val estadoVoz = revisarVoz(Rutas.voz)
     val microfono = MicrofonoPipeWire()
+    val rutaWhisper = rutaSecreta()
     val whisper = ServidorLocal(
-        "whisper-server", LanzadorWhisper(Rutas.whisperServidor, Rutas.whisperModelo, Rutas.registroWhisper, Rutas.pidWhisper),
-        cliente, alcance,
+        "whisper-server", LanzadorWhisper(Rutas.whisperServidor, Rutas.whisperModelo, Rutas.registroWhisper, Rutas.pidWhisper, rutaWhisper),
+        cliente, alcance, prefijo = rutaWhisper,
     )
     val oido: Oido = if (estadoVoz.oido) OidoWhisper(microfono, whisper, cliente, idioma) else OidoSinVoz
     val voz: Voz = if (estadoVoz.voz) {

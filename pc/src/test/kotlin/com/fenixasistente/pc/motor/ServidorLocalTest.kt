@@ -16,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ServidorLocalTest {
     private val web = MockWebServer()
@@ -90,5 +91,29 @@ class ServidorLocalTest {
         assertTrue(procesos.single().vivo)
         delay(900)
         assertFalse(procesos.single().vivo)
+    }
+
+    @Test fun laSaludVaBajoElPrefijo() = runBlocking {
+        val rutas = mutableListOf<String?>()
+        web.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                rutas += request.path
+                return if (request.path == "/abc/health") MockResponse().setBody("{}") else MockResponse().setResponseCode(404)
+            }
+        }
+        val s = ServidorLocal("prueba", { _ -> ProcesoFalso(web.port) }, OkHttpClient(), GlobalScope, sondeoMs = 10, esperaArranqueMs = 300, prefijo = "/abc")
+        assertEquals(web.port, s.asegurar())
+        assertEquals("/abc", s.prefijo)
+        assertEquals("/abc/health", rutas.first())
+    }
+
+    @Test fun whisperArrancaConLaRutaSecreta() {
+        val r = rutaSecreta()
+        assertTrue(r, Regex("/[0-9a-f]{32}").matches(r))
+        assertTrue(r != rutaSecreta())
+        val a = argumentosWhisper(File("/v/whisper-server"), File("/v/m.bin"), 9000, r)
+        assertEquals(r, a[a.indexOf("--request-path") + 1])
+        assertEquals("9000", a[a.indexOf("--port") + 1])
+        assertEquals("127.0.0.1", a[a.indexOf("--host") + 1])
     }
 }

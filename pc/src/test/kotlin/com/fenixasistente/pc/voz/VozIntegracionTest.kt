@@ -42,10 +42,11 @@ class VozIntegracionTest {
         }
         val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val cliente = OkHttpClient()
+        val ruta = com.fenixasistente.pc.motor.rutaSecreta()
         val servidor = ServidorLocal(
             "whisper-server",
-            LanzadorWhisper(whisper!!, modelo!!, File(tmp.root, "whisper.log"), File(tmp.root, "whisper.pid")),
-            cliente, alcance, esperaArranqueMs = 120_000,
+            LanzadorWhisper(whisper!!, modelo!!, File(tmp.root, "whisper.log"), File(tmp.root, "whisper.pid"), ruta),
+            cliente, alcance, esperaArranqueMs = 120_000, prefijo = ruta,
         )
         try {
             servidor.asegurar()
