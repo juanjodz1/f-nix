@@ -121,8 +121,9 @@ class MejoradorTest {
         assertTrue(texto, texto.startsWith("Instalé la mejora: Añadí luces."))
         assertTrue(texto, texto.contains("Pasaron 5 pruebas."))
         assertFalse(texto, texto.contains("GitHub"))
+        assertTrue(texto, texto.contains("Queda solo en esta PC."))
         assertEquals(1, reinicios.get())
-        assertEquals(head(), git(origen, "rev-parse", "main"))
+        assertEquals("GitHub no se toca: subir es cosa de Juan", base, git(origen, "rev-parse", "main"))
         assertEquals("$base\n${head()}", File(datos, "mejoras/ultima").readText().trim())
         assertNull(pasos.last())
         assertFalse(m.trabajando)
@@ -247,19 +248,6 @@ class MejoradorTest {
         assertEquals(1, reinicios.get())
     }
 
-    @Test fun pushFallidoInstalaIgual() {
-        git(repo, "remote", "set-url", "origin", File(tmp.root, "no-existe.git").path)
-        val m = mejorador()
-        m.empezar("pon luces")
-        esperar(m)
-        assertEquals("luces", git(repo, "log", "-1", "--format=%s"))
-        val texto = aviso.readText()
-        assertTrue(texto, texto.startsWith("Instalé la mejora: Añadí luces."))
-        assertTrue(texto, texto.contains("No pude subirla a GitHub."))
-        assertEquals(1, reinicios.get())
-        sinRestos()
-    }
-
     @Test fun sinClaude() {
         val m = mejorador(comando = listOf("no-existe-xyz"))
         m.empezar("pon luces")
@@ -304,7 +292,7 @@ class MejoradorTest {
 
     private fun delay300() = Thread.sleep(300)
 
-    /** Claude, en su copia, planta un objeto de reemplazo y un exclude: nada de eso llega al repo ni a GitHub. */
+    /** Claude, en su copia, planta un objeto de reemplazo y un exclude: nada de eso llega al repo. */
     @Test fun laCajaNoTocaElGitDelRepo() {
         val exclude = File(repo, ".git/info/exclude").let { if (it.exists()) it.readText() else null }
         val guion = "echo luz > luces.txt && git add luces.txt && git commit -qm luces && " +
@@ -324,7 +312,7 @@ class MejoradorTest {
         assertEquals(emptyList<String>(), avisos)
         assertEquals("", git(repo, "for-each-ref", "refs/replace/"))
         assertEquals(exclude, File(repo, ".git/info/exclude").let { if (it.exists()) it.readText() else null })
-        assertEquals("LEEME.md\nluces.txt", git(origen, "ls-tree", "--name-only", "main"))
+        assertEquals(base, git(origen, "rev-parse", "main"))
         assertEquals("LEEME.md\nluces.txt", git(repo, "ls-tree", "--name-only", "HEAD"))
         assertFalse(File(repo, "malo.txt").exists())
         sinRestos()
@@ -397,7 +385,7 @@ class MejoradorTest {
         permitido.set(true)
         esperar(m)
         assertEquals(1, reinicios.get())
-        assertEquals(head(), git(origen, "rev-parse", "main"))
+        assertEquals(base, git(origen, "rev-parse", "main"))
         assertTrue(File(datos, "mejoras/ultima").exists())
         sinRestos()
     }
@@ -413,7 +401,7 @@ class MejoradorTest {
         assertEquals(instalada, git(repo, "rev-parse", "HEAD~1"))
         assertEquals("Deshice la última mejora.", aviso.readText().trim())
         assertEquals(2, reinicios.get())
-        assertEquals(head(), git(origen, "rev-parse", "main"))
+        assertEquals(base, git(origen, "rev-parse", "main"))
         assertFalse(File(datos, "mejoras/ultima").exists())
     }
 
@@ -450,7 +438,7 @@ class MejoradorTest {
         assertTrue(m2.trabajando)
         assertEquals("Espera a que termine la mejora que estoy haciendo.", runBlocking { m2.deshacer() })
         assertEquals(instalada, head())
-        assertEquals(instalada, git(origen, "rev-parse", "main"))
+        assertEquals(base, git(origen, "rev-parse", "main"))
         assertTrue(File(datos, "mejoras/ultima").exists())
         assertEquals(1, reinicios.get())
         assertTrue(m2.trabajando)
@@ -478,7 +466,7 @@ class MejoradorTest {
         assertEquals("luces", git(repo, "log", "-1", "--format=%s"))
         assertEquals(listOf("Instalé la mejora, pero algo falló al terminar."), avisos)
         assertEquals(1, reinicios.get())
-        assertEquals(head(), git(origen, "rev-parse", "main"))
+        assertEquals(base, git(origen, "rev-parse", "main"))
         sinRestos()
     }
 

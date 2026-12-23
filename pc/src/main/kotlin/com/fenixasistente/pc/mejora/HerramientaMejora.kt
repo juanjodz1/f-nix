@@ -1,5 +1,6 @@
 package com.fenixasistente.pc.mejora
 
+import com.fenixasistente.app.herramientas.AccionPendiente
 import com.fenixasistente.app.herramientas.Atajo
 import com.fenixasistente.app.herramientas.Herramienta
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
@@ -162,15 +163,35 @@ class HerramientaMejora(
         coincidir(texto, idiomas, ATAJO_MEJORA)?.let { (args, i) -> Atajo(args, i) }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta = when (args.texto("accion")?.trim()?.lowercase()) {
-        "mejorar" -> args.texto("pedido")?.takeUnless(::sinContenido)?.let { ResultadoHerramienta.Ok(mejorador.empezar(it)) }
+        "mejorar" -> args.texto("pedido")?.takeUnless(::sinContenido)?.let(::confirmarMejora)
             ?: ResultadoHerramienta.Ok(idioma.t("¿Qué quieres que mejore?", "Cosa vuoi che migliori?",
                 "Qu'est-ce que tu veux que j'améliore ?", "What do you want me to improve?"))
-        "deshacer" -> ResultadoHerramienta.Ok(mejorador.deshacer()
-            ?: idioma.t("Deshaciendo la última mejora.", "Annullo l'ultimo miglioramento.", "J'annule la dernière amélioration.", "Undoing the last upgrade."))
+        "deshacer" -> confirmarDeshacer()
         "parar" -> ResultadoHerramienta.Ok(mejorador.parar())
         else -> ResultadoHerramienta.Error(idioma.t("Puedo mejorarme, deshacer la última mejora o parar la que está en curso.",
             "Posso migliorarmi, annullare l'ultimo miglioramento o fermare quello in corso.",
             "Je peux m'améliorer, annuler la dernière amélioration ou arrêter celle en cours.",
             "I can improve myself, undo the last upgrade or stop the one in progress."))
+    }
+
+    // Programar o quitar una mejora cambia a Fénix: siempre con el «sí» (ver [AccionPendiente.sinPreguntar]).
+    private fun confirmarMejora(pedido: String): ResultadoHerramienta {
+        val dicho = pedido.trim().trimEnd('.', '!', '…', ' ')
+        return ResultadoHerramienta.Confirmar(AccionPendiente(
+            resumen = idioma.t("Mejora", "Miglioramento", "Amélioration", "Upgrade") + ": $dicho",
+            lectura = idioma.t("Entendí que quieres que me mejore así: $dicho. ¿La hago?",
+                "Ho capito che vuoi che mi migliori così: $dicho. Lo faccio?",
+                "J'ai compris que tu veux que je m'améliore comme ça : $dicho. Je le fais ?",
+                "I understood you want me to improve like this: $dicho. Shall I do it?"),
+        ) { mejorador.empezar(pedido) })
+    }
+
+    private fun confirmarDeshacer(): ResultadoHerramienta {
+        val pregunta = idioma.t("¿Deshago la última mejora?", "Annullo l'ultimo miglioramento?",
+            "J'annule la dernière amélioration ?", "Shall I undo the last upgrade?")
+        return ResultadoHerramienta.Confirmar(AccionPendiente(resumen = pregunta, lectura = pregunta) {
+            mejorador.deshacer()
+                ?: idioma.t("Deshaciendo la última mejora.", "Annullo l'ultimo miglioramento.", "J'annule la dernière amélioration.", "Undoing the last upgrade.")
+        })
     }
 }

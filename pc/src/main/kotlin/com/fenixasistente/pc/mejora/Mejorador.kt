@@ -25,13 +25,11 @@ private val ESTAMPA = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 /** Lo que nunca se toca al limpiar `mejoras/`. */
 private val PERMANENTES = setOf("gradle", "ultima", "aviso.txt")
 
-/** Variables que `git push` necesita para el acceso normal de Juan (agente SSH, llavero por D-Bus). */
-private val VARIABLES_PUSH = listOf("SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
-
 /**
  * La automejora: copia (un clon aparte) → Claude Code en una caja con red → comprobaciones (commits, archivos
  * protegidos, secretos) → pruebas en una caja sin red sobre una copia limpia del commit → esperar a que
- * Fénix esté libre → merge ff → push → aviso → reinicio. Una sola mejora a la vez.
+ * Fénix esté libre → merge ff → aviso → reinicio. Una sola mejora a la vez. Nunca sube nada: el push lo hace
+ * Juan a mano.
  *
  * Todo git del host va con hooks y fsmonitor apagados y sin objetos de reemplazo. La caja de Claude solo ve su
  * clon; de él se trae (con fsck) la rama a `refs/mejora-tmp/<id>` y desde ahí todo usa ese hash.
@@ -92,9 +90,9 @@ class Mejorador(
         trabajo?.join()
     }
 
-    /** Deshace la última mejora instalada (revert + push + reinicio). Devuelve la frase si no hay reinicio. */
+    /** Deshace la última mejora instalada (revert + reinicio). Devuelve la frase si no hay reinicio. */
     suspend fun deshacer(): String? = candadoRepo.withLock {
-        // Revertir, subir y reiniciar con una mejora en marcha la mataría sin avisar.
+        // Revertir y reiniciar con una mejora en marcha la mataría sin avisar.
         if (trabajando) return t("Espera a que termine la mejora que estoy haciendo.", "Aspetta che finisca il miglioramento che sto facendo.",
             "Attends que j'aie fini l'amélioration en cours.", "Wait until I finish the upgrade I'm working on.")
         val lineas = ultima.takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -107,7 +105,6 @@ class Mejorador(
                 "La cartella di Fénix è cambiata dall'ultimo miglioramento; non ho annullato niente.",
                 "Le dossier de Fénix a changé depuis la dernière amélioration ; je n'ai rien annulé.",
                 "Fénix's folder changed since the last upgrade; I didn't undo anything.")
-        val rama = git("rev-parse", "--abbrev-ref", "HEAD").orEmpty()
         if (git("revert", "--no-edit", "$base..$nuevo") == null) {
             git("revert", "--abort")
             return t("No pude deshacer la última mejora; la carpeta de Fénix quedó como estaba.",
@@ -115,10 +112,9 @@ class Mejorador(
                 "Je n'ai pas pu annuler la dernière amélioration ; le dossier de Fénix est resté tel quel.",
                 "I couldn't undo the last upgrade; Fénix's folder was left as it was.")
         }
-        val subida = subir(rama)
         ultima.delete()
         aviso.writeText(t("Deshice la última mejora.", "Ho annullato l'ultimo miglioramento.",
-            "J'ai annulé la dernière amélioration.", "I undid the last upgrade.") + if (subida) "" else noSubi())
+            "J'ai annulé la dernière amélioration.", "I undid the last upgrade."))
         reiniciar()
         null
     }
@@ -163,7 +159,7 @@ class Mejorador(
             if (mensaje != null) {
                 anunciar(mensaje)
             } else {
-                // El push y la limpieza pueden tardar: puede haber empezado otra conversación mientras tanto.
+                // La limpieza puede tardar: puede haber empezado otra conversación mientras tanto.
                 while (!libre()) delay(esperaLibreMs)
                 reiniciar()
             }
@@ -253,7 +249,7 @@ class Mejorador(
         return withContext(NonCancellable) { instalar(base, nuevo, ramaRepo, resumen, total) }
     }
 
-    /** merge ff → ultima → push → aviso. Devuelve la frase del fallo o null si quedó instalada. */
+    /** merge ff → ultima → aviso. Devuelve la frase del fallo o null si quedó instalada. */
     private suspend fun instalar(base: String, nuevo: String, ramaRepo: String, resumen: String, total: Int): String? {
         candadoRepo.withLock {
             val estado = git("status", "--porcelain") ?: return algoFallo()
@@ -278,12 +274,10 @@ class Mejorador(
                 return cambio
             }
             // Ya está instalada: nada de aquí en adelante puede acabar en «no instalé…».
-            val subida = runCatching { subir(ramaRepo) }.getOrDefault(false)
-            val escrito = runCatching { aviso.writeText(t("Instalé la mejora: $resumen Pasaron $total pruebas. Si no te gusta, di «deshaz la última mejora».",
-                "Ho installato il miglioramento: $resumen Sono passati $total test. Se non ti piace, di' «annulla l'ultimo miglioramento».",
-                "J'ai installé l'amélioration : $resumen $total tests ont réussi. Si elle ne te plaît pas, dis « annule la dernière amélioration ».",
-                "I installed the upgrade: $resumen $total tests passed. If you don't like it, say \"undo the last upgrade\".") +
-                if (subida) "" else noSubi()) }.isSuccess
+            val escrito = runCatching { aviso.writeText(t("Instalé la mejora: $resumen Pasaron $total pruebas. Queda solo en esta PC. Si no te gusta, di «deshaz la última mejora».",
+                "Ho installato il miglioramento: $resumen Sono passati $total test. Resta solo su questo PC. Se non ti piace, di' «annulla l'ultimo miglioramento».",
+                "J'ai installé l'amélioration : $resumen $total tests ont réussi. Elle reste seulement sur ce PC. Si elle ne te plaît pas, dis « annule la dernière amélioration ».",
+                "I installed the upgrade: $resumen $total tests passed. It stays only on this PC. If you don't like it, say \"undo the last upgrade\".")) }.isSuccess
             if (!escrito) anunciar(t("Instalé la mejora, pero algo falló al terminar.",
                 "Ho installato il miglioramento, ma qualcosa è andato storto alla fine.",
                 "J'ai installé l'amélioration, mais quelque chose a échoué à la fin.",
@@ -367,13 +361,6 @@ class Mejorador(
         if (origen.isFile) Files.copy(origen.toPath(), File(copia, "local.properties").toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
-    /** `git push origin <rama>` con el acceso normal de Juan; false si no se pudo. */
-    private suspend fun subir(rama: String): Boolean {
-        val entorno = entornoGit() + VARIABLES_PUSH.mapNotNull { k -> entornoHost[k]?.let { k to it } } +
-            ("GIT_SSH_COMMAND" to "ssh -o BatchMode=yes")
-        return lanzador.correr(gitArgs("push", "-q", "origin", rama), repo, entorno, LIMITE_GIT_MS).codigo == 0
-    }
-
     /**
      * El upload-pack del fetch desde la copia. Con caja corre en bwrap viendo solo la copia (solo lectura) y el
      * sistema, sin red: unas alternates, objetos enlazados o un gitfile que Claude apunte a otro repo del host no
@@ -405,9 +392,6 @@ class Mejorador(
         }
         return if (fin.codigo == 0) synchronized(salida) { salida.toString().trimEnd() } else null
     }
-
-    private fun noSubi() = t(" No pude subirla a GitHub.", " Non sono riuscito a caricarlo su GitHub.",
-        " Je n'ai pas pu l'envoyer sur GitHub.", " I couldn't push it to GitHub.")
 
     private fun algoFallo() = t("Algo falló en la mejora; no instalé nada.", "Qualcosa è andato storto nel miglioramento; non ho installato niente.",
         "Quelque chose a échoué dans l'amélioration ; je n'ai rien installé.", "Something went wrong with the upgrade; I didn't install anything.")

@@ -386,8 +386,8 @@ de 10 a 50 centavos de dólar. Lo dice al final. El límite de gasto de console.
 
 ## Que Fénix se mejore solo
 
-Le pides a Fénix un cambio de sí mismo y Claude Code lo programa en una copia aparte. Fénix lo prueba y, si todo está
-bien, lo instala solo, se reinicia y te dice qué cambió.
+Le pides a Fénix un cambio de sí mismo, te repite lo que entendió y pregunta antes de empezar. Con tu «sí», Claude Code
+lo programa en una copia aparte. Fénix lo prueba y, si todo está bien, lo instala solo, se reinicia y te dice qué cambió.
 
 Instalación (una sola vez):
 
@@ -401,10 +401,12 @@ Usa tu cuenta Pro, nunca una clave de API: Fénix le quita a Claude Code cualqui
 mejora no cobra aparte. Sí gasta el cupo de tu plan Pro (el mismo que usas en claude.ai).
 
 Qué probar:
-- «Fénix, mejórate: ponte un reloj en el globo» → dice «Empiezo; te aviso cuando termine.». En el globo, junto a
+- «Fénix, mejórate: ponte un reloj en el globo» → pregunta «Entendí que quieres que me mejore así: … ¿La hago?».
+  Con «sí» dice «Empiezo; te aviso cuando termine.»; con cualquier otra cosa no hace nada. En el globo, junto a
   «escuchando…», sale «Mejora: …» con lo que va haciendo. Al terminar se cierra, vuelve a abrirse solo y dice
   «Instalé la mejora: …».
-- «Para la mejora» → la corta y no instala nada. «Deshaz la última mejora» → quita la última y se reinicia.
+- «Para la mejora» → la corta y no instala nada (sin preguntar). «Deshaz la última mejora» → pregunta «¿Deshago la
+  última mejora?» y, con «sí», quita la última y se reinicia.
 - Pide otra mejora mientras una está en curso → «Ya estoy trabajando en otra mejora.»
 
 Qué no se instala nunca (te dice por qué):
@@ -413,7 +415,12 @@ Qué no se instala nunca (te dice por qué):
   Gradle; la lista está en `CLAUDE.md` en la raíz);
 - una que trae algo que parece un secreto (claves, contraseñas).
 
-Cada mejora instalada se sube a GitHub. Si no hay red o falta la sesión de git, queda instalada igual y te lo dice.
+Fénix no sube nada a GitHub: cada mejora (y cada vez que la deshaces) queda solo en tu PC. Cuando la hayas revisado,
+súbela a mano:
+
+```fish
+cd ~/f-nix; and git push
+```
 
 Límites:
 - Claude trabaja dentro de una caja (bubblewrap): ve solo la copia, y desde ahí no puede cambiar sus propios ajustes

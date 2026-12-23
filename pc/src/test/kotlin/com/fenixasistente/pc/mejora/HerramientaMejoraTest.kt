@@ -1,6 +1,7 @@
 package com.fenixasistente.pc.mejora
 
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.SinPreguntar
 import com.fenixasistente.app.herramientas.texto
 import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
@@ -180,7 +181,7 @@ class HerramientaMejoraTest {
         check(p.waitFor(30, TimeUnit.SECONDS) && p.exitValue() == 0) { "git ${a.joinToString(" ")}: $s" }
     }
 
-    private fun herramienta(guion: String = "sleep 30"): Pair<HerramientaMejora, Mejorador> {
+    private fun herramienta(guion: String = "sleep 30", idioma: IdiomaActual = IdiomaActual()): Pair<HerramientaMejora, Mejorador> {
         val origen = tmp.newFolder("origen.git")
         git(origen, "-c", "init.defaultBranch=main", "init", "-q", "--bare")
         val repo = tmp.newFolder("f-nix")
@@ -193,7 +194,6 @@ class HerramientaMejoraTest {
         git(repo, "commit", "-qm", "inicio")
         git(repo, "remote", "add", "origin", origen.path)
         git(repo, "push", "-q", "origin", "main")
-        val idioma = IdiomaActual()
         val m = Mejorador(
             repo, tmp.newFolder("datos"), alcance,
             idioma = idioma,
@@ -207,20 +207,51 @@ class HerramientaMejoraTest {
 
     private fun args(vararg p: Pair<String, String>) = JsonObject(p.associate { it.first to JsonPrimitive(it.second) })
 
-    @Test fun ejecutarLlamaAlMejorador() = runBlocking {
+    private suspend fun HerramientaMejora.pregunta(vararg p: Pair<String, String>) =
+        (ejecutar(args(*p)) as ResultadoHerramienta.Confirmar).accion
+
+    @Test fun mejorarPreguntaAntesDeEmpezar() = runBlocking {
         val (h, m) = herramienta()
-        assertEquals(ResultadoHerramienta.Ok("Empiezo; te aviso cuando termine."), h.ejecutar(args("accion" to "mejorar", "pedido" to "x")))
+        val a = h.pregunta("accion" to "mejorar", "pedido" to "pon un reloj.")
+        assertTrue(!m.trabajando)
+        assertEquals("Mejora: pon un reloj", a.resumen)
+        assertEquals("Entendí que quieres que me mejore así: pon un reloj. ¿La hago?", a.lectura)
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+        assertEquals("Empiezo; te aviso cuando termine.", a.ejecutar())
         assertTrue(m.trabajando)
         assertEquals(ResultadoHerramienta.Ok("Paré la mejora."), h.ejecutar(args("accion" to "parar")))
+    }
+
+    /** Las órdenes por atajo («mejórate: …») en los cuatro idiomas también preguntan; «para la mejora», no. */
+    @Test fun losAtajosTambienPreguntan() = runBlocking {
+        val idioma = IdiomaActual()
+        val (h, m) = herramienta(idioma = idioma)
+        for ((i, frase) in listOf(
+            Idioma.ES to "Fénix, mejórate: pon un reloj", Idioma.IT to "Migliorati: aggiungi un orologio",
+            Idioma.FR to "Améliore-toi : ajoute une horloge", Idioma.EN to "Upgrade yourself: add a clock",
+        )) {
+            idioma.valor = i
+            val r = h.ejecutar(h.atajoEn(frase, setOf(i))!!.args)
+            assertTrue("$i $r", r is ResultadoHerramienta.Confirmar)
+            val lectura = (r as ResultadoHerramienta.Confirmar).accion.lectura
+            assertTrue(lectura, frase.substringAfter("Fénix, ") in lectura)
+            assertTrue(!m.trabajando)
+        }
+        idioma.valor = Idioma.ES
+        assertEquals(ResultadoHerramienta.Ok("No estoy trabajando en ninguna mejora."),
+            h.ejecutar(h.atajoEn("para la mejora", setOf(Idioma.ES))!!.args))
+    }
+
+    @Test fun deshacerPreguntaAntes() = runBlocking {
+        val (h, _) = herramienta()
+        val a = h.pregunta("accion" to "deshacer")
+        assertEquals("¿Deshago la última mejora?", a.lectura)
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+        assertEquals("No hay ninguna mejora que deshacer.", a.ejecutar())
     }
 
     @Test fun mejorarSinPedidoEsError() = runBlocking {
         val (h, _) = herramienta()
         assertTrue(h.ejecutar(args("accion" to "baila")) is ResultadoHerramienta.Error)
-    }
-
-    @Test fun deshacerSinNadaDiceQueNoHay() = runBlocking {
-        val (h, _) = herramienta()
-        assertEquals(ResultadoHerramienta.Ok("No hay ninguna mejora que deshacer."), h.ejecutar(args("accion" to "deshacer")))
     }
 }
