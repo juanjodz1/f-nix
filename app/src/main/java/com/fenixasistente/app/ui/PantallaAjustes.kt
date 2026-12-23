@@ -112,6 +112,8 @@ fun PantallaAjustes(
     apoyoExterno: Boolean = false,
     /** «Mi panel» encendido (hay cuenta guardada). */
     panelActivo: Boolean = false,
+    /** Hay una cuenta guardada que ya no se puede descifrar. */
+    panelIlegible: Boolean = false,
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -178,7 +180,7 @@ fun PantallaAjustes(
             value = segundos.toFloat(), onValueChange = { a.guardarConversacion(it.roundToInt()) },
             valueRange = 0f..15f, steps = 14,
         )
-        SeccionMiPanel(panelActivo, a.guardarPanel, a.quitarPanel)
+        SeccionMiPanel(panelActivo, a.guardarPanel, a.quitarPanel, panelIlegible)
 
         OutlinedButton(onClick = a.abrirAcercaDe, modifier = Modifier.fillMaxWidth()) { Text("Acerca de Fénix") }
         Spacer(Modifier.height(24.dp))
@@ -299,7 +301,7 @@ private fun SeccionDespertar(o: EstadoDespertar, a: AccionesAjustes) {
  * cifrada y nunca se vuelve a mostrar. La contraseña escrita no se guarda en el estado de la pantalla (no `rememberSaveable`).
  */
 @Composable
-fun SeccionMiPanel(activo: Boolean, guardar: (String, String) -> Unit, quitar: () -> Unit) {
+fun SeccionMiPanel(activo: Boolean, guardar: (String, String) -> Unit, quitar: () -> Unit, ilegible: Boolean = false) {
     val c = MaterialTheme.colorScheme
     var abierto by remember { mutableStateOf(false) }
     Titulo("Mi panel")
@@ -322,6 +324,11 @@ fun SeccionMiPanel(activo: Boolean, guardar: (String, String) -> Unit, quitar: (
             "Muestra lo de hoy: resumen, decisiones, avisos, publicaciones, proyectos e ideas. Lo saca del borrador " +
                 "FENIX-PANEL de tu Gmail, solo para leerlo: no lo marca, no lo cambia y no lo envía.",
             fontSize = 14.sp, color = c.onSurfaceVariant,
+        )
+        if (ilegible && !activo) Text(
+            "La cuenta guardada ya no se puede leer (pasa al restaurar o cambiar de teléfono). Vuelve a guardar tu correo " +
+                "y la contraseña de aplicación.",
+            color = c.error, fontSize = 14.sp,
         )
         if (activo) {
             Text("✓ Activado. Ábrelo con el botón «Mi panel» de la pantalla principal o di «abre mi panel».", color = c.onSurface, fontSize = 14.sp)

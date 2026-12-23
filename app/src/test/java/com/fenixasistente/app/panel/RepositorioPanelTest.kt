@@ -86,5 +86,13 @@ class RepositorioPanelTest {
         assertNull(copia.leer())
     }
 
+    @Test fun quitarMientrasActualizaNoReescribeLaCopia() = runTest {
+        var r: RepositorioPanel? = null
+        r = repo(buzon = { r!!.olvidar(); BORRADOR_PRUEBA })
+        assertEquals(EstadoPanel.SinCuenta, r.actualizar())
+        assertFalse(archivo.exists())
+        assertEquals(EstadoPanel.SinCuenta, r.estado.value)
+    }
+
     private fun leerPanelDe(t: String) = leerPanel(t)!!
 }

@@ -39,6 +39,9 @@ class RepositorioPanel(
     private val hoy: () -> LocalDate = LocalDate::now,
 ) {
     private val _estado = MutableStateFlow<EstadoPanel?>(null)
+    /** Sube con cada [olvidar]: una lectura que empezó antes no puede volver a escribir la copia. */
+    private val generacion = java.util.concurrent.atomic.AtomicInteger()
+    private val cerrojo = Any()
     /** Lo último que se supo (null = todavía nada). */
     val estado: StateFlow<EstadoPanel?> = _estado.asStateFlow()
 
@@ -53,6 +56,7 @@ class RepositorioPanel(
     }
 
     suspend fun actualizar(): EstadoPanel = withContext(Dispatchers.IO) {
+        val gen = generacion.get()
         val c = cuenta() ?: return@withContext EstadoPanel.SinCuenta.also { _estado.value = it }
         var motivo = Motivo.DE_OTRO_DIA
         val texto = try {
@@ -68,13 +72,18 @@ class RepositorioPanel(
         val nuevo = texto?.let(::leerPanel)
         if (texto != null && nuevo == null) motivo = Motivo.SIN_BORRADOR
         if (texto == null && motivo == Motivo.DE_OTRO_DIA) motivo = Motivo.SIN_BORRADOR
-        if (nuevo != null) runCatching { copia.guardar(texto) }
-        val p = nuevo ?: copia.leer()
-        (if (p == null) EstadoPanel.Nada(motivo) else clasificar(p, motivo)).also { _estado.value = it }
+        synchronized(cerrojo) {
+            // Si mientras tanto se quitó la cuenta, no se guarda ni se muestra nada.
+            if (generacion.get() != gen || cuenta() == null) return@withContext EstadoPanel.SinCuenta.also { _estado.value = it }
+            if (nuevo != null) runCatching { copia.guardar(texto) }
+            val p = nuevo ?: copia.leer()
+            (if (p == null) EstadoPanel.Nada(motivo) else clasificar(p, motivo)).also { _estado.value = it }
+        }
     }
 
     /** Al quitar la cuenta: se borra la copia (son datos personales). */
-    fun olvidar() {
+    fun olvidar() = synchronized(cerrojo) {
+        generacion.incrementAndGet()
         copia.borrar()
         _estado.value = EstadoPanel.SinCuenta
     }

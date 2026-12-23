@@ -59,7 +59,11 @@ fun cuentaValida(correo: String, clave: String): Boolean =
 
 /** La cuenta de «Mi panel», cifrada en su propio archivo de preferencias. Sin cuenta, la función está apagada. */
 class CuentaPanel(private val prefs: SharedPreferences, private val cifrador: Cifrador) {
-    val activa: Boolean get() = prefs.contains(CLAVE_CUENTA)
+    /** Encendida = hay cuenta y se puede descifrar (la misma idea que usa el repositorio). */
+    val activa: Boolean get() = leer() != null
+
+    /** Hay algo guardado que ya no se puede descifrar (p. ej. la clave de Keystore se perdió): hay que guardarla otra vez. */
+    val ilegible: Boolean get() = prefs.contains(CLAVE_CUENTA) && leer() == null
 
     fun guardar(correo: String, clave: String) {
         val claro = (correo.trim() + "\u0000" + clave.filterNot(Char::isWhitespace)).toByteArray(Charsets.UTF_8)

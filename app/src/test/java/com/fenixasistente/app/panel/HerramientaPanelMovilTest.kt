@@ -23,12 +23,13 @@ class HerramientaPanelMovilTest {
     private var conexiones = 0
 
     private fun herramienta(
-        conCuenta: Boolean = true, dia: Int = 23, idioma: IdiomaActual = IdiomaActual(), bloqueado: Boolean = false,
+        conCuenta: Boolean = true, dia: Int = 23, idioma: IdiomaActual = IdiomaActual(),
+        apertura: Apertura = Apertura.VISIBLE,
         buzon: BuzonPanel = BuzonPanel { BORRADOR_PRUEBA },
     ): HerramientaPanelMovil {
         val repo = RepositorioPanel({ if (conCuenta) cuenta else null }, BuzonPanel { conexiones++; buzon.leer(it) },
             CopiaPanelMovil(File(tmp.root, "panel/panel.txt")), hoy = { LocalDate.of(2026, 12, dia) })
-        return HerramientaPanelMovil(repo, abrirPantalla = { abiertas++; !bloqueado }, idioma = idioma)
+        return HerramientaPanelMovil(repo, abrirPantalla = { abiertas++; apertura }, idioma = idioma)
     }
 
     private fun texto(r: ResultadoHerramienta) = when (r) {
@@ -61,6 +62,29 @@ class HerramientaPanelMovilTest {
         assertTrue(r is ResultadoHerramienta.Ok)
         assertEquals(1, abiertas)
         assertEquals(0, conexiones)
+    }
+
+    @Test fun abrirEnSegundoPlanoNoPrometeQueSeVe() = runTest {
+        val h = herramienta(apertura = Apertura.EN_SEGUNDO_PLANO)
+        assertEquals("Te lo dejé listo: abre Fénix para verlo.", texto(h.ejecutar(h.atajo("abre mi panel")!!)))
+        val b = herramienta(apertura = Apertura.BLOQUEADO)
+        assertTrue("desbloquea" in texto(b.ejecutar(b.atajo("abre mi panel")!!)))
+        val v = herramienta()
+        assertEquals("Aquí está tu panel.", texto(v.ejecutar(v.atajo("abre mi panel")!!)))
+    }
+
+    @Test fun copiaViejaPorRedOClaveDiceElMotivo() = runTest {
+        File(tmp.root, "panel").mkdirs()
+        File(tmp.root, "panel/panel.txt").writeText(borradorDel(22))
+        val sinRed = herramienta(buzon = { throw IOException() })
+        assertEquals("No hay internet. Ojo, esto es del 22/12. Hoy sale «La cinta» a las 6. Nada urgente.",
+            texto(sinRed.ejecutar(sinRed.atajo("qué tengo hoy")!!)))
+        val clave = herramienta(buzon = { throw ClaveRechazada() })
+        assertEquals("Gmail no aceptó la contraseña de aplicación. Ojo, esto es del 22/12. Hoy sale «La cinta» a las 6. Nada urgente.",
+            texto(clave.ejecutar(clave.atajo("qué tengo hoy")!!)))
+        val en = IdiomaActual(Idioma.entries.toSet()).also { it.valor = Idioma.EN }
+        val h = herramienta(idioma = en, buzon = { throw IOException() })
+        assertTrue(texto(h.ejecutar(h.atajoEn("what do i have today", setOf(Idioma.EN))!!.args)).startsWith("There's no internet. Note,"))
     }
 
     @Test fun apagadaNoSeConectaYDiceComoActivarla() = runTest {

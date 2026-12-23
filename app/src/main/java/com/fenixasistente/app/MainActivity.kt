@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity() {
                         apoyoDisponible = app.formaApoyo.collectAsStateWithLifecycle().value != FormaApoyo.Ninguna,
                         apoyoExterno = app.formaApoyo.collectAsStateWithLifecycle().value is FormaApoyo.Enlace,
                         panelActivo = app.panelActivo.collectAsStateWithLifecycle().value,
+                        panelIlegible = app.panelIlegible.collectAsStateWithLifecycle().value,
                     )
                 } else {
                     val estado by vm.estado.collectAsStateWithLifecycle()

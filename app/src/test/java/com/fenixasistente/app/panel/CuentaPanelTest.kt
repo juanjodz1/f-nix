@@ -50,7 +50,12 @@ class CuentaPanelTest {
             override fun cifrar(datos: ByteArray) = datos
             override fun descifrar(datos: ByteArray): ByteArray = throw javax.crypto.AEADBadTagException()
         }
-        assertNull(CuentaPanel(prefs, rota).leer())
+        val c = CuentaPanel(prefs, rota)
+        assertNull(c.leer())
+        // Una sola idea de «activa»: la que se puede descifrar. La guardada que ya no se lee se avisa aparte.
+        assertFalse(c.activa)
+        assertTrue(c.ilegible)
+        assertFalse(CuentaPanel(prefs, CifradorFalso()).ilegible)
     }
 
     @Test fun laCuentaNoSeMuestraEnRegistros() {

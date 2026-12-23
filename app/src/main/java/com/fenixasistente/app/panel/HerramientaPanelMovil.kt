@@ -12,16 +12,20 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 
+/** Qué pasó al pedir la pantalla: se ve, quedó pedida con Fénix en segundo plano, o el teléfono está bloqueado. */
+enum class Apertura { VISIBLE, EN_SEGUNDO_PLANO, BLOQUEADO }
+
 private val ATAJO = porIdioma { t, i -> atajoPanelBasico(t, i)?.let { JsonObject(mapOf("accion" to JsonPrimitive(it))) } }
 
 /**
  * «Mi panel» por voz en el teléfono: «¿qué tengo hoy?» lee PARA LEER y «abre mi panel» abre la pantalla.
  * Sin agentes: en el PC dependen de Claude Code. Solo lee; nada se hace hacia fuera.
- * @param abrirPantalla abre «Mi panel» en la app; devuelve false si el teléfono está bloqueado y no se puede mostrar.
+ * @param abrirPantalla pide la pantalla «Mi panel»; Android puede no dejar abrirla desde segundo plano, así que solo
+ *   [Apertura.VISIBLE] permite decir que ya se ve.
  */
 class HerramientaPanelMovil(
     private val repo: RepositorioPanel,
-    private val abrirPantalla: () -> Boolean,
+    private val abrirPantalla: () -> Apertura,
     private val idioma: IdiomaActual = IdiomaActual(),
 ) : Herramienta {
     override val nombre = "panel"
@@ -43,10 +47,13 @@ class HerramientaPanelMovil(
         if (args.texto("accion") == "abrir") abrir() else leerHoy()
 
     private fun abrir(): ResultadoHerramienta {
-        val visible = abrirPantalla()
+        val a = abrirPantalla()
         return when {
             !repo.cuentaActiva() -> ResultadoHerramienta.Ok(comoActivar())
-            visible -> ResultadoHerramienta.Ok(idioma.t("Aquí está tu panel.", "Ecco il tuo pannello.", "Voici ton panneau.", "Here's your panel."))
+            a == Apertura.VISIBLE -> ResultadoHerramienta.Ok(idioma.t("Aquí está tu panel.", "Ecco il tuo pannello.", "Voici ton panneau.", "Here's your panel."))
+            a == Apertura.EN_SEGUNDO_PLANO -> ResultadoHerramienta.Ok(idioma.t("Te lo dejé listo: abre Fénix para verlo.",
+                "Te l'ho preparato: apri Fénix per vederlo.", "Je te l'ai préparé : ouvre Fénix pour le voir.",
+                "It's ready for you: open Fénix to see it."))
             else -> ResultadoHerramienta.Ok(idioma.t("Te lo dejé abierto en Fénix: desbloquea el teléfono para verlo.",
                 "L'ho lasciato aperto in Fénix: sblocca il telefono per vederlo.",
                 "Je l'ai laissé ouvert dans Fénix : déverrouille le téléphone pour le voir.",
@@ -57,7 +64,7 @@ class HerramientaPanelMovil(
     private suspend fun leerHoy(): ResultadoHerramienta = when (val e = repo.actualizar()) {
         EstadoPanel.SinCuenta -> ResultadoHerramienta.Error(comoActivar())
         is EstadoPanel.Hoy -> ResultadoHerramienta.Ok(e.panel.leer, ajeno = true)
-        is EstadoPanel.Viejo -> ResultadoHerramienta.Ok(notaFecha(e.panel.fecha) + e.panel.leer, ajeno = true)
+        is EstadoPanel.Viejo -> ResultadoHerramienta.Ok(motivoBreve(e.motivo) + notaFecha(e.panel.fecha) + e.panel.leer, ajeno = true)
         is EstadoPanel.Nada -> ResultadoHerramienta.Error(when (e.motivo) {
             Motivo.CLAVE_RECHAZADA -> idioma.t(
                 "Gmail no aceptó la contraseña de aplicación. Revísala en Ajustes, en Mi panel.",
@@ -75,6 +82,14 @@ class HerramientaPanelMovil(
                 "Je n'ai pas trouvé le brouillon du panneau dans ton Gmail.",
                 "I couldn't find the panel draft in your Gmail.")
         })
+    }
+
+    /** Por qué no hay panel nuevo, en una frase corta; "" si solo es que la tarea no ha dejado el de hoy. */
+    private fun motivoBreve(m: Motivo): String = when (m) {
+        Motivo.SIN_RED -> idioma.t("No hay internet. ", "Non c'è internet. ", "Pas d'internet. ", "There's no internet. ")
+        Motivo.CLAVE_RECHAZADA -> idioma.t("Gmail no aceptó la contraseña de aplicación. ", "Gmail non ha accettato la password per le app. ",
+            "Gmail n'a pas accepté le mot de passe d'application. ", "Gmail didn't accept the app password. ")
+        else -> ""
     }
 
     private fun notaFecha(f: LocalDate): String {

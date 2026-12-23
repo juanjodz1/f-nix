@@ -157,10 +157,10 @@ class SeccionMiPanelTest {
     private var guardado: Pair<String, String>? = null
     private var quitado = 0
 
-    private fun mostrar(activo: Boolean) = compose.setContent {
+    private fun mostrar(activo: Boolean, ilegible: Boolean = false) = compose.setContent {
         TemaFenix {
             Column(Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SeccionMiPanel(activo, guardar = { c, k -> guardado = c to k }, quitar = { quitado++ })
+                SeccionMiPanel(activo, guardar = { c, k -> guardado = c to k }, quitar = { quitado++ }, ilegible = ilegible)
             }
         }
     }
@@ -184,6 +184,12 @@ class SeccionMiPanelTest {
         compose.onNodeWithText("Quitar").performClick()
         assertEquals(1, quitado)
         assertTrue(guardado == null)
+    }
+
+    @Test fun cuentaIlegibleNoSeMuestraActivada() {
+        mostrar(activo = false, ilegible = true)
+        compose.onNodeWithText("Activado", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Vuelve a guardar", substring = true).assertExists()
     }
 
     @Test fun captura() {

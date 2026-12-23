@@ -33,6 +33,7 @@ import com.fenixasistente.app.herramientas.HerramientaRecordatorio
 import com.fenixasistente.app.herramientas.HerramientaVerRecordatorios
 import com.fenixasistente.app.herramientas.ProgramadorAndroid
 import com.fenixasistente.app.panel.ARCHIVO_CUENTA_PANEL
+import com.fenixasistente.app.panel.Apertura
 import com.fenixasistente.app.panel.BuzonPanelImap
 import com.fenixasistente.app.panel.CifradorKeystore
 import com.fenixasistente.app.panel.CopiaPanelMovil
@@ -129,6 +130,9 @@ class FenixApp : Application() {
     /** true si la función está encendida (hay cuenta guardada). Lo cambian Ajustes. */
     val panelActivo: MutableStateFlow<Boolean> by lazy { MutableStateFlow(cuentaPanel.activa) }
 
+    /** Hay una cuenta guardada que ya no se puede descifrar: Ajustes pide guardarla otra vez. */
+    val panelIlegible: MutableStateFlow<Boolean> by lazy { MutableStateFlow(cuentaPanel.ilegible) }
+
     /** Pedido de abrir la pantalla «Mi panel» (por voz o desde el atajo); MainActivity lo atiende y lo vuelve a false. */
     val pedirPanel = MutableStateFlow(false)
 
@@ -137,8 +141,7 @@ class FenixApp : Application() {
 
     /** Trae el panel de Gmail (botón «Actualizar»). Sin cuenta no se conecta. */
     fun actualizarPanel() {
-        if (actualizandoPanel.value) return
-        actualizandoPanel.value = true
+        if (!actualizandoPanel.compareAndSet(false, true)) return
         alcance.launch {
             try { repoPanel.actualizar() } finally { actualizandoPanel.value = false }
         }
@@ -157,6 +160,7 @@ class FenixApp : Application() {
         alcance.launch(Dispatchers.IO) {
             cuentaPanel.guardar(correo, clave)
             panelActivo.value = cuentaPanel.activa
+            panelIlegible.value = cuentaPanel.ilegible
         }
     }
 
@@ -166,15 +170,20 @@ class FenixApp : Application() {
             cuentaPanel.borrar()
             repoPanel.olvidar()
             panelActivo.value = false
+            panelIlegible.value = false
         }
     }
 
-    /** «Abre mi panel» por voz: muestra la pantalla. false si el teléfono está bloqueado (queda pedida para luego). */
-    fun abrirPanel(): Boolean {
+    /**
+     * «Abre mi panel» por voz: deja pedida la pantalla. Solo con Fénix a la vista se sabe que se ve: desde segundo plano
+     * Android puede no dejar abrir la actividad sin avisar.
+     */
+    fun abrirPanel(): Apertura {
         pedirPanel.value = true
-        if (pantallaBloqueada()) return false
-        if (!appVisible.value) runCatching { startActivity(MainActivity.intentPanel(this)) }
-        return true
+        if (pantallaBloqueada()) return Apertura.BLOQUEADO
+        if (appVisible.value) return Apertura.VISIBLE
+        runCatching { startActivity(MainActivity.intentPanel(this)) }
+        return Apertura.EN_SEGUNDO_PLANO
     }
 
     /** La voz de Fénix; con el volumen multimedia en 0, vibra en vez de hablar. */
