@@ -162,14 +162,18 @@ class Asistente(
                 turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, r.mensaje))
                 decir(r.mensaje, respuesta)
             }
-            is ResultadoHerramienta.Confirmar -> if (puedeSinPreguntar(r.accion, directa)) {
-                // Con aviso aún se puede cancelar: no se da por hecha.
-                val estado = if (r.accion.sinPreguntar == SinPreguntar.CON_AVISO) "Se hará sin preguntar" else "Hecho sin preguntar"
-                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "$estado: ${r.accion.resumen}"))
-                emit(EventoTurno.HacerSinPreguntar(r.accion))
-            } else {
-                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "Pendiente de confirmación: ${r.accion.resumen}"))
-                emit(EventoTurno.PedirConfirmacion(r.accion))
+            is ResultadoHerramienta.Confirmar -> {
+                if (puedeSinPreguntar(r.accion, directa)) {
+                    // Con aviso aún se puede cancelar: no se da por hecha.
+                    val estado = if (r.accion.sinPreguntar == SinPreguntar.CON_AVISO) "Se hará sin preguntar" else "Hecho sin preguntar"
+                    turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "$estado: ${r.accion.resumen}"))
+                    emit(EventoTurno.HacerSinPreguntar(r.accion))
+                } else {
+                    turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "Pendiente de confirmación: ${r.accion.resumen}"))
+                    emit(EventoTurno.PedirConfirmacion(r.accion))
+                }
+                // Se decide con lo que había antes; un resumen ajeno marca la conversación desde ahora.
+                if (r.accion.ajeno) turnoAjeno = true
             }
             // Los resultados propios ya son frases para decir: se dicen tal cual (más rápido, sin inventar nada).
             // Los ajenos también, pero marcan la conversación.

@@ -57,6 +57,8 @@ enum class SinPreguntar {
  * @param sinPreguntar si puede hacerse sin el «sí» (ver [SinPreguntar]); por defecto, nunca.
  * @param aviso la frase que se dice antes de los 10 s para cancelar; obligatoria con [SinPreguntar.CON_AVISO]
  *   (sin ella, se pregunta).
+ * @param ajeno true si el resumen lo escribió otro (Claude, una lista leída del disco): como un resultado ajeno, marca
+ *   la conversación y mientras siga en ella nada se hace sin el «sí». Por defecto, no.
  */
 data class AccionPendiente(
     val resumen: String,
@@ -65,6 +67,7 @@ data class AccionPendiente(
     val alCancelar: suspend () -> Unit = {},
     val sinPreguntar: SinPreguntar = SinPreguntar.NUNCA,
     val aviso: String? = null,
+    val ajeno: Boolean = false,
     val ejecutar: suspend () -> String,
 )
 

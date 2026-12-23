@@ -68,6 +68,7 @@ class HerramientaEscritorioTest {
         api.enqueue(respuesta("end_turn", texto("Borrado.")))
         val r = herramienta().ejecutar(tarea)
         assertTrue(r.toString(), r is ResultadoHerramienta.Confirmar)
+        assertTrue((r as ResultadoHerramienta.Confirmar).accion.ajeno)
         assertEquals("escuchar(false)", escena.eventos.last())
         assertTrue("sinBarra" !in escena.eventos)
         val dicho = (r as ResultadoHerramienta.Confirmar).accion.ejecutar()

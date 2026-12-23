@@ -62,6 +62,8 @@ class HerramientaNavegadorTest {
         assertTrue(r.toString(), r is ResultadoHerramienta.Confirmar)
         val a = (r as ResultadoHerramienta.Confirmar).accion
         assertEquals("Enviar el formulario", a.resumen)
+        // El resumen lo escribió Claude (puede venir de la página): la tarjeta marca la conversación.
+        assertTrue(a.ajeno)
         assertTrue(a.lectura, "Enviar el formulario" in a.lectura)
         assertTrue(a.ejecutar().startsWith("Enviado."))
         assertEquals(2, api.requestCount)

@@ -95,6 +95,8 @@ class HerramientaEscritorio(
                 idioma.t("¿Puedo hacer esto: $r?", "Posso fare questo: $r?", "Je peux faire ceci : $r ?", "May I do this: $r?")
             },
             siguiente = { otro?.let { accion(t, it) } },
+            // El resumen lo escribe Claude, que pudo leerlo en la pantalla.
+            ajeno = true,
             alCancelar = {
                 try { t.agente.responderPermiso(false) } finally { control.cerrar(t.soltar) }
             },

@@ -66,6 +66,8 @@ class HerramientaNavegador(
             },
             siguiente = { otro?.let { accion(agente, it) } },
             alCancelar = { agente.responderPermiso(false) },
+            // El resumen lo escribe Claude, que pudo leerlo en la página.
+            ajeno = true,
         ) {
             when (val r = agente.responderPermiso(true)) {
                 is Paso.Permiso -> { otro = r; idioma.t("Hecho.", "Fatto.", "C'est fait.", "Done.") }

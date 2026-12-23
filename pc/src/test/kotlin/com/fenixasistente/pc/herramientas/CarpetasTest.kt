@@ -49,6 +49,8 @@ class CarpetasTest {
         val r = h.ejecutar(args()) as ResultadoHerramienta.Confirmar
         assertEquals("Encontré 1 repetido y 1 de basura, 11 B. ¿Los mando a la papelera?", r.accion.lectura)
         assertTrue(r.accion.resumen.contains("Descargas/foto.jpg · repetido"))
+        // Los nombres salen del disco (una descarga los puso): la tarjeta marca la conversación.
+        assertTrue(r.accion.ajeno)
         assertEquals("Listo: mandé 2 a la papelera.", r.accion.ejecutar())
         assertEquals(2, papelera.mandados.size)
         assertTrue(File(casa.documentos, "foto.jpg").exists())
@@ -75,6 +77,7 @@ class CarpetasTest {
         assertEquals(args("carpeta" to "descargas"), h.atajo("organiza mis descargas"))
         val r = h.ejecutar(args("carpeta" to "descargas")) as ResultadoHerramienta.Confirmar
         assertEquals("¿Ordeno los 2 archivos sueltos de Descargas en carpetas por tipo?", r.accion.lectura)
+        assertTrue(r.accion.ajeno)
         r.accion.ejecutar()
         assertTrue(File(casa.descargas, "Imágenes/a.jpg").exists())
         val d = HerramientaDeshacer(ejecutor, zonas)
@@ -286,6 +289,9 @@ class CarpetasTest {
         accion(mover().ejecutar(args("nombre" to "playa", "destino" to "Imágenes"))).ejecutar()
         val a = accion(deshacer().ejecutar(args()))
         assertEquals(SinPreguntar.AL_MOMENTO, a.sinPreguntar)
+        // Mover, renombrar y deshacer llevan el archivo que nombró Juan: no se marcan.
+        assertFalse(a.ajeno)
+        assertFalse(accion(mover().ejecutar(args("nombre" to "playa", "destino" to "Música"))).ajeno)
         assertEquals("¿Devuelvo playa.jpg a Descargas?", a.lectura)
         assertFalse(f.exists()) // hasta que no se ejecuta, no se toca nada
         assertEquals("Deshice: volvió 1 archivo a su sitio.", a.ejecutar())

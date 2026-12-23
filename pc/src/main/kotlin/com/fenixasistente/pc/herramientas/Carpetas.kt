@@ -68,8 +68,9 @@ private fun contar(inf: Informe, hecho: String, idioma: IdiomaActual): String = 
 }
 
 private fun confirmar(pasos: List<Paso>, home: File, lectura: String, ejecutor: Ejecutor, descripcion: String,
-                      idioma: IdiomaActual, sinPreguntar: SinPreguntar = SinPreguntar.NUNCA, hecho: (Informe) -> String) =
-    ResultadoHerramienta.Confirmar(AccionPendiente(tarjetaPasos(pasos, home, idioma.valor), lectura, sinPreguntar = sinPreguntar) {
+                      idioma: IdiomaActual, sinPreguntar: SinPreguntar = SinPreguntar.NUNCA, ajeno: Boolean = false,
+                      hecho: (Informe) -> String) =
+    ResultadoHerramienta.Confirmar(AccionPendiente(tarjetaPasos(pasos, home, idioma.valor), lectura, sinPreguntar = sinPreguntar, ajeno = ajeno) {
         val inf = withContext(Dispatchers.IO) { ejecutor.ejecutar(pasos, descripcion) }
         contar(inf, hecho(inf), idioma)
     })
@@ -142,7 +143,8 @@ class HerramientaEscanear(
         if (e.hallazgos.isEmpty()) return ResultadoHerramienta.Ok(lecturaEscaneo(e, v))
         // Tamaño y fecha se toman ahora, al hacer el plan: si algo cambia antes del «sí», no se toca.
         val pasos = withContext(Dispatchers.IO) { pasosLimpieza(e) }
-        return ResultadoHerramienta.Confirmar(AccionPendiente(tarjetaEscaneo(e, z.home, v), lecturaEscaneo(e, v)) {
+        // La tarjeta lleva los nombres hallados en el disco: marca la conversación.
+        return ResultadoHerramienta.Confirmar(AccionPendiente(tarjetaEscaneo(e, z.home, v), lecturaEscaneo(e, v), ajeno = true) {
             val inf = withContext(Dispatchers.IO) { ejecutor.ejecutar(pasos, "limpieza") }
             val n = inf.hechos
             contar(inf, idioma.t("Listo: mandé $n a la papelera.", "Fatto: ne ho spostati $n nel cestino.",
@@ -191,7 +193,8 @@ class HerramientaOrganizar(
                 else idioma.t("¿Ordeno los $n archivos sueltos de $d en carpetas por tipo?",
                     "Riordino i $n file sparsi di $d in cartelle per tipo?", "Je range les $n fichiers en vrac de $d dans des dossiers par type ?",
                     "Should I sort the $n loose files in $d into folders by type?")
-                confirmar(p.pasos, z.home, lectura, ejecutor, "organizar", idioma, sinPreguntar(libre, p.pasos)) {
+                // La tarjeta lleva los nombres que hay en la carpeta (una descarga los puso): marca la conversación.
+                confirmar(p.pasos, z.home, lectura, ejecutor, "organizar", idioma, sinPreguntar(libre, p.pasos), ajeno = true) {
                     val cosas = it.pasos(idioma)
                     idioma.t("Listo, ordené $cosas en $d.", "Fatto, ho riordinato $cosas in $d.", "C'est fait, j'ai rangé $cosas dans $d.",
                         "Done, I sorted $cosas in $d.")
