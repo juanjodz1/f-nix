@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: la cuenta de «Mi panel» (cifrada con una clave de Keystore que no viaja) y la copia del panel
+     no van a la nube ni a un teléfono nuevo. Lo demás se copia como siempre. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="panel_cuenta.xml" />
+        <exclude domain="file" path="panel/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="panel_cuenta.xml" />
+        <exclude domain="file" path="panel/" />
+    </device-transfer>
+</data-extraction-rules>

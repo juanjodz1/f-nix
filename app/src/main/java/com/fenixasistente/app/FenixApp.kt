@@ -32,6 +32,13 @@ import com.fenixasistente.app.herramientas.HerramientaWhatsapp
 import com.fenixasistente.app.herramientas.HerramientaRecordatorio
 import com.fenixasistente.app.herramientas.HerramientaVerRecordatorios
 import com.fenixasistente.app.herramientas.ProgramadorAndroid
+import com.fenixasistente.app.panel.ARCHIVO_CUENTA_PANEL
+import com.fenixasistente.app.panel.BuzonPanelImap
+import com.fenixasistente.app.panel.CifradorKeystore
+import com.fenixasistente.app.panel.CopiaPanelMovil
+import com.fenixasistente.app.panel.CuentaPanel
+import com.fenixasistente.app.panel.HerramientaPanelMovil
+import com.fenixasistente.app.panel.RepositorioPanel
 import com.fenixasistente.app.llm.CatalogoModelos
 import com.fenixasistente.app.llm.Descargador
 import com.fenixasistente.app.llm.EstadoMotor
@@ -107,7 +114,30 @@ class FenixApp : Application() {
             HerramientaWhatsapp(contactos, comunicacion, bloqueado = ::pantallaBloqueada),
             com.fenixasistente.app.herramientas.HerramientaClima(red, ciudadPorDefecto = { ajustes.ciudad.first() }),
             com.fenixasistente.app.herramientas.HerramientaNoticias(red),
+            HerramientaPanelMovil(repoPanel, abrirPantalla = ::abrirPanel),
         )
+    }
+
+    /** «Mi panel»: cuenta de Gmail cifrada con Android Keystore. Sin cuenta, la función está apagada. */
+    val cuentaPanel: CuentaPanel by lazy { CuentaPanel(getSharedPreferences(ARCHIVO_CUENTA_PANEL, MODE_PRIVATE), CifradorKeystore()) }
+
+    /** El borrador FENIX-PANEL de Gmail (solo lectura) y su última copia, para verla sin internet. */
+    val repoPanel: RepositorioPanel by lazy {
+        RepositorioPanel({ cuentaPanel.leer() }, BuzonPanelImap(), CopiaPanelMovil(File(filesDir, "panel/panel.txt")))
+    }
+
+    /** true si la función está encendida (hay cuenta guardada). Lo cambian Ajustes. */
+    val panelActivo: MutableStateFlow<Boolean> by lazy { MutableStateFlow(cuentaPanel.activa) }
+
+    /** Pedido de abrir la pantalla «Mi panel» (por voz o desde el atajo); MainActivity lo atiende y lo vuelve a false. */
+    val pedirPanel = MutableStateFlow(false)
+
+    /** «Abre mi panel» por voz: muestra la pantalla. false si el teléfono está bloqueado (queda pedida para luego). */
+    fun abrirPanel(): Boolean {
+        pedirPanel.value = true
+        if (pantallaBloqueada()) return false
+        if (!appVisible.value) runCatching { startActivity(MainActivity.intentPanel(this)) }
+        return true
     }
 
     /** La voz de Fénix; con el volumen multimedia en 0, vibra en vez de hablar. */

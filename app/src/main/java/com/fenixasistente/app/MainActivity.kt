@@ -248,6 +248,11 @@ class MainActivity : ComponentActivity() {
 
     /** Widget o atajo «Hablar con Fénix»: escuchar en el acto (el modelo carga mientras hablas). */
     private fun atenderIntent(i: Intent?) {
+        if (i?.action == ACCION_PANEL) {
+            i.action = null
+            app.pedirPanel.value = true
+            return
+        }
         if (i?.action != ACCION_HABLAR) return
         i.action = null
         if (tienePermiso(Manifest.permission.RECORD_AUDIO)) vm.inicioRapido()
@@ -272,6 +277,13 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Acción del widget y del atajo estático (res/xml/atajos.xml). */
         const val ACCION_HABLAR = "com.fenixasistente.app.HABLAR"
+
+        /** «Abre mi panel» por voz con la app en segundo plano. */
+        const val ACCION_PANEL = "com.fenixasistente.app.PANEL"
+
+        fun intentPanel(c: Context): Intent = Intent(c, MainActivity::class.java)
+            .setAction(ACCION_PANEL)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         fun intentHablar(c: Context): Intent = Intent(c, MainActivity::class.java)
             .setAction(ACCION_HABLAR)

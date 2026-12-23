@@ -15,8 +15,8 @@ android {
         applicationId = "com.fenixasistente.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
 
         // Enlace de donaciones (Ko-fi) SOLO para el APK de GitHub: ./gradlew assembleRelease -Pdonar=https://ko-fi.com/…
         // El AAB de Play se compila sin -Pdonar: Google Play prohíbe enlaces a pagos externos.
@@ -97,10 +97,14 @@ dependencies {
     implementation(libs.billing.ktx)
     // Billing trae fragment 1.1.0; registerForActivityResult necesita 1.3.0 o más.
     implementation(libs.androidx.fragment)
+    // «Mi panel»: lee por IMAP (solo lectura) el borrador del panel en Gmail, igual que el PC.
+    implementation(libs.angus.mail)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(libs.greenmail)
+    testImplementation(libs.slf4j.nop) // GreenMail registra con slf4j; en las pruebas, sin ruido
 }
