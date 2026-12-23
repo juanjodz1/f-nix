@@ -108,11 +108,11 @@ class CarpetasIdiomasTest {
         assertEquals("Should I sort the 2 loose files in Descargas into folders by type?", org.accion.lectura)
         assertTrue(org.accion.resumen, org.accion.resumen.startsWith("2 files: "))
         assertEquals("Done, I sorted 4 things in Descargas.", org.accion.ejecutar())
-        assertEquals(ResultadoHerramienta.Ok("Undone: 2 files went back to where they were."),
-            HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()))
+        assertEquals("Undone: 2 files went back to where they were.",
+            (HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()) as ResultadoHerramienta.Confirmar).accion.ejecutar())
         // El segundo «undo» deshace lo anterior (la limpieza); luego ya no queda nada.
-        assertEquals(ResultadoHerramienta.Ok("Undone: 2 files went back to where they were."),
-            HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()))
+        assertEquals("Undone: 2 files went back to where they were.",
+            (HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()) as ResultadoHerramienta.Confirmar).accion.ejecutar())
         assertEquals(ResultadoHerramienta.Ok("There's nothing to undo."), HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()))
 
         casa.archivo("Imágenes/playa.jpg", "x")

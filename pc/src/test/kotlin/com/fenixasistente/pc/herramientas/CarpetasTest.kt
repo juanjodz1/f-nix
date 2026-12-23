@@ -79,7 +79,7 @@ class CarpetasTest {
         assertTrue(File(casa.descargas, "Imágenes/a.jpg").exists())
         val d = HerramientaDeshacer(ejecutor, zonas)
         assertEquals(args(), d.atajo("deshaz eso"))
-        assertEquals(ResultadoHerramienta.Ok("Deshice: volvieron 2 archivos a su sitio."), d.ejecutar(args()))
+        assertEquals("Deshice: volvieron 2 archivos a su sitio.", confirmar(d.ejecutar(args())))
         assertTrue(File(casa.descargas, "a.jpg").exists())
         assertFalse(File(casa.descargas, "Imágenes").exists())
     }
@@ -183,7 +183,7 @@ class CarpetasTest {
         assertEquals("¿Mando user1.dat a la papelera?", c.accion.lectura)
         assertEquals("Listo, mandé user1.dat a la papelera.", c.accion.ejecutar())
         assertFalse(f.exists())
-        HerramientaDeshacer(ejecutor, zonas).ejecutar(args())
+        confirmar(HerramientaDeshacer(ejecutor, zonas).ejecutar(args()))
         assertEquals("datos", f.readText())
     }
 
@@ -278,5 +278,46 @@ class CarpetasTest {
         assertEquals(SinPreguntar.NUNCA, accion(h.ejecutar(args("carpeta" to "descargas"))).sinPreguntar)
         casa.dir("Descargas/Imágenes")
         assertEquals(SinPreguntar.AL_MOMENTO, accion(h.ejecutar(args("carpeta" to "descargas"))).sinPreguntar)
+    }
+    private fun deshacer() = HerramientaDeshacer(ejecutor, zonas, libre = libre)
+
+    @Test fun deshacerUnMovimientoLibreVaSolo() = runBlocking {
+        val f = casa.archivo("Descargas/playa.jpg")
+        accion(mover().ejecutar(args("nombre" to "playa", "destino" to "Imágenes"))).ejecutar()
+        val a = accion(deshacer().ejecutar(args()))
+        assertEquals(SinPreguntar.AL_MOMENTO, a.sinPreguntar)
+        assertEquals("¿Devuelvo playa.jpg a Descargas?", a.lectura)
+        assertFalse(f.exists()) // hasta que no se ejecuta, no se toca nada
+        assertEquals("Deshice: volvió 1 archivo a su sitio.", a.ejecutar())
+        assertTrue(f.exists())
+    }
+
+    @Test fun deshacerQueDevuelveALaPublicaPregunta() = runBlocking {
+        casa.archivo("Público/playa.jpg")
+        val ida = accion(mover().ejecutar(args("nombre" to "playa", "destino" to "Documentos", "desde" to "Público")))
+        assertEquals(SinPreguntar.NUNCA, ida.sinPreguntar)
+        ida.ejecutar()
+        val a = accion(deshacer().ejecutar(args()))
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+        assertEquals("¿Devuelvo playa.jpg a Público?", a.lectura)
+        assertTrue(File(casa.documentos, "playa.jpg").exists())
+    }
+
+    @Test fun deshacerQueSacaDeLaPapeleraPregunta() = runBlocking {
+        casa.archivo("Descargas/playa.jpg")
+        accion(HerramientaPapelera(zonas, ejecutor, eleccion).ejecutar(args("nombre" to "playa"))).ejecutar()
+        val a = accion(deshacer().ejecutar(args()))
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+        assertEquals("¿Saco playa.jpg de la papelera?", a.lectura)
+    }
+
+    @Test fun elSiNoDeshaceOtraCosaQueLaQueSeDijo() = runBlocking {
+        casa.archivo("Descargas/playa.jpg"); casa.archivo("Descargas/monte.jpg")
+        accion(mover().ejecutar(args("nombre" to "playa", "destino" to "Imágenes"))).ejecutar()
+        val a = accion(deshacer().ejecutar(args()))
+        accion(mover().ejecutar(args("nombre" to "monte", "destino" to "Imágenes"))).ejecutar()
+        assertEquals("No deshice nada: desde que te pregunté hice otra cosa. Dímelo otra vez.", a.ejecutar())
+        assertTrue(File(casa.imagenes, "monte.jpg").exists())
+        assertTrue(File(casa.imagenes, "playa.jpg").exists())
     }
 }

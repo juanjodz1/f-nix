@@ -141,4 +141,21 @@ class LibresTest {
         assertFalse(casa.documentos in libres)
         assertTrue(casa.imagenes in libres)
     }
+    @Test fun elEscritorioApuntadoALaPersonalNoLaHaceLibre() {
+        casa.dir("Escritorio")
+        xdg("XDG_DESKTOP_DIR=\"\$HOME\"\n")
+        assertFalse(casa.home in zona().carpetas)
+        assertFalse(casa.escritorio in zona().carpetas)
+        assertFalse(libre(mover(casa.archivo("suelto.txt"), File(casa.imagenes, "suelto.txt"))))
+        assertFalse(libre(mover(foto(), File(casa.home, "foto.jpg"))))
+    }
+
+    @Test fun unaCarpetaEnlazadaADropboxDentroDeDocumentosNoEsLibre() {
+        val nube = casa.dir("Dropbox/fotos")
+        val atajo = File(casa.documentos, "atajo")
+        Files.createSymbolicLink(atajo.toPath(), nube.toPath())
+        assertFalse(libre(mover(foto(), File(atajo, "foto.jpg"))))
+        casa.archivo("Dropbox/fotos/playa.jpg")
+        assertFalse(libre(mover(File(atajo, "playa.jpg"), File(casa.imagenes, "playa.jpg"))))
+    }
 }

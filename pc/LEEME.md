@@ -163,9 +163,12 @@ Descargas, Imágenes, Música, Videos y Escritorio lo hace al momento y te dice 
 y no hay texto ajeno en la conversación). Sigue preguntando si hay que crear una carpeta (también al organizar), si es
 una carpeta o un enlace, o si toca la papelera, la carpeta Pública, la de plantillas, la de notas o una sincronizada
 (Dropbox, Nextcloud, ownCloud, Google Drive, OneDrive, MEGA, Syncthing).
+Ojo: no detecta un programa de sincronización que no deje ninguna marca en la carpeta (p. ej. un cliente de OneDrive que
+sincronice Documentos directamente).
 
 Lo que borra va a la **papelera** de GNOME. «deshaz» deshace las últimas 10 operaciones, una cada vez (aunque hayas
-cerrado Fénix).
+cerrado Fénix). Deshacer un movimiento de sueltos también va al momento; si devuelve algo fuera de esas carpetas, saca algo
+de la papelera o quita lo creado, primero pregunta.
 
 Nunca toca: nada fuera de tu carpeta personal, carpetas ocultas (las que empiezan con punto) ni carpetas de
 proyectos (las que tienen `.git`, como `~/f-nix`), ni las carpetas que contienen una de esas.

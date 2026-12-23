@@ -99,6 +99,9 @@ fun planMover(origen: File, carpetaDestino: File, nuevoNombre: String? = null, z
 /** Lo que pasó al ejecutar: cuántos pasos se hicieron, cuáles se saltaron y qué tuvo que cambiar de nombre. */
 data class Informe(val hechos: Int, val saltados: List<String>, val renombrados: List<Pair<String, String>>)
 
+/** La operación que «deshaz» desharía ahora: sus pasos (null si se va a rechazar) y cuál es. */
+class PorDeshacer(val pasos: List<Paso>?, internal val entrada: JsonObject)
+
 /** Cuántas operaciones se pueden deshacer. */
 private const val MAXIMO = 10
 
@@ -154,22 +157,38 @@ class Ejecutor(
         return Informe(hechos.size, saltados, renombrados)
     }
 
+    /** La operación más nueva, sin tocar nada; null si no hay ninguna. */
+    @Synchronized
+    fun porDeshacer(zonas: Zonas): PorDeshacer? {
+        val datos = leerDiario().lastOrNull() ?: return null
+        return PorDeshacer(leerEntrada(datos, zonas)?.third, datos)
+    }
+
+    /** Fechas y pasos de una entrada; null si no se entiende o toca algo fuera de [zonas]. */
+    private fun leerEntrada(datos: JsonObject, zonas: Zonas): Triple<Instant, Instant, List<Paso>>? = runCatching {
+        val inicio = Instant.ofEpochMilli(datos["inicio"]!!.jsonPrimitive.long)
+        val fin = datos["fin"]?.jsonPrimitive?.long?.let(Instant::ofEpochMilli) ?: Instant.now()
+        Triple(inicio, fin, datos["pasos"]!!.jsonArray.map { leerPaso(it.jsonObject) })
+    }.getOrNull()?.takeIf { leida -> leida.third.all { p -> rutas(p).all { zonas.tocable(File(it)) } } }
+
     /**
      * Deshace la operación más nueva y la quita de la lista. Si algún paso toca algo fuera de [zonas] (el registro es un
-     * archivo: no se le cree sin mirar), no hace nada de ella.
+     * archivo: no se le cree sin mirar), no hace nada de ella. [esperada]: si la más nueva ya es otra, no hace nada.
      */
     @Synchronized
-    fun deshacer(zonas: Zonas, idioma: Idioma = Idioma.ES): String {
+    fun deshacer(zonas: Zonas, idioma: Idioma = Idioma.ES, esperada: PorDeshacer? = null): String {
         val diario = leerDiario()
         val datos = diario.lastOrNull()
             ?: return idioma.elegir("No hay nada que deshacer.", "Non c'è niente da annullare.", "Il n'y a rien à annuler.", "There's nothing to undo.")
+        if (esperada != null && esperada.entrada != datos) return idioma.elegir(
+            "No deshice nada: desde que te pregunté hice otra cosa. Dímelo otra vez.",
+            "Non ho annullato niente: da quando te l'ho chiesto ho fatto altro. Dimmelo di nuovo.",
+            "Je n'ai rien annulé : j'ai fait autre chose depuis ma question. Redis-le-moi.",
+            "I didn't undo anything: I did something else since I asked. Tell me again.",
+        )
         val resto = diario.dropLast(1)
-        val leida = runCatching {
-            val inicio = Instant.ofEpochMilli(datos["inicio"]!!.jsonPrimitive.long)
-            val fin = datos["fin"]?.jsonPrimitive?.long?.let(Instant::ofEpochMilli) ?: Instant.now()
-            Triple(inicio, fin, datos["pasos"]!!.jsonArray.map { leerPaso(it.jsonObject) })
-        }.getOrNull()
-        if (leida == null || !leida.third.all { p -> rutas(p).all { zonas.tocable(File(it)) } }) {
+        val leida = leerEntrada(datos, zonas)
+        if (leida == null) {
             escribirDiario(resto)
             return idioma.elegir(
                 "No deshice lo último: toca algo que no puedo cambiar. Lo quité de la lista.",
@@ -230,10 +249,15 @@ class Ejecutor(
     }
 
     private fun leerDiario(): List<JsonObject> {
-        if (!registro.exists() && anterior.isFile) {
-            runCatching { Json.parseToJsonElement(anterior.readText()).jsonObject }.getOrNull()?.let { escribirDiario(listOf(it)) }
+        if (anterior.isFile) {
+            val vieja = runCatching { Json.parseToJsonElement(anterior.readText()).jsonObject }.getOrNull()
+            // Dañado: se aparta, no se borra.
+            if (vieja == null) anterior.renameTo(File(anterior.path + ".roto"))
+            else {
+                if (!registro.exists()) escribirDiario(listOf(vieja))
+                anterior.delete()
+            }
         }
-        anterior.delete()
         if (!registro.exists()) return emptyList()
         return runCatching { Json.parseToJsonElement(registro.readText()).jsonArray.map { it.jsonObject } }.getOrElse {
             // Dañado: se aparta para no escribirle encima.

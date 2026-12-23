@@ -354,7 +354,7 @@ fun main() {
         HerramientaPapelera(zonasArchivos, ejecutorArchivos, eleccionArchivo, idioma),
         HerramientaCrearCarpeta(zonasArchivos, ejecutorArchivos, idioma),
         HerramientaCrearArchivo(zonasArchivos, ejecutorArchivos, idioma),
-        HerramientaDeshacer(ejecutorArchivos, zonasArchivos, idioma),
+        HerramientaDeshacer(ejecutorArchivos, zonasArchivos, idioma, libreArchivos),
         HerramientaAbrirBusqueda(comandos, idioma),
         HerramientaBuscarWeb(idioma, Buscador(cliente)::buscar),
         // Va última: con el modo pantalla activo toma cualquier frase, así que los atajos de las demás van antes.

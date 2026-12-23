@@ -244,4 +244,11 @@ class OperacionesTest {
         assertEquals("No hay nada que deshacer.", ejecutor().deshacer(casa.zonas))
         assertTrue(File(registro.path + ".roto").exists())
     }
+    @Test fun unRegistroAnteriorRotoSeApartaSinBorrarlo() = runBlocking {
+        val viejo = File(tmp.root, "datos/ultima-operacion.json")
+        viejo.parentFile.mkdirs(); viejo.writeText("{a medias")
+        assertEquals("No hay nada que deshacer.", ejecutor().deshacer(casa.zonas))
+        assertFalse(viejo.exists())
+        assertEquals("{a medias", File(viejo.path + ".roto").readText())
+    }
 }

@@ -20,6 +20,7 @@ import com.fenixasistente.pc.archivos.Planeado
 import com.fenixasistente.pc.archivos.ZonaLibre
 import com.fenixasistente.pc.archivos.Zonas
 import com.fenixasistente.pc.archivos.buscarPorNombre
+import com.fenixasistente.pc.archivos.firma
 import com.fenixasistente.pc.archivos.lecturaEscaneo
 import com.fenixasistente.pc.archivos.partirNombre
 import com.fenixasistente.pc.archivos.pasosLimpieza
@@ -362,7 +363,7 @@ private fun planPapelera(f: File, z: Zonas, ejecutor: Ejecutor, idioma: IdiomaAc
         "Je ne peux pas jeter $a : il appartient à un programme, il est caché ou hors de ton dossier.",
         "I can't throw $a away: it belongs to a program, it's hidden, or it's outside your folder.",
     ))
-    val paso = Paso.Papelera(f.path, com.fenixasistente.pc.archivos.firma(f), carpetaEntera = f.isDirectory)
+    val paso = Paso.Papelera(f.path, firma(f), carpetaEntera = f.isDirectory)
     val lectura = idioma.t("¿Mando $a a la papelera?", "Sposto $a nel cestino?", "Je mets $a à la corbeille ?", "Move $a to the trash?")
     return confirmar(listOf(paso), z.home, lectura, ejecutor, "papelera", idioma) {
         if (it.hechos > 0) idioma.t("Listo, mandé $a a la papelera.", "Fatto, ho spostato $a nel cestino.",
@@ -479,7 +480,8 @@ private val DESHAZ = mapOf(
 
 /** Deshace la última operación con archivos; cada vez, la anterior. */
 class HerramientaDeshacer(private val ejecutor: Ejecutor, private val zonas: suspend () -> Zonas,
-                          private val idioma: IdiomaActual = IdiomaActual()) : Herramienta {
+                          private val idioma: IdiomaActual = IdiomaActual(),
+                          private val libre: () -> ZonaLibre? = { null }) : Herramienta {
     override val nombre = "deshacer"
     override val descripcion = "Deshace la última operación con archivos (mover, ordenar, limpiar, crear)."
     override fun atajo(texto: String) = atajoEn(texto, setOf(Idioma.ES))?.args
@@ -488,6 +490,60 @@ class HerramientaDeshacer(private val ejecutor: Ejecutor, private val zonas: sus
     })?.let { (v, i) -> Atajo(v, i) }
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
         val z = zonas()
-        return ResultadoHerramienta.Ok(withContext(Dispatchers.IO) { ejecutor.deshacer(z, idioma.valor) })
+        val por = withContext(Dispatchers.IO) { ejecutor.porDeshacer(z) }
+        val pasos = por?.pasos
+        // Sin nada que deshacer, o una entrada que se rechaza: no se toca ningún archivo, así que se dice y ya.
+        if (pasos == null) return ResultadoHerramienta.Ok(withContext(Dispatchers.IO) { ejecutor.deshacer(z, idioma.valor, por) })
+        // La vuelta se juzga como cualquier movimiento: de donde está ahora a donde estaba. Lo demás pregunta.
+        val vuelta = withContext(Dispatchers.IO) {
+            pasos.asReversed().map { if (it is Paso.Mover) Paso.Mover(it.destino, it.origen, firma(File(it.destino))) else it }
+        }
+        val resumen = pasos.asReversed().joinToString("\n") { p ->
+            when (p) {
+                is Paso.Mover -> "${corta(p.destino, z.home)} → ${corta(p.origen, z.home)}"
+                is Paso.CrearCarpeta -> "✕ ${corta(p.ruta, z.home)}"
+                is Paso.CrearArchivo -> "✕ ${corta(p.ruta, z.home)}"
+                is Paso.Papelera -> "↩ ${corta(p.ruta, z.home)}"
+            }
+        }
+        return ResultadoHerramienta.Confirmar(AccionPendiente(resumen, pregunta(pasos), sinPreguntar = sinPreguntar(libre, vuelta)) {
+            withContext(Dispatchers.IO) { ejecutor.deshacer(z, idioma.valor, por) }
+        })
+    }
+
+    private fun corta(ruta: String, home: File) = ruta.removePrefix(home.path + File.separator)
+
+    /** Qué se va a deshacer, en una frase. */
+    private fun pregunta(pasos: List<Paso>): String {
+        val movidos = pasos.filterIsInstance<Paso.Mover>()
+        val botados = pasos.filterIsInstance<Paso.Papelera>()
+        if (movidos.size == 1 && botados.isEmpty()) {
+            val de = File(movidos[0].destino)
+            val a = File(movidos[0].origen)
+            val (n, v, d) = Triple(de.name, a.name, a.parentFile.name)
+            return if (de.parentFile == a.parentFile) idioma.t("¿Le devuelvo a $n su nombre, $v?", "Ridò a $n il suo nome, $v?",
+                "Je redonne à $n son nom, $v ?", "Should I give $n back its name, $v?")
+            else idioma.t("¿Devuelvo $v a $d?", "Riporto $v in $d?", "Je remets $v dans $d ?", "Should I put $v back in $d?")
+        }
+        val n = movidos.size
+        if (n > 0) return idioma.t("¿Devuelvo $n archivos a su sitio?", "Rimetto $n file al loro posto?",
+            "Je remets $n fichiers à leur place ?", "Should I put $n files back where they were?")
+        if (botados.isNotEmpty()) {
+            val una = File(botados[0].ruta).name
+            val c = botados.size
+            return if (c == 1) idioma.t("¿Saco $una de la papelera?", "Tolgo $una dal cestino?", "Je sors $una de la corbeille ?",
+                "Should I take $una out of the trash?")
+            else idioma.t("¿Saco $c cosas de la papelera?", "Tolgo $c cose dal cestino?", "Je sors $c choses de la corbeille ?",
+                "Should I take $c things out of the trash?")
+        }
+        val creado = pasos.joinToString(", ") {
+            when (it) {
+                is Paso.CrearCarpeta -> File(it.ruta).name
+                is Paso.CrearArchivo -> File(it.ruta).name
+                else -> ""
+            }
+        }
+        return idioma.t("¿Quito lo que creé: $creado?", "Tolgo quello che ho creato: $creado?", "J'enlève ce que j'ai créé : $creado ?",
+            "Should I remove what I created: $creado?")
     }
 }
