@@ -8,6 +8,9 @@ import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.app.idioma.coincidir
 import com.fenixasistente.app.idioma.porIdioma
+import com.fenixasistente.app.panel.Panel
+import com.fenixasistente.app.panel.atajoPanelBasico
+import com.fenixasistente.app.panel.leerPanel
 import com.fenixasistente.pc.correo.ClaveRechazada
 import com.fenixasistente.pc.correo.Cuenta
 import com.fenixasistente.pc.correo.GMAIL_CLAVE
@@ -22,21 +25,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
-
-private val ABRIR = mapOf(
-    Idioma.ES to Regex("^(?:abre|abreme|abrir|muestrame|ensename) (?:mi|el) panel(?: de juan)?(?: por favor)?$"),
-    Idioma.IT to Regex("^(?:apri|aprimi|mostrami) (?:il mio|il) pannello(?: per favore)?$"),
-    Idioma.FR to Regex("^(?:ouvre|montre moi) (?:mon|le) (?:panneau|tableau de bord)(?: s il te plait)?$"),
-    Idioma.EN to Regex("^(?:open|show me) (?:my|the) (?:panel|dashboard)(?: please)?$"),
-)
-
-private val HOY = mapOf(
-    Idioma.ES to Regex("^(?:que tengo (?:para )?hoy|que tengo que hacer hoy|que hay (?:en )?(?:mi|el) panel|que dice (?:mi|el) panel|" +
-        "(?:lee|leeme) (?:mi|el) panel|(?:dame |lee |leeme )?(?:mi|el) resumen (?:del dia|de hoy))(?: por favor)?$"),
-    Idioma.IT to Regex("^(?:che cosa ho|cosa ho|cosa devo fare) oggi$|^(?:cosa dice|leggi|leggimi) il (?:mio )?pannello$"),
-    Idioma.FR to Regex("^(?:qu est ce que j ai|j ai quoi|qu ai je)(?: a faire)? aujourd hui$|^(?:que dit|lis|lis moi) (?:mon|le) panneau$"),
-    Idioma.EN to Regex("^what do i have (?:for )?today$|^what s on (?:my|the) (?:panel|dashboard)$|^read (?:me )?(?:my|the) (?:panel|dashboard)$"),
-)
 
 // Sobre el texto original, para no perder tildes ni signos de la pregunta.
 private val PREGUNTA = mapOf(
@@ -57,12 +45,7 @@ fun atajoPanel(t: String, idioma: Idioma = Idioma.ES): JsonObject? {
         return JsonObject(mapOf("accion" to JsonPrimitive("preguntar"),
             "agente" to JsonPrimitive(agenteDe(m.groupValues[1])!!.name.lowercase()), "pregunta" to JsonPrimitive(pregunta)))
     }
-    val s = normalizarOrden(t)
-    return when {
-        ABRIR.getValue(idioma).matches(s) -> arg("accion", "abrir")
-        HOY.getValue(idioma).matches(s) -> arg("accion", "hoy")
-        else -> null
-    }
+    return atajoPanelBasico(t, idioma)?.let { arg("accion", it) }
 }
 
 internal fun agenteDe(t: String): Agente? = normalizarOrden(t).let { s ->

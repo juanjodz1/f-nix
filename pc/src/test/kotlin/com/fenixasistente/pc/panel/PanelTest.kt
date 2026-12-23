@@ -4,6 +4,9 @@ import com.fenixasistente.app.herramientas.ResultadoHerramienta
 import com.fenixasistente.app.herramientas.texto
 import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
+import com.fenixasistente.app.panel.ASUNTO_PANEL
+import com.fenixasistente.app.panel.enlaceDe
+import com.fenixasistente.app.panel.leerPanel
 import com.fenixasistente.pc.correo.ClaveRechazada
 import com.fenixasistente.pc.correo.Cuenta
 import com.fenixasistente.pc.correo.GMAIL_CLAVE

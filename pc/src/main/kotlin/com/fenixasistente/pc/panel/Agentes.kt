@@ -2,6 +2,7 @@ package com.fenixasistente.pc.panel
 
 import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
+import com.fenixasistente.app.panel.Panel
 import com.fenixasistente.pc.mejora.Lanzador
 import com.fenixasistente.pc.mejora.ResultadoClaude
 import com.fenixasistente.pc.mejora.entornoLimpio

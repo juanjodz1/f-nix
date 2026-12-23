@@ -1,5 +1,6 @@
 package com.fenixasistente.pc.panel
 
+import com.fenixasistente.app.panel.ASUNTO_PANEL
 import com.fenixasistente.pc.correo.ClaveRechazada
 import com.fenixasistente.pc.correo.Cuenta
 import jakarta.mail.AuthenticationFailedException
@@ -11,9 +12,6 @@ import jakarta.mail.Store
 import jakarta.mail.search.SubjectTerm
 import org.eclipse.angus.mail.imap.IMAPFolder
 import java.util.Properties
-
-/** Asunto del borrador que deja cada mañana la tarea del panel. */
-const val ASUNTO_PANEL = "FENIX-PANEL"
 
 /** Trae el texto del borrador del panel, o null si no está. Bloquea: llamarlo fuera del hilo principal. */
 fun interface BuzonPanel {
