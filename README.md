@@ -79,6 +79,30 @@ O instala directamente el APK que te entrego (`fenix-1.1.0-prueba.apk`):
 adb install -r ~/Descargas/fenix-1.1.0-prueba.apk
 ```
 
+### Actualizar a la 1.2.0 sin perder tus datos
+
+La APK que te entrego (`fenix-1.2.0-sin-firmar.apk`) va **sin firmar**: tu clave solo está en tu PC. Fírmala con la
+misma clave de la 1.1.0 y se instala encima, sin borrar notas, memoria ni ajustes:
+
+```fish
+cd ~/f-nix
+fish publicar/firmar-apk.fish ~/Descargas/fenix-1.2.0-sin-firmar.apk
+```
+
+Antes de instalar, mira de dónde vino la Fénix que tienes:
+
+```fish
+adb shell pm list packages -i com.fenixasistente.app
+```
+
+- Si dice `installer=com.android.vending`, la instalaste desde Google Play: Google la firmó con su clave y esta APK
+  **no** se puede instalar encima (sale `INSTALL_FAILED_UPDATE_INCOMPATIBLE`). No desinstales; avísame.
+- Si dice otra cosa (o `installer=null`), instala:
+
+```fish
+adb install -r ~/Descargas/fenix.apk
+```
+
 Para Google Play: `./gradlew bundleRelease` genera `app/build/outputs/bundle/release/app-release.aab` (sin firmar;
 se firma con `publicar/firmar.fish`).
 
@@ -221,6 +245,33 @@ la app esté subida a la prueba cerrada (ver la guía).
 5. Mantén pulsado el icono de Fénix → **Hablar con Fénix**: hace lo mismo que el widget.
 6. Con el permiso de micrófono quitado (Ajustes de Android → Apps → Fénix → Permisos), toca el widget: debe pedir
    el permiso y, al darlo, empezar a escuchar.
+
+### Paso 12 — Mi panel
+
+«Mi panel» muestra en el teléfono lo de hoy de tu panel: resumen, decisiones, avisos, publicaciones de la semana,
+proyectos e ideas. Fénix lo saca del borrador de Gmail con asunto **FENIX-PANEL** que la tarea de cada mañana deja
+listo. Solo lo **lee**: no lo marca como leído, no lo cambia y no lo envía. Viene **apagado**.
+
+**Activarlo (una vez):**
+
+1. Crea una **contraseña de aplicación** de Google (no es tu contraseña de siempre): entra a
+   **myaccount.google.com → Seguridad → Contraseñas de aplicaciones**. Si no aparece, primero activa la
+   **verificación en dos pasos** en esa misma página. Ponle un nombre como «Fénix teléfono» y copia las 16 letras.
+2. En Fénix: **Ajustes → Mi panel** → enciende «Ver mi panel del día».
+3. Escribe tu correo de Gmail y pega la contraseña de aplicación → **Guardar y activar**.
+
+La contraseña se guarda cifrada (Android Keystore), solo en el teléfono: no va en las copias de seguridad de Google
+ni sale en los registros. Nunca la escribas en un chat. **Quitar** la borra junto con la copia del panel.
+
+**Probarlo:**
+
+1. En la pantalla principal toca **Mi panel** (arriba, junto a ⚙). Debe salir la fecha de hoy y las secciones.
+2. **Abrir panel completo** abre tu panel en el navegador o en la app de Claude. Los **agentes** y marcar
+   **«resuelto»** se usan allí: en el teléfono no hay agentes por voz (en el PC dependen de Claude Code).
+3. Di «¿qué tengo hoy?» → Fénix lee la parte «PARA LEER». Di «abre mi panel» → se abre la pantalla.
+4. Pon el **modo avión** y abre Mi panel: sale la última copia guardada. Si no es de hoy, arriba aparece un
+   recuadro negro que lo dice («No es de hoy: es la copia del …»).
+5. Si Gmail no acepta la contraseña, el recuadro lo dice: crea otra contraseña de aplicación y vuelve a guardarla.
 
 ---
 

@@ -50,6 +50,11 @@ android {
         }
     }
 
+    packaging {
+        // angus-mail y jakarta.* traen cada uno su LICENSE.md/NOTICE.md; las licencias van en assets/licencias.txt.
+        resources.excludes += listOf("META-INF/LICENSE.md", "META-INF/NOTICE.md")
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

@@ -26,6 +26,11 @@ Fénix usa estos componentes de código abierto. Gracias a sus autores.
 8. Titulares de noticias: Google Noticias (RSS) — los titulares pertenecen a cada medio
    https://news.google.com
 
+9. Angus Mail y Jakarta Mail (leer el borrador de «Mi panel») — Eclipse Public License 2.0 o
+   GPL 2.0 con Classpath Exception; Angus Activation y Jakarta Activation — Eclipse Distribution
+   License 1.0. Copyright Eclipse Foundation y colaboradores.
+   https://eclipse-ee4j.github.io/angus-mail — https://www.eclipse.org/legal/epl-2.0/
+
 
 ==========================================================================
 Texto de la licencia MIT (llama.cpp)
