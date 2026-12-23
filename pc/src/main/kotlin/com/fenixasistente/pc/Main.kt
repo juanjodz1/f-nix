@@ -338,7 +338,7 @@ fun main() {
         HerramientaAnotar(vault.notas, idioma),
         HerramientaLeerNotas(vault.notas, idioma, notasLeidas),
         HerramientaBorrarNota(vault.notas, idioma, notasLeidas),
-        HerramientaRecordarDato(vault.datos, idioma),
+        HerramientaRecordarDato(vault.datos, idioma, pasaPorElPermiso = true), // guardar pasa por la puerta del «sí»
         HerramientaQueSabes(vault.datos, idioma),
         HerramientaRecordatorio(almacen.recordatorios, programador, idioma),
         HerramientaVerRecordatorios(almacen.recordatorios, idioma),

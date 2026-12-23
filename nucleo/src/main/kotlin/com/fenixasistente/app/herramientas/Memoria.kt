@@ -106,6 +106,12 @@ private val ATAJO_QUE_SABES = porIdioma(::atajoQueSabes)
 class HerramientaRecordarDato(
     private val dao: DatoDao,
     private val idioma: IdiomaActual = IdiomaActual(),
+    /**
+     * true (PC): guardar pasa por la puerta del «sí» como una acción que puede hacerse al momento: con orden directa y
+     * sin texto ajeno se guarda en el acto; si no, se pregunta (la memoria va al prompt de sistema y no lleva marca).
+     * false (Android, por defecto): se guarda en el acto, como siempre.
+     */
+    private val pasaPorElPermiso: Boolean = false,
     private val ahora: () -> Long = System::currentTimeMillis,
 ) : Herramienta {
     override val nombre = "recordar_dato"
@@ -123,8 +129,19 @@ class HerramientaRecordarDato(
         val dato = args.texto("dato")?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
             ?: return ResultadoHerramienta.Error(idioma.t("¿Qué quieres que recuerde?", "Cosa vuoi che ricordi?",
                 "Qu'est-ce que tu veux que je retienne ?", "What do you want me to remember?"))
-        dao.insertar(Dato(texto = dato, creado = ahora()))
-        return ResultadoHerramienta.Ok(idioma.t("Lo recordaré.", "Me lo ricorderò.", "Je m'en souviendrai.", "I'll remember it."))
+        val guardar: suspend () -> String = {
+            dao.insertar(Dato(texto = dato, creado = ahora()))
+            idioma.t("Lo recordaré.", "Me lo ricorderò.", "Je m'en souviendrai.", "I'll remember it.")
+        }
+        if (!pasaPorElPermiso) return ResultadoHerramienta.Ok(guardar())
+        return ResultadoHerramienta.Confirmar(
+            AccionPendiente(
+                resumen = idioma.t("Recordar: $dato", "Ricordare: $dato", "Retenir : $dato", "Remember: $dato"),
+                lectura = idioma.t("¿Recuerdo esto: $dato?", "Ricordo questo: $dato?", "Je retiens ceci : $dato ?", "Should I remember this: $dato?"),
+                sinPreguntar = SinPreguntar.AL_MOMENTO,
+                ejecutar = guardar,
+            ),
+        )
     }
 }
 

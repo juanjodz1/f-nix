@@ -118,6 +118,9 @@ class Asistente(
                 return@flow
             }
 
+            // Lo que el modelo escribe o decide con texto ajeno delante puede copiarlo («léemelo otra vez»): el intercambio
+            // nuevo también queda marcado, para que la copia no sobreviva sin marca cuando el original sale del historial.
+            if (contaminado()) turnoAjeno = true
             // Paso 1: decidir. Si empieza como texto, se habla mientras llega.
             val crudo = StringBuilder()
             var esTexto: Boolean? = null
