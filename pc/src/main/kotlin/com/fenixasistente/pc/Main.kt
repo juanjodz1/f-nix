@@ -104,6 +104,8 @@ import com.fenixasistente.pc.escritorio.BusEscritorioReal
 import com.fenixasistente.pc.escritorio.ControlEscritorio
 import com.fenixasistente.pc.escritorio.Escena
 import com.fenixasistente.pc.escritorio.EscritorioGnome
+import com.fenixasistente.pc.escritorio.ArbolAtspi
+import com.fenixasistente.pc.escritorio.herramientasLectura
 import com.fenixasistente.pc.escritorio.FRASE_PARA
 import com.fenixasistente.pc.escritorio.GRAMATICA_PARA
 import com.fenixasistente.pc.escritorio.HerramientaEscritorio
@@ -335,7 +337,8 @@ fun main() {
                 alActuar = controlEscritorio::accion,
             )
             val agente = if (clave != null) AgenteClaude(AnthropicOkHttpClient.builder().apiKey(clave).build(), pc, modelo, idioma)
-            else AgenteCodigo(pc, LanzadorProcesos(), idioma)
+            // Con Claude Code, además, la pantalla como texto (accesibilidad de GNOME): gasta menos que las capturas.
+            else AgenteCodigo(pc, LanzadorProcesos(), idioma, extra = herramientasLectura(ArbolAtspi(), idioma))
             TareaEscritorio(control, agente, pc::soltarTodo)
         },
         HerramientaVolumen(comandos, idioma),

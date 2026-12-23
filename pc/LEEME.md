@@ -383,6 +383,12 @@ casilla en ⚙).
    controlar el ratón y el teclado: marca **«Recordar»** y acepta. El ratón va al centro y luego arriba a la izquierda.
    Desde ahí GNOME no vuelve a preguntar (el permiso queda en `~/.local/share/fenix/escritorio-permiso`).
 
+3. Leer la pantalla como texto (solo con el plan Pro): Claude lee primero el árbol de accesibilidad de GNOME
+   (ventanas, botones, campos, cada uno con un número) y usa capturas solo si no basta; gasta mucho menos del plan.
+   Las apps GTK (Archivos, Ajustes, Calculadora, Texto) ya se leen. Firefox y Chromium solo se describen con la
+   accesibilidad encendida: `gsettings set org.gnome.desktop.interface toolkit-accessibility true` (y reabrirlos);
+   Chromium además con `--force-renderer-accessibility`. Si no se puede leer, Claude sigue con capturas.
+
 Qué probar:
 - «Usa el escritorio para abrir la calculadora y sumar 2 más 2» → dice «Voy al escritorio.», la bolita se esconde y
   arriba aparece la barra «🔥 Fénix está usando el PC · paso N · di «Fénix, para»». Al final la barra se va, vuelve la
@@ -396,7 +402,7 @@ Qué probar:
 - Antes del primer Enter de la tarea (en el escritorio y en el navegador) Fénix pregunta «¿Puedo hacer esto: Pulsar
   Enter: …?» con lo último que escribió; con tu «sí», los siguientes Enter de esa tarea ya no preguntan.
 
-Seguridad: la regla del Enter no cubre un clic en un botón «Enviar» ni el texto pegado en una terminal; para eso Claude
+Seguridad: la regla del Enter no cubre un clic (ni `pulsar_elemento`) en un botón «Enviar» ni el texto pegado en una terminal; para eso Claude
 sigue pidiendo permiso con sus propias reglas.
 
 Qué viaja a la nube: la tarea que dijiste y fotos de tu pantalla en cada paso. Las fotos viven solo en memoria, nunca
