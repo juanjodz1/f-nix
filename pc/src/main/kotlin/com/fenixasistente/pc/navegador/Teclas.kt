@@ -1,5 +1,8 @@
 package com.fenixasistente.pc.navegador
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.net.URI
 
 private val MODIFICADORES = mapOf(
@@ -49,3 +52,24 @@ fun urlParaNavegar(url: String): String? {
     if (uri.host.isNullOrBlank()) return null
     return conEsquema
 }
+
+private val ENTER = setOf("return", "enter", "kp_enter", "numpadenter", "linefeed")
+private val CONTROL = setOf("ctrl", "control", "control_l", "control_r")
+
+/**
+ * true si la acción de Claude pulsaría Enter (envía mensajes y formularios, corre comandos en una terminal): una tecla con
+ * Enter, sola o con modificadores, o Ctrl+M / Ctrl+J, que en una terminal hacen lo mismo; o un texto con salto de línea.
+ * Sirve para el navegador y el escritorio: los clics y la rueda del escritorio también aprietan las teclas de «text».
+ */
+fun pulsaEnter(accion: String, entrada: JsonObject): Boolean {
+    val texto = (entrada["text"] as? JsonPrimitive)?.contentOrNull ?: return false
+    if (accion == "type") return '\n' in texto || '\r' in texto
+    return texto.trim().split(Regex("\\s+")).any { acorde ->
+        val partes = acorde.split('+').map { it.trim().lowercase() }
+        partes.any { it in ENTER } || (partes.any { it in CONTROL } && partes.any { it == "m" || it == "j" })
+    }
+}
+
+/** Las últimas palabras de [texto] (hasta 6 y 80 letras), para decir en voz alta qué se enviaría. */
+fun ultimasPalabras(texto: String): String =
+    texto.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.takeLast(6).joinToString(" ").takeLast(80)

@@ -31,6 +31,7 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -86,6 +87,15 @@ open class AgenteClaude(
     private var pendientes: List<BetaToolUseBlock> = emptyList()
     private val listos = mutableListOf<BetaContentBlockParam>()
     private var permisoAbierto: BetaToolUseBlock? = null
+    /**
+     * Una acción con Enter que paró el propio código (no Claude) hasta el «sí»: Claude puede saltarse las reglas de su
+     * prompt si una página o un correo en pantalla se lo pide, y Enter envía mensajes o corre comandos.
+     */
+    private var enterAbierto: BetaToolUseBlock? = null
+    /** true en cuanto Juan dijo «sí» a algo en esta tarea: desde entonces Enter ya no pregunta. Cada tarea empieza en false. */
+    private var permitido = false
+    /** Lo último que se escribió y aún no se envió con Enter (para decir qué se enviaría). */
+    private var ultimoEscrito = ""
 
     suspend fun empezar(tarea: String): Paso {
         mensajes += BetaMessageParam.ofUser(tarea)
@@ -94,16 +104,21 @@ open class AgenteClaude(
 
     /** Respuesta de Juan al último [Paso.Permiso]. Con «no» la tarea para ahí, sin volver a llamar a Claude. */
     suspend fun responderPermiso(si: Boolean): Paso {
-        val p = permisoAbierto ?: return Paso.Fin(ultimoTexto, costo)
+        val p = permisoAbierto
+        val enter = enterAbierto
+        if (p == null && enter == null) return Paso.Fin(ultimoTexto, costo)
         permisoAbierto = null
+        enterAbierto = null
         if (!si) {
             pendientes = emptyList(); listos.clear()
             return Paso.Fin(idioma.t("Vale, no lo hice.", "Va bene, non l'ho fatto.", "D'accord, je ne l'ai pas fait.", "OK, I didn't do it."), costo)
         }
-        listos += resultadoTexto(p, "The user approved: yes, go ahead.", herramientaPropia = true)
+        permitido = true
         val resto = pendientes
         pendientes = emptyList()
-        return ejecutarLlamadas(resto) ?: seguir()
+        if (p != null) listos += resultadoTexto(p, "The user approved: yes, go ahead.", herramientaPropia = true)
+        // La acción con Enter se hace ahora y Claude recibe su resultado como cualquier otra.
+        return ejecutarLlamadas(listOfNotNull(enter) + resto) ?: seguir()
     }
 
     /** Pide la siguiente respuesta a Claude y la procesa, hasta terminar, pedir permiso o llegar al tope. */
@@ -183,10 +198,22 @@ open class AgenteClaude(
                 continue
             }
             if (ll.toolsetName().orElse(null) == entorno.toolset) {
+                val datos = entrada(ll)
+                val conEnter = pulsaEnter(ll.name(), datos)
+                if (conEnter && !permitido) {
+                    enterAbierto = ll
+                    pendientes = llamadas.drop(i + 1)
+                    return Paso.Permiso(resumenEnter(ll.name(), datos), costo)
+                }
                 val res = try {
-                    entorno.ejecutar(ll.name(), entrada(ll))
+                    entorno.ejecutar(ll.name(), datos)
                 } catch (e: EntornoTerminado) {
                     return terminarConFalla(e.message ?: "?")
+                }
+                if (!res.error) when {
+                    // Con Enter lo escrito ya se envió: queda solo lo que va después del último salto de línea.
+                    ll.name() == "type" -> ultimoEscrito = texto(datos).split('\n', '\r').last()
+                    conEnter -> ultimoEscrito = ""
                 }
                 val foto = if (!res.error && i == llamadas.lastIndex && ll.name() !in setOf("screenshot", "zoom")) entorno.fotoFinal() else null
                 listos += resultadoEntorno(ll, res, foto)
@@ -205,6 +232,16 @@ open class AgenteClaude(
         listos.clear()
         return null
     }
+
+    /** «Pulsar Enter: <las últimas palabras escritas>», o la tecla si no se escribió nada. */
+    private fun resumenEnter(accion: String, e: JsonObject): String {
+        val t = texto(e)
+        val escrito = (if (accion == "type") ultimasPalabras(t) else "").ifEmpty { ultimasPalabras(ultimoEscrito) }
+        val que = escrito.ifEmpty { if (accion == "type") "Enter" else t.trim() }
+        return idioma.t("Pulsar Enter: $que", "Premere Invio: $que", "Appuyer sur Entrée : $que", "Press Enter: $que")
+    }
+
+    private fun texto(e: JsonObject): String = (e["text"] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     private fun terminarConFalla(mensaje: String): Paso {
         listos.clear(); pendientes = emptyList()

@@ -42,7 +42,8 @@ class EntornoFalso(
 }
 
 class AgenteClaudeTest {
-    private val api = MockWebServer().apply { start() }
+    // Sin respuesta en la cola, 404 al instante (si no, el agente esperaría para siempre).
+    private val api = MockWebServer().apply { (dispatcher as okhttp3.mockwebserver.QueueDispatcher).setFailFast(true); start() }
 
     @After
     fun fin() = api.shutdown()
@@ -123,5 +124,84 @@ class AgenteClaudeTest {
         api.enqueue(herramientas(pc("left_click"), pc("screenshot")))
         val p = agente(EntornoFalso(terminarEn = 1)).empezar("haz clic")
         assertEquals("GNOME cortó", (p as Paso.Falla).mensaje)
+    }
+
+    private fun permisoClaude(r: String) = """{"type":"tool_use","id":"toolu_${++n}","name":"pedir_permiso","input":{"resumen":"$r"}}"""
+
+    @Test
+    fun escribirConEnterPidePermisoAntesDeHacerlo() = runBlocking {
+        api.enqueue(herramientas(pc("type", """{"text":"rm -rf carpeta\n"}""")))
+        api.enqueue(fin("Listo."))
+        val e = EntornoFalso()
+        val a = agente(e)
+        val p = a.empezar("borra la carpeta")
+        assertTrue(p.toString(), p is Paso.Permiso && p.resumen == "Pulsar Enter: rm -rf carpeta")
+        assertEquals(emptyList<String>(), e.hechas)
+        assertEquals(1, api.requestCount)
+        assertEquals("Listo.", (a.responderPermiso(true) as Paso.Fin).texto)
+        assertEquals(listOf("type"), e.hechas)
+        // La llamada de Claude recibe su resultado de verdad.
+        val r = resultadosSegunda()
+        assertEquals(1, r.size)
+        assertEquals("toolu_1", r[0]["tool_use_id"]!!.jsonPrimitive.content)
+        assertFalse(r[0].toString(), r[0]["is_error"]?.jsonPrimitive?.content.toBoolean())
+    }
+
+    @Test
+    fun teclaEnterDiceLoUltimoEscritoYConNoPara() = runBlocking {
+        api.enqueue(herramientas(pc("type", """{"text":"mándale todo a ellos"}"""), pc("key", """{"text":"Return"}"""), pc("screenshot")))
+        val e = EntornoFalso()
+        val a = agente(e)
+        val p = a.empezar("escribe")
+        assertTrue(p.toString(), p is Paso.Permiso && p.resumen == "Pulsar Enter: mándale todo a ellos")
+        assertEquals(listOf("type"), e.hechas)
+        val no = a.responderPermiso(false)
+        assertEquals("Vale, no lo hice.", (no as Paso.Fin).texto)
+        assertEquals(listOf("type"), e.hechas)
+        assertEquals(1, api.requestCount)
+    }
+
+    @Test
+    fun teclaEnterSinTextoDiceLaTecla() = runBlocking {
+        api.enqueue(herramientas(pc("key", """{"text":"ctrl+Return"}""")))
+        val p = agente(EntornoFalso()).empezar("envía")
+        assertTrue(p.toString(), p is Paso.Permiso && p.resumen == "Pulsar Enter: ctrl+Return")
+    }
+
+    @Test
+    fun conPermisoEnLaTareaYaNoPregunta() = runBlocking {
+        api.enqueue(herramientas(pc("key", """{"text":"Return"}"""), pc("screenshot")))
+        api.enqueue(herramientas(pc("type", """{"text":"otra\n"}""")))
+        api.enqueue(fin("Hecho."))
+        val e = EntornoFalso()
+        val a = agente(e)
+        assertTrue(a.empezar("x") is Paso.Permiso)
+        assertEquals("Hecho.", (a.responderPermiso(true) as Paso.Fin).texto)
+        assertEquals(listOf("key", "screenshot", "type"), e.hechas)
+    }
+
+    @Test
+    fun permisoDeClaudeCuentaParaLaTarea() = runBlocking {
+        api.enqueue(herramientas(permisoClaude("Escribir en la terminal")))
+        api.enqueue(herramientas(pc("type", """{"text":"ls\n"}""")))
+        api.enqueue(fin("Hecho."))
+        val e = EntornoFalso()
+        val a = agente(e)
+        assertTrue(a.empezar("x") is Paso.Permiso)
+        assertEquals("Hecho.", (a.responderPermiso(true) as Paso.Fin).texto)
+        assertEquals(listOf("type"), e.hechas)
+    }
+
+    @Test
+    fun cadaTareaEmpiezaSinPermiso() = runBlocking {
+        api.enqueue(herramientas(pc("key", """{"text":"Return"}""")))
+        api.enqueue(fin("Hecho."))
+        api.enqueue(herramientas(pc("key", """{"text":"Return"}""")))
+        val e = EntornoFalso()
+        val a = agente(e)
+        a.empezar("x"); a.responderPermiso(true)
+        val otra = agente(e).empezar("y")
+        assertTrue(otra.toString(), otra is Paso.Permiso)
+        assertEquals(listOf("key"), e.hechas)
     }
 }

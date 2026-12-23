@@ -34,7 +34,8 @@ class NavegadorFalso(private val fallar: Set<Int> = emptySet(), private val cerr
 }
 
 class AgenteNavegadorTest {
-    private val api = MockWebServer().apply { start() }
+    // Sin respuesta en la cola, 404 al instante (si no, el agente esperaría para siempre).
+    private val api = MockWebServer().apply { (dispatcher as okhttp3.mockwebserver.QueueDispatcher).setFailFast(true); start() }
 
     @After
     fun fin() = api.shutdown()
@@ -196,5 +197,18 @@ class AgenteNavegadorTest {
     fun costoOpus() {
         assertEquals(6.0, costoUsd("claude-opus-5-5", 1_000_000, 0, 0, 100_000), 0.001)
         assertEquals(3.0, costoUsd("claude-sonnet-5-5", 1_000_000, 0, 0, 100_000), 0.001)
+    }
+
+    @Test
+    fun enterEnElNavegadorTambienPidePermiso() = runBlocking {
+        api.enqueue(herramientas(nav("type", """{"text":"hola jefe"}"""), nav("key", """{"text":"Enter"}""")))
+        api.enqueue(fin("Enviado."))
+        val navegador = NavegadorFalso()
+        val a = agente(navegador)
+        val p = a.empezar("escribe")
+        assertTrue(p.toString(), p is Paso.Permiso && p.resumen == "Pulsar Enter: hola jefe")
+        assertEquals(listOf("type"), navegador.hechas)
+        assertEquals("Enviado.", (a.responderPermiso(true) as Paso.Fin).texto)
+        assertEquals(listOf("type", "key"), navegador.hechas)
     }
 }
