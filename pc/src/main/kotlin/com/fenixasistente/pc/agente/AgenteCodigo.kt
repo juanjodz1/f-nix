@@ -53,7 +53,13 @@ private const val TIEMPO_ARRANQUE_MS = "30000"
 
 private val SEÑAS_SALDO = listOf("credit balance is too low")
 private val SEÑAS_LIMITE = listOf("usage limit", "rate_limit", "rate limit", "limit reached")
-private val SEÑAS_SESION = listOf("login", "not logged in", "invalid api key")
+/** Solo frases del CLI sobre la sesión: un «login» suelto puede ser un formulario de la página. */
+private val SEÑAS_SESION = listOf("/login", "not logged in", "invalid api key", "please run /login")
+/**
+ * Opciones de Claude Code recientes que un CLI viejo no conoce (se reintenta sin ellas). `--safe-mode` no va: apaga
+ * también el servidor de `--mcp-config` (comprobado con 2.1.357) y Claude se queda sin herramientas.
+ */
+private val OPCIONES_MODO_SEGURO = listOf("--disable-slash-commands")
 
 /**
  * Hace una tarea en un [Entorno] con Claude Code y la cuenta de Juan (sin clave de API): levanta un [ServidorMcp]
@@ -61,7 +67,7 @@ private val SEÑAS_SESION = listOf("login", "not logged in", "invalid api key")
  * contrato [Paso] que [com.fenixasistente.pc.navegador.AgenteClaude].
  *
  * Seguros en el código: `pedir_permiso` y cualquier Enter sin «sí» previo ([PuertaEnter]) dejan la llamada MCP
- * esperando la respuesta de Juan (como mucho [esperaPermisoMs]; sin respuesta es «no»). Con «no», al cerrar o al
+ * esperando la respuesta de Juan (como mucho [esperaPermisoMs]; sin respuesta es «no» y se cierra todo). Con «no», al cerrar o al
  * cancelarse la corrutina que espera («Fénix, para»), se mata el proceso, se cierra el servidor y se borra la carpeta.
  */
 class AgenteCodigo(
@@ -121,13 +127,15 @@ class AgenteCodigo(
             if (!si) noLoHice()
             else Paso.Falla(idioma.t("La tarea ya había terminado.", "Il compito era già finito.",
                 "La tâche était déjà finie.", "The task had already ended."))
+        } else if (!resolver(p, si)) {
+            // Ya se había resuelto sola (sin respuesta a tiempo = «no»): la tarea está cerrada o cerrándose.
+            if (!si) noLoHice()
+            else Paso.Falla(idioma.t("La tarea ya había terminado.", "Il compito era già finito.",
+                "La tâche était déjà finie.", "The task had already ended."))
         } else if (!si) {
-            p.respuesta.complete(false)
             cerrar()
             noLoHice()
         } else {
-            if (p.enter) puerta.permitir()
-            p.respuesta.complete(true)
             siguiente()
         }
     }
@@ -145,6 +153,17 @@ class AgenteCodigo(
         alcance.cancel()
         eventos.close()
         Unit
+    }
+
+    /**
+     * Da la respuesta a una pregunta una sola vez (Juan o el tope de tiempo, lo que llegue antes). Un «sí» a un Enter
+     * abre la puerta antes de que la herramienta siga. false si ya estaba resuelta.
+     */
+    private fun resolver(p: Evento.Pregunta, si: Boolean): Boolean = synchronized(candado) {
+        if (p.respuesta.isCompleted) return false
+        if (si && p.enter) puerta.permitir()
+        p.respuesta.complete(si)
+        true
     }
 
     private fun noLoHice() = Paso.Fin(idioma.t("Vale, no lo hice.", "Va bene, non l'ho fatto.",
@@ -176,16 +195,32 @@ class AgenteCodigo(
         }
     }
 
-    private suspend fun correr(args: List<String>, dir: File) {
+    private suspend fun correr(argsConModoSeguro: List<String>, dir: File) {
+        var args = argsConModoSeguro
         var resultado: JsonObject? = null
         val sueltas = ArrayDeque<String>()
-        val fin = try {
+        var fin = lanzar(args, dir, sueltas) { resultado = it }
+        // Un Claude Code viejo no conoce alguna opción nueva y sale con «unknown option»: se reintenta sin ellas.
+        if (fin.codigo != 0 && resultado == null &&
+            synchronized(sueltas) { sueltas.any { "unknown option" in it.lowercase() && OPCIONES_MODO_SEGURO.any { o -> o in it } } }
+        ) {
+            args = args.filterNot { it in OPCIONES_MODO_SEGURO }
+            synchronized(sueltas) { sueltas.clear() }
+            fin = lanzar(args, dir, sueltas) { resultado = it }
+        }
+        // Lo que era del proceso se suelta ya, aunque nadie esté esperando el final.
+        soltar()
+        eventos.trySend(Evento.Termino(fin, resultado, synchronized(sueltas) { sueltas.toList() }))
+    }
+
+    private suspend fun lanzar(args: List<String>, dir: File, sueltas: ArrayDeque<String>, alResultado: (JsonObject) -> Unit): Fin =
+        try {
             lanzador.correr(args, dir, entornoClaude(), limiteMs) { linea ->
                 val obj = runCatching { Json.parseToJsonElement(linea) as? JsonObject }.getOrNull()
                 synchronized(sueltas) {
                     when {
                         obj == null -> { sueltas.addLast(linea); if (sueltas.size > 50) sueltas.removeFirst() }
-                        obj.texto("type") == "result" -> resultado = obj
+                        obj.texto("type") == "result" -> alResultado(obj)
                     }
                 }
             }
@@ -194,10 +229,6 @@ class AgenteCodigo(
         } catch (e: Exception) {
             Fin(1, e.message ?: e.javaClass.simpleName)
         }
-        // Lo que era del proceso se suelta ya, aunque nadie esté esperando el final.
-        soltar()
-        eventos.trySend(Evento.Termino(fin, resultado, synchronized(sueltas) { sueltas.toList() }))
-    }
 
     /** Cierra el servidor y borra la carpeta de la tarea. Se puede llamar varias veces. */
     private fun soltar() {
@@ -251,6 +282,8 @@ class AgenteCodigo(
         "--tools", "",
         "--strict-mcp-config", "--mcp-config", config.path,
         "--setting-sources", "",
+        // Sin skills ni comandos (si el CLI es viejo y no la conoce, se reintenta sin ella).
+        *OPCIONES_MODO_SEGURO.toTypedArray(),
         "--allowedTools", nombres.joinToString(",") { "mcp__fenix__$it" },
         "--output-format", "stream-json", "--verbose",
         "--max-turns", MAX_VUELTAS.toString(),
@@ -265,6 +298,8 @@ class AgenteCodigo(
         "MCP_TOOL_TIMEOUT" to TIEMPO_HERRAMIENTA_MS,
         "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT" to TIEMPO_HERRAMIENTA_MS,
         "MCP_TIMEOUT" to TIEMPO_ARRANQUE_MS,
+        // Sin los CLAUDE.md de Juan (~/.claude/CLAUDE.md); un CLI que no conozca la variable la ignora.
+        "CLAUDE_CODE_DISABLE_CLAUDE_MDS" to "1",
     )
 
     /** La configuración del servidor con su propio tiempo de espera por llamada («timeout», en ms). */
@@ -281,8 +316,17 @@ class AgenteCodigo(
     /** Pregunta a Juan (por [siguiente]) y espera su respuesta; sin respuesta a tiempo, o al cerrar, es «no». */
     private suspend fun preguntar(resumen: String, enter: Boolean): Boolean {
         val d = CompletableDeferred<Boolean>()
-        if (cerrado || eventos.trySend(Evento.Pregunta(resumen, enter, d)).isFailure) return false
-        return withTimeoutOrNull(esperaPermisoMs) { d.await() } ?: false.also { d.complete(false) }
+        val p = Evento.Pregunta(resumen, enter, d)
+        if (cerrado || eventos.trySend(p).isFailure) return false
+        val r = withTimeoutOrNull(esperaPermisoMs) { d.await() }
+        if (r != null) return r
+        // Sin respuesta a tiempo es un «no» de verdad: se cierra todo, como con un «no» de Juan. Se cierra desde fuera:
+        // esta llamada corre en el alcance que cerrar() cancela.
+        if (resolver(p, false)) {
+            if (pregunta === p) pregunta = null
+            CoroutineScope(Dispatchers.IO).launch { cerrar() }
+        }
+        return d.await()
     }
 
     private fun permiso() = HerramientaMcp(

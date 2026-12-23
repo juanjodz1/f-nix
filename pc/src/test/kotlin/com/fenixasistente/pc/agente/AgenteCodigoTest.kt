@@ -345,17 +345,69 @@ class AgenteCodigoTest {
         assertServidorCerrado(url)
     }
 
-    @Test fun permisoSinRespuestaEsNo() = runBlocking {
-        var respuesta = ""
-        val claude = ClaudeFalso {
-            respuesta = llamar("pedir_permiso", permiso("Pagar"))
-            listOf(ClaudeFalso.resultado("No pagué."))
-        }
+    @Test fun permisoSinRespuestaEsNoYCierra() = runBlocking {
+        // Sin respuesta a tiempo es como un «no»: se mata el proceso, se cierra el servidor y se borra la carpeta.
+        val claude = ClaudeFalso { llamar("pedir_permiso", permiso("Pagar")); awaitCancellation() }
         val a = agente(EntornoDeTexto(), claude, esperaMs = 300)
         assertTrue(a.empezar("tarea") is Paso.Permiso)
-        withTimeout(10_000) { while (!claude.termino) delay(20) }
-        assertTrue(respuesta, "said no" in respuesta)
-        a.cerrar()
+        val url = claude.cliente!!.url
+        withTimeout(10_000) { while (!claude.matado) delay(20) }
+        withTimeout(10_000) { while (ultimaCarpeta!!.exists()) delay(20) }
+        assertServidorCerrado(url)
+        // Una respuesta que llega tarde no hace nada.
+        assertEquals(Paso.Falla("La tarea ya había terminado."), a.responderPermiso(true))
+        assertEquals(Paso.Fin("Vale, no lo hice.", 0.0), a.responderPermiso(false))
+    }
+
+    @Test fun siTardioAEnterNoAbreLaPuerta() = runBlocking {
+        val entorno = EntornoDeTexto()
+        val claude = ClaudeFalso { llamar("tecla", tecla("Return")); awaitCancellation() }
+        val a = agente(entorno, claude, esperaMs = 300)
+        assertEquals(Paso.Permiso("Pulsar Enter: Return", 0.0), a.empezar("tarea"))
+        withTimeout(10_000) { while (!claude.matado) delay(20) }
+        assertEquals(Paso.Falla("La tarea ya había terminado."), a.responderPermiso(true))
+        assertTrue(entorno.hechas.isEmpty())
+        val puerta = AgenteCodigo::class.java.getDeclaredField("puerta").apply { isAccessible = true }.get(a)
+            as com.fenixasistente.pc.navegador.PuertaEnter
+        assertFalse(puerta.permitido)
+    }
+
+    @Test fun modoSeguroSiElClaudeLoConoce() = runBlocking {
+        val claude = ClaudeFalso()
+        agente(EntornoDeTexto(), claude).empezar("tarea")
+        // --safe-mode no: apaga también los servidores MCP de --mcp-config (comprobado con Claude Code 2.1.357).
+        assertFalse("--safe-mode" in claude.args)
+        assertTrue("--disable-slash-commands" in claude.args)
+        assertEquals("1", claude.entorno["CLAUDE_CODE_DISABLE_CLAUDE_MDS"])
+    }
+
+    @Test fun claudeViejoSinModoSeguroReintentaSinEsasOpciones() = runBlocking {
+        val llamadas = mutableListOf<List<String>>()
+        val viejo = object : Lanzador {
+            override suspend fun correr(
+                args: List<String>, dir: File, entorno: Map<String, String>, limiteMs: Long, alLinea: (String) -> Unit,
+            ): Fin {
+                llamadas += args
+                if ("--disable-slash-commands" in args) {
+                    alLinea("error: unknown option '--disable-slash-commands'")
+                    return Fin(1, "error: unknown option '--disable-slash-commands'")
+                }
+                assertTrue("la configuración sigue ahí al reintentar", File(args[args.indexOf("--mcp-config") + 1]).isFile)
+                val l = ClaudeFalso.resultado("Hecho con el claude viejo.")
+                alLinea(l)
+                return Fin(0, l)
+            }
+        }
+        assertEquals(Paso.Fin("Hecho con el claude viejo.", 0.0), agente(EntornoDeTexto(), viejo).empezar("tarea"))
+        assertEquals(2, llamadas.size)
+        assertFalse("--disable-slash-commands" in llamadas[1])
+        assertEquals(llamadas[0].filterNot { it == "--disable-slash-commands" }, llamadas[1])
+    }
+
+    @Test fun loginSueltoNoEsFaltaDeSesion() = runBlocking {
+        val claude = ClaudeFalso(codigo = 1) { listOf(ClaudeFalso.resultado("The page asked for a login form and I stopped.", error = true)) }
+        val p = agente(EntornoDeTexto(), claude).empezar("tarea")
+        assertTrue(p.toString(), p is Paso.Falla && "sesión iniciada" !in p.mensaje)
     }
 
     @Test fun entornoTerminadoEsFalla() = runBlocking {
