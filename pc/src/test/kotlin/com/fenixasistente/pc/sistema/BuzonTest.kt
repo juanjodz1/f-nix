@@ -51,4 +51,55 @@ class BuzonTest {
         assertEquals("hablar", withTimeout(3000) { orden.await() })
         b.cerrar()
     }
+
+    private val uidRoot = java.nio.file.Files.getAttribute(carpeta.toPath(), "unix:uid") as Int
+
+    @Test fun respaldoSeCreaCon700() {
+        val f = File(carpeta, "fenix-juan")
+        assertEquals(f, buzonPrivado(f, uidRoot))
+        assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath())))
+    }
+
+    @Test fun respaldoDeOtroDuenoNoSirve() {
+        val f = File(carpeta, "fenix-juan").apply { mkdir() }
+        Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))
+        assertEquals(f, buzonPrivado(f, uidRoot))
+        assertNull(buzonPrivado(f, uidRoot + 4242))
+    }
+
+    @Test fun respaldoConPermisosAbiertosNoSirve() {
+        val f = File(carpeta, "fenix-juan").apply { mkdir() }
+        for (modo in listOf("rwxrwxrwx", "rwx-w----", "rwx----w-")) {
+            Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString(modo))
+            assertNull(modo, buzonPrivado(f, uidRoot))
+        }
+        Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"))
+        // No se arreglan solos: alguien pudo dejar cosas mientras estaba abierto.
+        assertEquals("rwxrwxrwx", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath())))
+    }
+
+    @Test fun respaldoViejoSoloDelDuenoSeCierraA700() {
+        val f = File(carpeta, "fenix-juan").apply { mkdir() }
+        Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"))
+        assertEquals(f, buzonPrivado(f, uidRoot))
+        assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath())))
+        // De otro dueño no se toca.
+        Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"))
+        assertNull(buzonPrivado(f, uidRoot + 4242))
+        assertEquals("rwxr-xr-x", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath())))
+    }
+
+    @Test fun respaldoQueEsArchivoOEnlaceNoSirve() {
+        val archivo = File(carpeta, "fenix-a").apply { writeText("x") }
+        assertNull(buzonPrivado(archivo, uidRoot))
+        val destino = File(carpeta, "otra").apply { mkdir() }
+        Files.setPosixFilePermissions(destino.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))
+        val enlace = File(carpeta, "fenix-b")
+        Files.createSymbolicLink(enlace.toPath(), destino.toPath())
+        assertNull(buzonPrivado(enlace, uidRoot))
+    }
+
+    @Test fun uidActualEsElDelProceso() {
+        assertEquals(uidRoot, uidActual())
+    }
 }

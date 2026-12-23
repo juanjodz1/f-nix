@@ -35,7 +35,10 @@ object Rutas {
     val pidWhisper: File get() = File(datos, "whisper-server.pid")
     val registroWhisper: File get() = File(datos, "whisper-server.log")
 
-    /** Carpeta que vigila Fénix para el atajo de teclado (en memoria, se borra al apagar). */
-    val buzon: File get() = System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() && File(it).isDirectory }
-        ?.let { File(it, "fenix") } ?: File("/tmp/fenix-${System.getProperty("user.name")}")
+    /**
+     * Carpeta que vigila Fénix para el atajo de teclado (en memoria, se borra al apagar). Sin XDG_RUNTIME_DIR, una en /tmp
+     * solo si es del usuario y con permisos 700 ([buzonPrivado]); si no, null y el atajo queda apagado.
+     */
+    val buzon: File? get() = System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() && File(it).isDirectory }
+        ?.let { File(it, "fenix") } ?: buzonPrivado(File("/tmp/fenix-${System.getProperty("user.name")}"))
 }

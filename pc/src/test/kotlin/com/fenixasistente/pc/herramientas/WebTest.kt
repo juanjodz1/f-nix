@@ -39,6 +39,25 @@ class WebTest {
         assertEquals(listOf("setsid", "-f", "firefox", "--search", "malenia"), c.llamadas.last())
     }
 
+    @Test fun consultaConGuionNoEsOpcionDeFirefox() = runBlocking {
+        val c = ComandosFalsos(mapOf("sh -c command -v firefox" to ok("/usr/bin/firefox"), "setsid -f firefox --search  --headless" to ok()))
+        val r = HerramientaAbrirBusqueda(c).ejecutar(consulta("--headless"))
+        assertTrue(r.toString(), r is ResultadoHerramienta.Ok)
+        val args = c.llamadas.last()
+        assertEquals(listOf("setsid", "-f", "firefox", "--search"), args.take(4))
+        assertEquals(5, args.size)
+        assertTrue(args[4], !args[4].startsWith("-") && "--headless" in args[4])
+    }
+
+    @Test fun argumentoDeBusquedaNuncaEmpiezaConGuion() {
+        assertEquals("malenia", argumentoBusqueda("malenia"))
+        assertEquals("precio -usado", argumentoBusqueda("precio -usado"))
+        for (q in listOf("-P perfil", "--headless", "-", "—x", "-5 grados")) {
+            val a = argumentoBusqueda(q)
+            assertTrue(a, !a.startsWith("-") && a.trim() == q.trim())
+        }
+    }
+
     @Test fun sinFirefoxLoDice() = runBlocking {
         val r = HerramientaAbrirBusqueda(ComandosFalsos()).ejecutar(consulta("malenia"))
         assertTrue(r is ResultadoHerramienta.Error && "Firefox" in r.mensaje)

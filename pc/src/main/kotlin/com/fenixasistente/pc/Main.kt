@@ -429,8 +429,9 @@ fun main() {
         alcance.launch { para.detecciones.collect { controlEscritorio.parar() } }
     }
     // Atajos de GNOME: Super+F (hablar) y Super+J (pantalla grande).
-    val buzon = Buzon(Rutas.buzon, alcance)
-    alcance.launch { buzon.ordenes.collect(ventanas::orden) }
+    val buzon = Rutas.buzon?.let { Buzon(it, alcance) }
+    if (buzon != null) alcance.launch { buzon.ordenes.collect(ventanas::orden) }
+    else System.err.println("Atajos de teclado apagados: la carpeta /tmp/fenix-${System.getProperty("user.name")} no es solo tuya (dueño o permisos 700).")
     val pantalla: Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
     val inicio = Point(pantalla.x + pantalla.width - LADO_BOLITA - MARGEN, pantalla.y + pantalla.height - LADO_BOLITA - MARGEN)
 
@@ -455,7 +456,7 @@ fun main() {
         val misAjustes by ajustes.collectAsState()
         var verAjustes by remember { mutableStateOf(false) }
         var avisoAtajo by remember { mutableStateOf<String?>(null) }
-        fun salir() { controlEscritorio.cerrarAlSalir(); runCatching { navegador.cerrar() }; motor.liberar(); whisper.liberar(); buzon.cerrar(); instancia.close(); exitApplication() }
+        fun salir() { controlEscritorio.cerrarAlSalir(); runCatching { navegador.cerrar() }; motor.liberar(); whisper.liberar(); buzon?.cerrar(); instancia.close(); exitApplication() }
         // Tras instalar una mejora: abre un Fénix nuevo, suelto de este (sobrevive a su cierre), y cierra este.
         // Los 3 s dejan que este suelte fenix.lock antes de que el nuevo lo pida.
         LaunchedEffect(reiniciar) {

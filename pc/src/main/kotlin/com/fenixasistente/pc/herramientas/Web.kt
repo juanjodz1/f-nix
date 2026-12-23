@@ -73,7 +73,7 @@ class HerramientaAbrirBusqueda(private val comandos: Comandos, private val idiom
             return ResultadoHerramienta.Error(idioma.t("No encontré Firefox en este computador.", "Non ho trovato Firefox su questo computer.", "Je n'ai pas trouvé Firefox sur cet ordinateur.", "I couldn't find Firefox on this computer."))
         }
         // setsid -f: Firefox queda aparte y Fénix no lo espera (si Firefox no estaba abierto, seguiría corriendo).
-        val r = comandos.correr("setsid", "-f", "firefox", "--search", consulta)
+        val r = comandos.correr("setsid", "-f", "firefox", "--search", argumentoBusqueda(consulta))
         return if (r.codigo == 0) ResultadoHerramienta.Ok(idioma.t("Listo, lo busqué en Firefox.", "Fatto, l'ho cercato su Firefox.", "Voilà, je l'ai cherché dans Firefox.", "Done, I searched for it in Firefox."))
         else ResultadoHerramienta.Error(idioma.t("No pude abrir Firefox.", "Non sono riuscito ad aprire Firefox.", "Je n'ai pas pu ouvrir Firefox.", "I couldn't open Firefox."))
     }
@@ -120,3 +120,9 @@ class HerramientaBuscarWeb(
         return texto.toString().take(LIMITE_BUSQUEDA)
     }
 }
+
+/**
+ * La consulta como argumento de Firefox. Si empieza con «-», Firefox la leería como una opción suya (--headless, -P…):
+ * con un espacio delante ya no (los buscadores ignoran ese espacio).
+ */
+fun argumentoBusqueda(consulta: String): String = consulta.trim().let { if (it.startsWith("-")) " $it" else it }
