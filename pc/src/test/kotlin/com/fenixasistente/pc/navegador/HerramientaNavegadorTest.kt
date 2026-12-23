@@ -50,6 +50,8 @@ class HerramientaNavegadorTest {
         api.enqueue(respuesta("end_turn", texto("Gané 2048.")))
         val r = herramienta().ejecutar(tarea)
         assertTrue(r.toString(), r is ResultadoHerramienta.Ok && r.texto.startsWith("Gané 2048.") && "US$ 4.00" in r.texto)
+        // El resumen de Claude puede traer texto de la página: se dice tal cual, pero marca la conversación.
+        assertTrue((r as ResultadoHerramienta.Ok).ajeno)
         assertEquals("sk-ant-prueba", claveUsada)
     }
 
@@ -85,5 +87,6 @@ class HerramientaNavegadorTest {
         api.enqueue(respuesta("end_turn", texto("Abrí la página; faltó jugar.")))
         val r = herramienta().ejecutar(tarea)
         assertTrue(r.toString(), r is ResultadoHerramienta.Ok && "límite" in r.texto && "listo" !in r.texto.lowercase())
+        assertTrue((r as ResultadoHerramienta.Ok).ajeno)
     }
 }

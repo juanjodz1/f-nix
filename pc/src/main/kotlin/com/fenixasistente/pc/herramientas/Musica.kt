@@ -139,9 +139,11 @@ class HerramientaMusica(private val comandos: Comandos, private val idioma: Idio
             "Non so cosa suona: il lettore non lo dice.", "Je ne sais pas ce qui joue : le lecteur ne le dit pas.",
             "I don't know what's playing: the player doesn't say."))
         val cancion = titulo + (artista?.let { idioma.t(", de $it", ", di $it", ", de $it", ", by $it") } ?: "")
+        // El título y el artista los pone quien publicó la canción: se dicen tal cual, pero marcan la conversación.
         return ResultadoHerramienta.Ok(
             if (estado == "Playing") idioma.t("Suena $cancion.", "Sta suonando $cancion.", "C'est $cancion.", "Now playing $cancion.")
             else idioma.t("Está en pausa: $cancion.", "È in pausa: $cancion.", "C'est en pause : $cancion.", "It's paused: $cancion."),
+            ajeno = true,
         )
     }
 

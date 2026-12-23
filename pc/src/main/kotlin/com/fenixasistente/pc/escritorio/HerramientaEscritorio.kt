@@ -70,7 +70,8 @@ class HerramientaEscritorio(
             is Paso.Permiso -> { control.pausarEscucha(); ResultadoHerramienta.Confirmar(accion(t, p)) }
             is Paso.Falla -> { control.cerrar(t.soltar); ResultadoHerramienta.Error(p.mensaje) }
             null -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(parado()) }
-            else -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(frase(p)) }
+            // El resumen de Claude puede traer lo que había en pantalla: se dice tal cual, pero marca la conversación.
+            else -> { control.cerrar(t.soltar); ResultadoHerramienta.Ok(frase(p), ajeno = true) }
         }
     }
 

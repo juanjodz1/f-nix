@@ -135,7 +135,8 @@ class HerramientaLeerNotas(
             return ResultadoHerramienta.Ok(idioma.t("No tienes notas.", "Non hai note.", "Tu n'as pas de notes.", "You don't have any notes."))
         }
         leidas.ids = notas.map { it.id }
-        return ResultadoHerramienta.Ok(notas.mapIndexed { i, n -> "${i + 1}. ${n.texto.trimEnd('.')}." }.joinToString("\n"))
+        // Las notas pueden traer texto copiado de otro lado: se leen tal cual, pero marcan la conversación.
+        return ResultadoHerramienta.Ok(notas.mapIndexed { i, n -> "${i + 1}. ${n.texto.trimEnd('.')}." }.joinToString("\n"), ajeno = true)
     }
 }
 

@@ -72,7 +72,7 @@ class MusicaTest {
             listNames(spotify), propiedad(spotify, "PlaybackStatus") to ok("(<'Playing'>,)"),
             propiedad(spotify, "Metadata") to ok(metadatos),
         ))
-        assertEquals(ResultadoHerramienta.Ok("Suena Vivir Mi Vida, de Marc Anthony."), HerramientaMusica(c).ejecutar(accion("que_suena")))
+        assertEquals(ResultadoHerramienta.Ok("Suena Vivir Mi Vida, de Marc Anthony.", ajeno = true), HerramientaMusica(c).ejecutar(accion("que_suena")))
     }
 
     @Test fun pausaElQueSuena() = runBlocking {

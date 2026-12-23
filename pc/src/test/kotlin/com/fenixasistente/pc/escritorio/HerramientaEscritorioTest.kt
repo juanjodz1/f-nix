@@ -57,6 +57,7 @@ class HerramientaEscritorioTest {
         assertTrue(r.toString(), r is ResultadoHerramienta.Ok && r.texto.startsWith("Abrí la calculadora.") && "US$ 4.00" in r.texto)
         // La frase de Claude se dice tal cual: no pasa por el modelo local (que puede no estar cargado).
         assertTrue(!(r as ResultadoHerramienta.Ok).externo)
+        assertTrue(r.ajeno)
         assertTrue((control as ControlFalso).cerrado)
         assertEquals(1, soltado)
         assertTrue(escena.eventos.containsAll(listOf("sinBarra", "esconder(false)", "escuchar(false)")))

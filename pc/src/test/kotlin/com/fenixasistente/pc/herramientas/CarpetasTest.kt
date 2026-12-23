@@ -88,7 +88,7 @@ class CarpetasTest {
         casa.archivo("Descargas/nota 1.txt", "1"); casa.archivo("Escritorio/nota 2.txt", "2")
         val h = HerramientaMover(zonas, ejecutor, eleccion)
         val r = h.ejecutar(args("nombre" to "nota", "destino" to "documentos"))
-        assertTrue(r is ResultadoHerramienta.Ok && r.texto.startsWith("Encontré 2: 1) ") && r.texto.endsWith("¿Cuál?"))
+        assertTrue(r is ResultadoHerramienta.Ok && r.texto.startsWith("Encontré 2: 1) ") && r.texto.endsWith("¿Cuál?") && r.ajeno)
         val elegido = h.atajo("el segundo")
         assertEquals(args("eleccion" to "2"), elegido)
         val c = h.ejecutar(elegido!!) as ResultadoHerramienta.Confirmar

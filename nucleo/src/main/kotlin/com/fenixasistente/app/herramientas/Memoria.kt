@@ -150,6 +150,7 @@ class HerramientaQueSabes(private val dao: DatoDao, private val idioma: IdiomaAc
         val i = idioma.valor
         val inicio = idioma.t("Sé que ", "So che ", "Je sais que ", "I know that ")
         val y = idioma.t("; y que ", "; e che ", "; et que ", "; and that ")
-        return ResultadoHerramienta.Ok(inicio + encontrados.joinToString(y) { aTuPerspectiva(it.texto.trimEnd('.'), i) } + ".")
+        // Lo guardado pudo llegar desde una conversación con texto ajeno: se dice tal cual, pero marca la conversación.
+        return ResultadoHerramienta.Ok(inicio + encontrados.joinToString(y) { aTuPerspectiva(it.texto.trimEnd('.'), i) } + ".", ajeno = true)
     }
 }

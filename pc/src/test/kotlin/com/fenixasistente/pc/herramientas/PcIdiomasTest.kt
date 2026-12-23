@@ -123,13 +123,13 @@ class PcIdiomasTest {
         val foto = java.io.ByteArrayOutputStream().also {
             javax.imageio.ImageIO.write(java.awt.image.BufferedImage(10, 10, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", it)
         }.toByteArray()
-        assertEquals(ResultadoHerramienta.Ok("What's on my screen?"), h(ResultadoCaptura.Ok(foto), Idioma.EN, "eco").ejecutar(JsonObject(emptyMap())))
+        assertEquals(ResultadoHerramienta.Ok("What's on my screen?", ajeno = true), h(ResultadoCaptura.Ok(foto), Idioma.EN, "eco").ejecutar(JsonObject(emptyMap())))
         assertEquals(ResultadoHerramienta.Ok("I looked at the screen, but I didn't know what to say. Ask me another way."),
             h(ResultadoCaptura.Ok(foto), Idioma.EN, " ").ejecutar(JsonObject(emptyMap())))
         assertEquals(ResultadoHerramienta.Error("I couldn't take the screenshot: no hay portal."),
             h(ResultadoCaptura.Fallo("no hay portal"), Idioma.EN).ejecutar(JsonObject(emptyMap())))
-        assertEquals(ResultadoHerramienta.Ok("Qu'y a-t-il sur mon écran ?"), h(ResultadoCaptura.Ok(foto), Idioma.FR, "eco").ejecutar(JsonObject(emptyMap())))
-        assertEquals(ResultadoHerramienta.Ok("Cosa c'è sul mio schermo?"), h(ResultadoCaptura.Ok(foto), Idioma.IT, "eco").ejecutar(JsonObject(emptyMap())))
+        assertEquals(ResultadoHerramienta.Ok("Qu'y a-t-il sur mon écran ?", ajeno = true), h(ResultadoCaptura.Ok(foto), Idioma.FR, "eco").ejecutar(JsonObject(emptyMap())))
+        assertEquals(ResultadoHerramienta.Ok("Cosa c'è sul mio schermo?", ajeno = true), h(ResultadoCaptura.Ok(foto), Idioma.IT, "eco").ejecutar(JsonObject(emptyMap())))
         val negada = h(ResultadoCaptura.Negada, Idioma.EN).ejecutar(JsonObject(emptyMap()))
         assertEquals(ResultadoHerramienta.Error(mensajePantallaNegada(Idioma.EN)), negada)
         assert(mensajePantallaNegada(Idioma.EN).startsWith("GNOME didn't let me see the screen."))
@@ -195,7 +195,7 @@ class PcIdiomasTest {
             "$prop Metadata" to ok("(<{'xesam:artist': <['Marc Anthony']>, 'xesam:title': <'Vivir Mi Vida'>}>,)"),
             "gdbus call --session --dest $spotify $ruta --method org.mpris.MediaPlayer2.Player.Pause" to ok("()"),
         ))
-        assertEquals(ResultadoHerramienta.Ok("Now playing Vivir Mi Vida, by Marc Anthony."),
+        assertEquals(ResultadoHerramienta.Ok("Now playing Vivir Mi Vida, by Marc Anthony.", ajeno = true),
             HerramientaMusica(c, en(Idioma.EN)).ejecutar(args("accion" to "que_suena")))
         assertEquals(ResultadoHerramienta.Ok("Paused."), HerramientaMusica(c, en(Idioma.EN)).ejecutar(args("accion" to "pausar")))
         assertEquals(ResultadoHerramienta.Ok("En pause."), HerramientaMusica(c, en(Idioma.FR)).ejecutar(args("accion" to "pausar")))

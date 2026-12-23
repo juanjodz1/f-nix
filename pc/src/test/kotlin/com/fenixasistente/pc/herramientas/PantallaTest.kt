@@ -77,7 +77,7 @@ class PantallaTest {
 
     @Test fun okDevuelveLoQueDiceElModelo() = runBlocking {
         val r = herramienta().ejecutar(pregunta("¿Qué dice esto?"))
-        assertEquals(ResultadoHerramienta.Ok("Dice: hola (¿Qué dice esto?)"), r)
+        assertEquals(ResultadoHerramienta.Ok("Dice: hola (¿Qué dice esto?)", ajeno = true), r)
     }
 
     @Test fun alModeloLlegaLaFotoAchicada() = runBlocking {

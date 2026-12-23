@@ -171,7 +171,10 @@ class HerramientaPantalla(
         }
         return try {
             val chica = withContext(Dispatchers.Default) { achicar(png) }
-            ResultadoHerramienta.Ok(ver(pregunta, chica).ifBlank { idioma.t("Miré la pantalla, pero no supe qué decir. Pregúntame de otra forma.", "Ho guardato lo schermo, ma non ho saputo cosa dire. Chiedimelo in un altro modo.", "J'ai regardé l'écran, mais je n'ai pas su quoi dire. Demande-moi autrement.", "I looked at the screen, but I didn't know what to say. Ask me another way.") })
+            val visto = ver(pregunta, chica)
+            // Lo que se ve en pantalla lo escribió otro (una página, un correo): se dice tal cual, pero marca la conversación.
+            if (visto.isNotBlank()) ResultadoHerramienta.Ok(visto, ajeno = true)
+            else ResultadoHerramienta.Ok(idioma.t("Miré la pantalla, pero no supe qué decir. Pregúntame de otra forma.", "Ho guardato lo schermo, ma non ho saputo cosa dire. Chiedimelo in un altro modo.", "J'ai regardé l'écran, mais je n'ai pas su quoi dire. Demande-moi autrement.", "I looked at the screen, but I didn't know what to say. Ask me another way."))
         } catch (_: SinVision) {
             ResultadoHerramienta.Error(mensajeSinVision(idioma.valor))
         } catch (e: MotorNoDisponible) {

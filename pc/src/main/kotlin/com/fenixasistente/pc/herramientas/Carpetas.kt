@@ -267,8 +267,9 @@ abstract class HerramientaConArchivo(
                     "${i + 1}) ${f.name} ($en ${f.parentFile.name})"
                 }
                 val n = hallados.size
+                // Los nombres de archivo pueden venir de fuera (una descarga): se dicen tal cual, pero marcan la conversación.
                 ResultadoHerramienta.Ok(idioma.t("Encontré $n: $lista. ¿Cuál?", "Ne ho trovati $n: $lista. Quale?",
-                    "J'en ai trouvé $n : $lista. Lequel ?", "I found $n: $lista. Which one?"))
+                    "J'en ai trouvé $n : $lista. Lequel ?", "I found $n: $lista. Which one?"), ajeno = true)
             }
         }
     }

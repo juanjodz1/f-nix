@@ -51,7 +51,8 @@ class HerramientaNavegador(
         return when (val p = agente.empezar(tarea)) {
             is Paso.Permiso -> ResultadoHerramienta.Confirmar(accion(agente, p))
             is Paso.Falla -> ResultadoHerramienta.Error(p.mensaje)
-            else -> ResultadoHerramienta.Ok(frase(p))
+            // El resumen de Claude puede traer texto de la página: se dice tal cual, pero marca la conversación.
+            else -> ResultadoHerramienta.Ok(frase(p), ajeno = true)
         }
     }
 

@@ -31,6 +31,7 @@ class NotasTest {
         assertEquals(10, lineas.size)
         assertEquals("1. nota 12.", lineas.first())
         assertEquals("10. nota 3.", lineas.last())
+        assertTrue(r.ajeno)
     }
 
     @Test
@@ -78,6 +79,7 @@ class NotasTest {
         assertTrue(r.texto, r.texto.contains("el cumpleaños de mamá es el 3 de mayo"))
         val color = HerramientaQueSabes(datos).ejecutar(args("tema" to "mi color favorito")) as ResultadoHerramienta.Ok
         assertEquals("Sé que tu color favorito es el azul.", color.texto)
+        assertTrue(color.ajeno)
     }
 
     @Test

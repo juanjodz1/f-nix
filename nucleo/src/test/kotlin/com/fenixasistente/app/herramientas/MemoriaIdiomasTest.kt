@@ -59,14 +59,14 @@ class MemoriaIdiomasTest {
         assertEquals(ResultadoHerramienta.Ok("I'll remember it."), HerramientaRecordarDato(datos, i).ejecutar(args("dato" to "my dog is Toby")))
         assertEquals(ResultadoHerramienta.Error("What do you want me to remember?"), HerramientaRecordarDato(datos, i).ejecutar(JsonObject(emptyMap())))
         val q = HerramientaQueSabes(datos, i)
-        assertEquals(ResultadoHerramienta.Ok("I know that your dog is Toby."), q.ejecutar(args("tema" to "my dog")))
+        assertEquals(ResultadoHerramienta.Ok("I know that your dog is Toby.", ajeno = true), q.ejecutar(args("tema" to "my dog")))
         assertEquals(ResultadoHerramienta.Ok("I don't have anything saved about that."), q.ejecutar(args("tema" to "my car")))
     }
 
     @Test
     fun frasesDeMemoriaEnFrancesEItaliano() = runTest {
         datos.insertar(Dato(texto = "mon chien s'appelle Toby", creado = 0))
-        assertEquals(ResultadoHerramienta.Ok("Je sais que ton chien s'appelle Toby."),
+        assertEquals(ResultadoHerramienta.Ok("Je sais que ton chien s'appelle Toby.", ajeno = true),
             HerramientaQueSabes(datos, en(Idioma.FR)).ejecutar(args("tema" to "mon chien")))
         assertEquals(ResultadoHerramienta.Ok("Me lo ricorderò."), HerramientaRecordarDato(datos, en(Idioma.IT)).ejecutar(args("dato" to "x")))
     }
