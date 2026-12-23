@@ -96,6 +96,8 @@ class AgenteCodigo(
 
     @Volatile private var pregunta: Evento.Pregunta? = null
     @Volatile private var cerrado = false
+    /** La pregunta que Juan tiene delante la retiró Claude (abandonó la llamada); la tarea sigue. */
+    @Volatile private var retirada = false
     private var carpeta: File? = null
     private var servidor: ServidorMcp? = null
     private var proceso: Job? = null
@@ -107,7 +109,9 @@ class AgenteCodigo(
         // Claude trabaja en una carpeta vacía; el archivo con la clave queda al lado, no dentro.
         val trabajo = File(dir, "trabajo").apply { mkdir() }
         val herramientas = (herramientasDe(EntornoVigilado(), extra) + permiso()).map { h ->
-            HerramientaMcp(h.nombre, h.descripcion, h.esquema) { a -> turno.withLock { h.hacer(a) } }
+            HerramientaMcp(h.nombre, h.descripcion, h.esquema) { a ->
+                turno.withLock { withContext(ReglaEnter(::activarComoEnter)) { h.hacer(a) } }
+            }
         }
         val srv = ServidorMcp(herramientas, alcance)
         servidor = srv
@@ -123,7 +127,11 @@ class AgenteCodigo(
     override suspend fun responderPermiso(si: Boolean): Paso = protegido {
         val p = pregunta
         pregunta = null
-        if (cerrado || p == null) {
+        if (!cerrado && p == null && retirada) {
+            // La pregunta ya no existe: con «sí» se sigue con lo siguiente que pase; con «no» se para todo.
+            retirada = false
+            if (si) siguiente() else { cerrar(); noLoHice() }
+        } else if (cerrado || p == null) {
             if (!si) noLoHice()
             else Paso.Falla(idioma.t("La tarea ya había terminado.", "Il compito era già finito.",
                 "La tâche était déjà finie.", "The task had already ended."))
@@ -184,14 +192,17 @@ class AgenteCodigo(
 
     /** Espera lo siguiente que pase: una pregunta para Juan, el final del proceso o una falla del entorno. */
     private suspend fun siguiente(): Paso {
-        val e = eventos.receiveCatching().getOrNull() ?: return noLoHice()
-        return when (e) {
-            is Evento.Pregunta -> {
-                pregunta = e
-                Paso.Permiso(e.resumen, 0.0)
+        while (true) {
+            val e = eventos.receiveCatching().getOrNull() ?: return noLoHice()
+            return when (e) {
+                // Una pregunta que Claude retiró antes de que llegara a Juan no se hace.
+                is Evento.Pregunta -> if (e.respuesta.isCompleted) continue else {
+                    pregunta = e
+                    Paso.Permiso(e.resumen, 0.0)
+                }
+                is Evento.Falla -> { cerrar(); Paso.Falla(e.mensaje) }
+                is Evento.Termino -> { cerrar(); pasoFinal(e) }
             }
-            is Evento.Falla -> { cerrar(); Paso.Falla(e.mensaje) }
-            is Evento.Termino -> { cerrar(); pasoFinal(e) }
         }
     }
 
@@ -318,7 +329,17 @@ class AgenteCodigo(
         val d = CompletableDeferred<Boolean>()
         val p = Evento.Pregunta(resumen, enter, d)
         if (cerrado || eventos.trySend(p).isFailure) return false
-        val r = withTimeoutOrNull(esperaPermisoMs) { d.await() }
+        val r = try {
+            withTimeoutOrNull(esperaPermisoMs) { d.await() }
+        } catch (e: CancellationException) {
+            // Claude abandonó la llamada (o se cierra todo): la pregunta queda en «no», y un «sí» tardío no abre Enter
+            // para una acción que nunca se hizo.
+            if (resolver(p, false) && pregunta === p) {
+                pregunta = null
+                retirada = true
+            }
+            throw e
+        }
         if (r != null) return r
         // Sin respuesta a tiempo es un «no» de verdad: se cierra todo, como con un «no» de Juan. Se cierra desde fuera:
         // esta llamada corre en el alcance que cerrar() cancela.
@@ -351,6 +372,14 @@ class AgenteCodigo(
             if (si) "The user approved: yes, go ahead."
             else "The user said no. Stop now: don't do it and don't try another way.",
         )))
+    }
+
+    /** Para las herramientas que activan un elemento que equivale a Enter (pulsar_elemento en un campo). */
+    private suspend fun activarComoEnter(descripcion: String): Boolean {
+        if (puerta.permitido) return true.also { puerta.anotarActivado() }
+        if (!preguntar(puerta.resumenActivar(descripcion), enter = true)) return false
+        puerta.anotarActivado()
+        return true
     }
 
     /** El entorno con la regla de Enter delante; si el entorno ya no sirve, la tarea termina con su mensaje. */

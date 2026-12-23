@@ -1,6 +1,9 @@
 package com.fenixasistente.pc.agente
 
 import com.fenixasistente.pc.navegador.Entorno
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import com.fenixasistente.pc.navegador.ResultadoAccion
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -12,6 +15,19 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+
+/**
+ * La regla de Enter de la tarea en curso, en el contexto de cada llamada MCP, para las herramientas que no pasan por
+ * `entorno.ejecutar` (p. ej. pulsar_elemento sobre un campo de texto, que en GTK equivale a Enter).
+ * [preguntar] recibe la descripción del elemento y devuelve true si se puede hacer.
+ */
+class ReglaEnter(val preguntar: suspend (descripcion: String) -> Boolean) : AbstractCoroutineContextElement(Clave) {
+    companion object Clave : CoroutineContext.Key<ReglaEnter>
+}
+
+/** true si se puede activar algo que equivale a Enter; sin agente (pruebas sueltas) no hay a quién preguntar: true. */
+suspend fun puedePulsarEnter(descripcion: String): Boolean =
+    currentCoroutineContext()[ReglaEnter]?.preguntar?.invoke(descripcion) ?: true
 
 /** Una propiedad del esquema de una herramienta: tipo JSON, descripción y, si hay, los valores posibles. */
 private class Propiedad(val nombre: String, val tipo: String, val descripcion: String, val valores: List<String>? = null)

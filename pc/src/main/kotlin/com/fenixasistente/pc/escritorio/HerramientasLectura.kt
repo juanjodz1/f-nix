@@ -4,6 +4,7 @@ import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.pc.agente.ContenidoMcp
 import com.fenixasistente.pc.agente.HerramientaMcp
 import com.fenixasistente.pc.agente.RespuestaMcp
+import com.fenixasistente.pc.agente.puedePulsarEnter
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -32,12 +33,18 @@ private val CON_NUMERO = buildJsonObject {
     put("additionalProperties", false)
 }
 
+/** Roles cuya acción de accesibilidad («activate») en GTK equivale a pulsar Enter. */
+private val ROLES_ENTER = setOf("text", "entry", "password text", "combo box", "spin button", "terminal")
+
+private fun activaComoEnter(e: Elemento) = e.rol in ROLES_ENTER || "editable" in e.estados
+
 /**
  * Las herramientas para leer la pantalla como texto (van como `extra` del agente del escritorio):
  * `leer_pantalla`, `pulsar_elemento(n)` y `enfocar_elemento(n)`.
  *
- * `pulsar_elemento` usa la acción de accesibilidad del elemento: no pasa por la regla de Enter (no es una tecla);
- * lo que haga falta confirmar lo cubre `pedir_permiso`, como con un clic.
+ * `pulsar_elemento` usa la acción de accesibilidad del elemento. En un botón es como un clic (lo delicado lo cubre
+ * `pedir_permiso`), pero en un campo de texto, una lista desplegable o algo editable la acción de GTK es «activate»,
+ * que equivale a Enter: ahí pasa por la regla de Enter de la tarea ([puedePulsarEnter]).
  */
 fun herramientasLectura(arbol: ArbolAccesible, idioma: IdiomaActual): List<HerramientaMcp> {
     val ultimaRef = AtomicReference<List<Elemento>>(emptyList())
@@ -98,6 +105,9 @@ fun herramientasLectura(arbol: ArbolAccesible, idioma: IdiomaActual): List<Herra
         CON_NUMERO,
     ) { a ->
         val n = numero(a) ?: return@HerramientaMcp leerOtraVez()
+        val elemento = ultimaRef.get().firstOrNull { it.n == n }
+        if (elemento != null && activaComoEnter(elemento) && !puedePulsarEnter(describir(n)))
+            return@HerramientaMcp texto("Error: the user did not allow pressing Enter. Stop now.", error = true)
         if (!arbol.pulsar(n)) return@HerramientaMcp leerOtraVez()
         texto(
             idioma.t(

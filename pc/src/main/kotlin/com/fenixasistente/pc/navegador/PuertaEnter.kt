@@ -45,5 +45,19 @@ class PuertaEnter(private val idioma: IdiomaActual) {
         return idioma.t("Pulsar Enter: $que", "Premere Invio: $que", "Appuyer sur Entrée : $que", "Press Enter: $que")
     }
 
+    /**
+     * Para activar un elemento que equivale a Enter (un campo de texto, una lista desplegable): «Pulsar Enter: <lo
+     * último escrito>», o [descripcion] del elemento si no se escribió nada.
+     */
+    fun resumenActivar(descripcion: String): String {
+        val que = ultimasPalabras(ultimoEscrito).ifEmpty { descripcion.trim() }
+        return idioma.t("Pulsar Enter: $que", "Premere Invio: $que", "Appuyer sur Entrée : $que", "Press Enter: $que")
+    }
+
+    /** Se activó un elemento que equivale a Enter: lo escrito ya se envió. */
+    fun anotarActivado() {
+        ultimoEscrito = ""
+    }
+
     private fun texto(e: JsonObject): String = (e["text"] as? JsonPrimitive)?.contentOrNull.orEmpty()
 }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope as coroutineScopeDe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runBlocking
@@ -61,7 +62,21 @@ class ClienteMcp(config: File) {
     val url: String = servidor["url"]!!.jsonPrimitive.content
     val autorizacion: String = servidor["headers"]!!.jsonObject["Authorization"]!!.jsonPrimitive.content
     private val http = HttpClient.newHttpClient()
-    private var id = 0
+    @Volatile var id = 0
+        private set
+
+    /** Como Claude Code al abandonar una llamada: `notifications/cancelled` con su id. */
+    suspend fun cancelar(idPeticion: Int) {
+        val cuerpo = buildJsonObject {
+            put("jsonrpc", "2.0"); put("method", "notifications/cancelled")
+            put("params", buildJsonObject { put("requestId", idPeticion); put("reason", "abandonada") })
+        }
+        http.sendAsync(
+            HttpRequest.newBuilder(URI(url)).header("Authorization", autorizacion).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(cuerpo.toString())).build(),
+            HttpResponse.BodyHandlers.discarding(),
+        ).await()
+    }
 
     /** Llama a una herramienta y devuelve el texto de la respuesta (todos los trozos de texto juntos). */
     suspend fun llamar(nombre: String, argumentos: JsonObject = JsonObject(emptyMap())): String {
@@ -139,6 +154,14 @@ class ClaudeFalso(
             put("total_cost_usd", 0.25); put("num_turns", 3)
         }.toString()
     }
+}
+
+/** Árbol de accesibilidad de mentira para pulsar_elemento. */
+class ArbolDePrueba(private val elementos: List<com.fenixasistente.pc.escritorio.Elemento>) : com.fenixasistente.pc.escritorio.ArbolAccesible {
+    val pulsados = mutableListOf<Int>()
+    override suspend fun leer() = elementos
+    override suspend fun pulsar(n: Int) = elementos.any { it.n == n }.also { if (it) pulsados += n }
+    override suspend fun enfocar(n: Int) = elementos.any { it.n == n }
 }
 
 class AgenteCodigoTest {
@@ -408,6 +431,76 @@ class AgenteCodigoTest {
         val claude = ClaudeFalso(codigo = 1) { listOf(ClaudeFalso.resultado("The page asked for a login form and I stopped.", error = true)) }
         val p = agente(EntornoDeTexto(), claude).empezar("tarea")
         assertTrue(p.toString(), p is Paso.Falla && "sesión iniciada" !in p.mensaje)
+    }
+
+    private fun elementos() = listOf(
+        com.fenixasistente.pc.escritorio.Elemento(1, "push button", "Aceptar", emptySet(), 0),
+        com.fenixasistente.pc.escritorio.Elemento(2, "text", "Buscar", setOf("focused"), 0),
+        com.fenixasistente.pc.escritorio.Elemento(3, "panel", "Notas", setOf("editable"), 0),
+    )
+    private fun n(i: Int) = buildJsonObject { put("n", i) }
+
+    private fun conLectura(arbol: ArbolDePrueba, claude: Lanzador) = AgenteCodigo(
+        EntornoDeTexto(), claude, IdiomaActual(),
+        extra = com.fenixasistente.pc.escritorio.herramientasLectura(arbol, IdiomaActual()),
+        carpetaTemporal = { Files.createTempDirectory(raiz.toPath(), "tarea").toFile().also { ultimaCarpeta = it } },
+    )
+
+    @Test(timeout = 20_000) fun pulsarCampoPreguntaEnter() = runBlocking {
+        // Activar un campo de texto en GTK es como pulsar Enter: pregunta. Un botón no.
+        val arbol = ArbolDePrueba(elementos())
+        val claude = ClaudeFalso {
+            llamar("leer_pantalla")
+            llamar("pulsar_elemento", n(1))
+            llamar("escribir", escribir("vuelos baratos"))
+            llamar("pulsar_elemento", n(2))
+            llamar("pulsar_elemento", n(3))
+            listOf(ClaudeFalso.resultado("Busqué."))
+        }
+        val a = conLectura(arbol, claude)
+        assertEquals(Paso.Permiso("Pulsar Enter: vuelos baratos", 0.0), a.empezar("tarea"))
+        assertEquals(listOf(1), arbol.pulsados)
+        // Con el «sí» se pulsa y la puerta queda abierta: el campo editable ya no pregunta.
+        assertEquals(Paso.Fin("Busqué.", 0.0), a.responderPermiso(true))
+        assertEquals(listOf(1, 2, 3), arbol.pulsados)
+    }
+
+    @Test(timeout = 20_000) fun pulsarCampoEditablePreguntaEnter() = runBlocking {
+        val arbol = ArbolDePrueba(elementos())
+        val claude = ClaudeFalso { llamar("leer_pantalla"); llamar("pulsar_elemento", n(3)); awaitCancellation() }
+        val a = conLectura(arbol, claude)
+        assertEquals(Paso.Permiso("Pulsar Enter: [3] panel «Notas»", 0.0), a.empezar("tarea"))
+        assertEquals(Paso.Fin("Vale, no lo hice.", 0.0), a.responderPermiso(false))
+        assertTrue(arbol.pulsados.isEmpty())
+    }
+
+    @Test(timeout = 20_000) fun preguntaCanceladaPorClaudeNoAbreEnter() = runBlocking {
+        // Claude abandona la llamada (notifications/cancelled) mientras Fénix pregunta: un «sí» tardío no abre Enter.
+        val entorno = EntornoDeTexto()
+        val sigue = CompletableDeferred<Unit>()
+        val claude = ClaudeFalso {
+            coroutineScopeDe {
+                val pendiente = async { runCatching { llamar("tecla", tecla("Return")) } }
+                while (id == 0) delay(10)
+                delay(200)
+                cancelar(id)
+                pendiente.await()
+            }
+            sigue.await()
+            llamar("pedir_permiso", permiso("Otra cosa"))
+            listOf(ClaudeFalso.resultado("Fin."))
+        }
+        val a = agente(entorno, claude)
+        assertEquals(Paso.Permiso("Pulsar Enter: Return", 0.0), a.empezar("tarea"))
+        delay(1000)
+        sigue.complete(Unit)
+        // El «sí» llega cuando esa pregunta ya no existe: sigue con lo siguiente, sin pulsar ni abrir Enter.
+        assertEquals(Paso.Permiso("Otra cosa", 0.0), a.responderPermiso(true))
+        assertTrue(entorno.hechas.isEmpty())
+        val puerta = AgenteCodigo::class.java.getDeclaredField("puerta").apply { isAccessible = true }.get(a)
+            as com.fenixasistente.pc.navegador.PuertaEnter
+        assertFalse(puerta.permitido)
+        assertEquals(Paso.Fin("Fin.", 0.0), a.responderPermiso(true))
     }
 
     @Test fun entornoTerminadoEsFalla() = runBlocking {
