@@ -412,6 +412,28 @@ Costo: más que el navegador, porque los pasos mandan fotos de la pantalla. Con 
 de API una tarea sencilla con Opus suele costar de 10 a 50 centavos de dólar, lo dice al final, y el límite de gasto de
 console.anthropic.com es tu seguro.
 
+## Tu panel y tus agentes
+
+Fénix abre tu panel de Claude, te lee el día y les pregunta a tus agentes. Solo lee y contesta: no publica, no programa
+ni cambia nada.
+
+Cada mañana, la tarea que actualiza el panel deja el resumen en un borrador de tu Gmail con el asunto `FENIX-PANEL`. No
+se envía a nadie. **No lo borres ni lo envíes.** Fénix lee solo ese borrador.
+
+Necesitas dos cosas que quizá ya tienes: Gmail configurado (ver «Etapa 7 · Correo») y, para los agentes, Claude Code con
+tu cuenta Pro (ver «Que Fénix se mejore solo»).
+
+Qué probar:
+- «Fénix, abre mi panel» → se abre en Firefox.
+- «Fénix, ¿qué tengo hoy?» → lee lo que sale hoy y lo que tienes que decidir. Si el resumen es de otro día, lo avisa.
+- «Fénix, pregúntale a Contenido qué video hago primero en enero» → dice «Le pregunto a Contenido.» y luego lee la
+  respuesta. También «pregúntale a Datos …» y «pregúntale al Asistente …».
+- En los 10 minutos siguientes: «pregúntale a Contenido que lo haga más corto» → recuerda lo último que hablaron.
+
+Abrir el panel y leer el día no gasta cupo. Cada pregunta a un agente gasta un poco del cupo de tu plan Pro, y a Claude
+le llegan tu pregunta y los datos del panel. Sin internet, Fénix usa el último resumen que leyó; lo guarda en
+`~/.local/share/fenix/panel.txt`. Lo que hablas aquí con los agentes no aparece en las conversaciones del panel.
+
 ## Que Fénix se mejore solo
 
 Le pides a Fénix un cambio de sí mismo, te repite lo que entendió y pregunta antes de empezar. Con tu «sí», Claude Code
