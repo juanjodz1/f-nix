@@ -149,7 +149,7 @@ class FenixApp : Application() {
         Conversador(
             oido = OidoAndroid(this),
             voz = voz,
-            responder = asistente::turno,
+            responder = { t, _ -> asistente.turno(t) }, // En Android toda acción sigue pidiendo el «sí».
             segundosConversacion = { segundosConversacion.value },
             faltaModelo = { !hayModelo() },
             alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),

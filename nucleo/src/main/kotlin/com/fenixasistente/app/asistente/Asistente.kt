@@ -6,6 +6,7 @@ import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.app.herramientas.AccionPendiente
 import com.fenixasistente.app.herramientas.Herramienta
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.SinPreguntar
 import com.fenixasistente.app.llm.MotorLlm
 import com.fenixasistente.app.llm.MotorNoDisponible
 import com.fenixasistente.app.llm.Plantilla
@@ -23,6 +24,8 @@ sealed interface EventoTurno {
     data class UsandoHerramienta(val nombre: String) : EventoTurno
     data class Fragmento(val texto: String) : EventoTurno
     data class PedirConfirmacion(val accion: AccionPendiente) : EventoTurno
+    /** La orden fue directa y la conversación está limpia: la acción se hace sin el «sí» (al momento o con aviso). */
+    data class HacerSinPreguntar(val accion: AccionPendiente) : EventoTurno
     data object Fin : EventoTurno
 }
 
@@ -59,15 +62,28 @@ class Asistente(
      * Conversación reciente: un intercambio por pregunta. Si se usó una herramienta, el intercambio incluye la
      * llamada JSON y su resultado: así el modelo ve que las acciones se HACEN con herramientas y no las finge.
      */
-    private val historial = ArrayDeque<List<Turno>>()
+    private val historial = ArrayDeque<Intercambio>()
     /** Turnos de herramienta del intercambio en curso (llamada + resultado). */
     private val turnosHerramienta = mutableListOf<Turno>()
+    /** true si en el intercambio en curso una herramienta trajo texto ajeno o externo. */
+    private var turnoAjeno = false
+
+    /** Un intercambio del historial y si trae texto que no dijo el usuario (mientras esté, nada se hace sin «sí»). */
+    private class Intercambio(val turnos: List<Turno>, val ajeno: Boolean)
 
     fun olvidarConversacion() = historial.clear()
 
-    fun turno(texto: String): Flow<EventoTurno> = flow {
+    /** true si en la conversación reciente o en el turno en curso hay texto que no dijo el usuario. */
+    private fun contaminado(): Boolean = turnoAjeno || historial.any { it.ajeno }
+
+    /**
+     * @param directa true si el usuario empezó este turno (palabra de activación, atajo, botón o texto escrito);
+     *   false (por defecto) si es la escucha de seguimiento: entonces toda acción pide el «sí».
+     */
+    fun turno(texto: String, directa: Boolean = false): Flow<EventoTurno> = flow {
         val respuesta = StringBuilder()
         turnosHerramienta.clear()
+        turnoAjeno = false
         try {
             // Atajo: órdenes inequívocas (p. ej. «apaga la linterna») no pasan por el modelo. Se busca antes de armar
             // el mensaje: si la orden se dijo en otro idioma, la respuesta va en ese idioma.
@@ -90,13 +106,13 @@ class Asistente(
             val marca = if (idioma.multilingue) "[responde en ${idioma.valor.nombre}] " else ""
             val base = buildList {
                 add(Turno(Rol.SISTEMA, sistema))
-                historial.forEach { addAll(it) }
+                historial.forEach { addAll(it.turnos) }
                 // La hora va en el mensaje actual (no en el sistema) para que la caché del prompt de sistema sirva siempre.
                 add(Turno(Rol.USUARIO, "[${ahora().format(FECHA)}] $marca$texto"))
             }
 
             if (atajo != null) {
-                usar(atajo, base, respuesta)
+                usar(atajo, base, respuesta, directa)
                 recordar(texto, respuesta.toString().trim())
                 emit(EventoTurno.Fin)
                 return@flow
@@ -116,7 +132,7 @@ class Asistente(
             }
             if (esTexto != true) {
                 when (val d = Decisiones.parsear(crudo.toString(), porNombre.keys)) {
-                    is Decision.Usar -> usar(d, base, respuesta)
+                    is Decision.Usar -> usar(d, base, respuesta, directa)
                     is Decision.Invalida, is Decision.Responder -> decir(idioma.t("No entendí bien, ¿me lo repites?", "Non ho capito bene, me lo ripeti?", "Je n'ai pas bien compris, tu peux répéter ?", "I didn't quite catch that, can you say it again?"), respuesta)
                 }
             }
@@ -131,7 +147,7 @@ class Asistente(
         emit(EventoTurno.Fin)
     }
 
-    private suspend fun FlowCollector<EventoTurno>.usar(d: Decision.Usar, base: List<Turno>, respuesta: StringBuilder) {
+    private suspend fun FlowCollector<EventoTurno>.usar(d: Decision.Usar, base: List<Turno>, respuesta: StringBuilder, directa: Boolean) {
         val h = porNombre.getValue(d.herramienta)
         if (h.necesitaInternet && !hayInternet()) {
             decir(idioma.t("No tengo internet para eso.", "Non ho internet per questo.", "Je n'ai pas internet pour ça.", "I don't have internet for that."), respuesta)
@@ -146,15 +162,21 @@ class Asistente(
                 turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, r.mensaje))
                 decir(r.mensaje, respuesta)
             }
-            is ResultadoHerramienta.Confirmar -> {
+            is ResultadoHerramienta.Confirmar -> if (puedeSinPreguntar(r.accion, directa)) {
+                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "Hecho sin preguntar: ${r.accion.resumen}"))
+                emit(EventoTurno.HacerSinPreguntar(r.accion))
+            } else {
                 turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "Pendiente de confirmación: ${r.accion.resumen}"))
                 emit(EventoTurno.PedirConfirmacion(r.accion))
             }
             // Los resultados propios ya son frases para decir: se dicen tal cual (más rápido, sin inventar nada).
+            // Los ajenos también, pero marcan la conversación.
             is ResultadoHerramienta.Ok -> if (!r.externo) {
+                if (r.ajeno) turnoAjeno = true
                 turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, r.texto))
                 decir(r.texto, respuesta)
             } else {
+                turnoAjeno = true
                 val resultado = Externo.envolver(r.texto)
                 turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, resultado))
                 val turnos = base + llamada + Turno(Rol.HERRAMIENTA, resultado)
@@ -165,6 +187,13 @@ class Asistente(
                 }
             }
         }
+    }
+
+    /** Solo con orden directa, sin texto ajeno y si la acción lo permite; con aviso, solo si trae su frase. */
+    private fun puedeSinPreguntar(a: AccionPendiente, directa: Boolean): Boolean = directa && !contaminado() && when (a.sinPreguntar) {
+        SinPreguntar.NUNCA -> false
+        SinPreguntar.AL_MOMENTO -> true
+        SinPreguntar.CON_AVISO -> !a.aviso.isNullOrBlank()
     }
 
     private suspend fun FlowCollector<EventoTurno>.decir(t: String, respuesta: StringBuilder) {
@@ -181,10 +210,11 @@ class Asistente(
                 if (respuesta.isNotEmpty()) add(Turno(Rol.ASISTENTE, respuesta))
             }
         }
-        historial.addLast(intercambio)
+        // La marca de ajeno va con su intercambio: sale del historial cuando sale él.
+        historial.addLast(Intercambio(intercambio, turnoAjeno))
         while (historial.size > MAX_INTERCAMBIOS) historial.removeFirst()
         // Lo más viejo sale primero; el intercambio más nuevo se queda aunque sea grande.
-        while (historial.size > 1 && historial.sumOf { i -> i.sumOf { it.texto.length } } > MAX_LETRAS_HISTORIAL) {
+        while (historial.size > 1 && historial.sumOf { i -> i.turnos.sumOf { it.texto.length } } > MAX_LETRAS_HISTORIAL) {
             historial.removeFirst()
         }
     }

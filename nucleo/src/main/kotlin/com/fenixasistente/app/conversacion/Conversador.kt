@@ -7,6 +7,7 @@ import com.fenixasistente.app.idioma.ReglaIdioma
 import com.fenixasistente.app.asistente.EventoTurno
 import com.fenixasistente.app.herramientas.AccionPendiente
 import com.fenixasistente.app.herramientas.Confirmaciones
+import com.fenixasistente.app.herramientas.SinPreguntar
 import com.fenixasistente.app.voz.DivisorFrases
 import com.fenixasistente.app.voz.Oido
 import com.fenixasistente.app.voz.ResultadoOido
@@ -43,6 +44,8 @@ data class EstadoChat(
 private const val MAX_MENSAJES = 60
 private const val ESPERA_PRIMERA_ESCUCHA_MS = 8_000L
 private const val ESPERA_CONFIRMACION_MS = 10_000L
+/** Tiempo para cancelar una acción con aviso: cualquier palabra oída la para. */
+private const val ESPERA_CANCELAR_MS = 10_000L
 
 /** Cuántas veces se activó «Fénix, despierta» hoy y cuántas terminaron sin pregunta (para medir falsas activaciones). */
 data class Contadores(val dia: LocalDate, val activaciones: Int = 0, val canceladas: Int = 0)
@@ -54,13 +57,15 @@ fun EstadoChat.conMensaje(m: Mensaje): EstadoChat = copy(mensajes = (mensajes + 
  * El director de orquesta: oye → pide respuesta → la habla frase a frase → y vuelve a escuchar
  * unos segundos (modo conversación) por si el usuario quiere seguir hablando.
  *
- * @param responder recibe lo que dijo el usuario y devuelve los eventos del turno (trozos de respuesta, herramienta en uso…).
+ * @param responder recibe lo que dijo el usuario y si la orden es directa (la primera frase tras la palabra de activación,
+ *   el atajo o el botón, y todo texto escrito; nunca la escucha de seguimiento), y devuelve los eventos del turno
+ *   (trozos de respuesta, herramienta en uso…).
  * Hay una sola instancia, en `FenixApp`: la usan la pantalla de chat y la activación por «Fénix, despierta».
  */
 class Conversador(
     private val oido: Oido,
     private val voz: Voz,
-    private val responder: (String) -> Flow<EventoTurno>,
+    private val responder: (String, Boolean) -> Flow<EventoTurno>,
     private val segundosConversacion: () -> Int,
     private val faltaModelo: () -> Boolean = { false },
     private val alcance: CoroutineScope,
@@ -135,7 +140,7 @@ class Conversador(
                 idioma.oido = leido
                 leido?.let { idioma.valor = it }
             }
-            responderYHablar(t)
+            responderYHablar(t, directa = true)
             ponerEstado("listo")
         }
     }
@@ -238,6 +243,33 @@ class Conversador(
         if (otra != null) pedirConfirmacion(otra)
     }
 
+    /**
+     * La acción se hace sin el «sí». Al momento: se hace ya. Con aviso: queda en la tarjeta (con Cancelar), se dice el
+     * aviso y se escucha 10 s; cualquier palabra, un fallo del oído o el botón la cancelan; solo el silencio la hace.
+     * Si llega sin modo libre o sin frase de aviso, se pregunta como siempre.
+     */
+    private suspend fun hacerSinPreguntar(a: AccionPendiente) {
+        val aviso = a.aviso
+        when {
+            a.sinPreguntar == SinPreguntar.AL_MOMENTO -> ejecutar(a)
+            a.sinPreguntar == SinPreguntar.CON_AVISO && !aviso.isNullOrBlank() -> {
+                _estado.update { it.copy(confirmacion = a) }
+                decirYMostrar(aviso)
+                _estado.update {
+                    it.copy(escuchando = true, estado = idioma.t("di «cancela» para pararlo", "di «annulla» per fermarlo", "dis « annule » pour l'arrêter", "say \"cancel\" to stop it"))
+                }
+                val r = oido.escucharEn(ESPERA_CANCELAR_MS, idioma.valor)
+                _estado.update { it.copy(escuchando = false) }
+                if (r is ResultadoOido.Texto) agregar(true, r.texto)
+                // Si el botón ya la tomó (Cancelar o Confirmar), ese camino se encarga: se hace una sola vez.
+                val tomada = tomarConfirmacion() ?: return
+                if (r is ResultadoOido.Silencio) ejecutar(tomada)
+                else { tomada.alCancelar(); decirYMostrar(cancelado()) }
+            }
+            else -> pedirConfirmacion(a)
+        }
+    }
+
     private fun cancelado() = idioma.t("Cancelado.", "Annullato.", "Annulé.", "Cancelled.")
 
     private suspend fun decirYMostrar(t: String) {
@@ -261,7 +293,8 @@ class Conversador(
                         idioma.oido = r.idioma?.takeIf { it in idioma.aceptados }
                         idioma.valor = ReglaIdioma.deTurno(idioma.valor, r.idioma, r.texto, idioma.aceptados)
                     }
-                    responderYHablar(r.texto)
+                    // Solo la primera frase es una orden directa; lo que se oye en la escucha de seguimiento, no.
+                    responderYHablar(r.texto, directa = primera)
                     primera = false
                 }
                 ResultadoOido.Silencio -> {
@@ -278,12 +311,13 @@ class Conversador(
     }
 
     /** Pide la respuesta y la va hablando por frases mientras llega; al final la muestra completa. */
-    private suspend fun responderYHablar(texto: String) {
+    private suspend fun responderYHablar(texto: String, directa: Boolean) {
         ponerEstado(if (modeloListo()) "pensando…" else "cargando el modelo…")
         val divisor = DivisorFrases()
         val completa = StringBuilder()
         var pendiente: AccionPendiente? = null
-        responder(texto).collect { ev ->
+        var libre: AccionPendiente? = null
+        responder(texto, directa).collect { ev ->
             when (ev) {
                 is EventoTurno.UsandoHerramienta -> ponerEstado("usando ${ev.nombre}…")
                 is EventoTurno.Fragmento -> {
@@ -294,6 +328,7 @@ class Conversador(
                     }
                 }
                 is EventoTurno.PedirConfirmacion -> pendiente = ev.accion
+                is EventoTurno.HacerSinPreguntar -> libre = ev.accion
                 EventoTurno.Fin -> {}
             }
         }
@@ -301,6 +336,7 @@ class Conversador(
         if (completa.isNotBlank()) agregar(false, completa.toString().trim())
         voz.esperarFin()
         pendiente?.let { pedirConfirmacion(it) }
+        libre?.let { hacerSinPreguntar(it) }
     }
 
     private fun agregar(delUsuario: Boolean, texto: String) =

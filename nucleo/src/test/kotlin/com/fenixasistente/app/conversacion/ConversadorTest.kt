@@ -42,7 +42,7 @@ class VozFalsa : Voz {
 class ConversadorTest {
     private fun crear(oido: Oido, voz: Voz, alcance: TestScope) = Conversador(
         oido = oido, voz = voz,
-        responder = { t -> flowOf(EventoTurno.Fragmento("Dijiste: "), EventoTurno.Fragmento("$t."), EventoTurno.Fin) },
+        responder = { t, _ -> flowOf(EventoTurno.Fragmento("Dijiste: "), EventoTurno.Fragmento("$t."), EventoTurno.Fin) },
         segundosConversacion = { 7 },
         alcance = alcance.backgroundScope,
     )
@@ -111,7 +111,7 @@ class ConversadorTest {
         val seguir = CompletableDeferred<Unit>()
         val vm = Conversador(
             oido = OidoFalso(), voz = VozFalsa(),
-            responder = {
+            responder = { _, _ ->
                 flow {
                     emit(EventoTurno.UsandoHerramienta("calcular"))
                     seguir.await()
@@ -140,7 +140,7 @@ class ConversadorSinModeloTest {
     @Test
     fun sinModeloAvisaQueFaltaDescargarlo() = runTest(UnconfinedTestDispatcher()) {
         val vm = Conversador(
-            oido = OidoFalso(), voz = VozFalsa(), responder = { flowOf() }, segundosConversacion = { 7 },
+            oido = OidoFalso(), voz = VozFalsa(), responder = { _, _ -> flowOf() }, segundosConversacion = { 7 },
             faltaModelo = { true }, alcance = backgroundScope,
         )
         assertEquals("falta descargar el modelo (toca ⚙)", vm.estado.value.estado)
@@ -150,7 +150,7 @@ class ConversadorSinModeloTest {
     fun alVolverConElModeloYaDescargadoQuitaElAviso() = runTest(UnconfinedTestDispatcher()) {
         var falta = true
         val vm = Conversador(
-            oido = OidoFalso(), voz = VozFalsa(), responder = { flowOf() }, segundosConversacion = { 7 },
+            oido = OidoFalso(), voz = VozFalsa(), responder = { _, _ -> flowOf() }, segundosConversacion = { 7 },
             faltaModelo = { falta }, alcance = backgroundScope,
         )
         falta = false
@@ -162,7 +162,7 @@ class ConversadorSinModeloTest {
 
     private fun conConfirmacion(oido: Oido, voz: Voz, alcance: TestScope, c: Contador, idioma: IdiomaActual = IdiomaActual()) = Conversador(
         oido = oido, voz = voz,
-        responder = { _ ->
+        responder = { _, _ ->
             flowOf(EventoTurno.UsandoHerramienta("borrar_nota"),
                 EventoTurno.PedirConfirmacion(com.fenixasistente.app.herramientas.AccionPendiente("Borrar nota 1", "¿Borro la nota 1: pan?") { c.veces++; "Nota borrada." }),
                 EventoTurno.Fin)
@@ -177,7 +177,7 @@ class ConversadorSinModeloTest {
     /** Conversador que apunta en qué idioma estaba Fénix cuando se le pidió responder. */
     private fun conIdioma(oido: Oido, voz: Voz, alcance: TestScope, idioma: IdiomaActual, vistos: MutableList<Idioma>) = Conversador(
         oido = oido, voz = voz,
-        responder = { _ -> vistos += idioma.valor; flowOf(EventoTurno.Fragmento("ok"), EventoTurno.Fin) },
+        responder = { _, _ -> vistos += idioma.valor; flowOf(EventoTurno.Fragmento("ok"), EventoTurno.Fin) },
         segundosConversacion = { 7 },
         alcance = alcance.backgroundScope,
         idioma = idioma,
@@ -196,7 +196,7 @@ class ConversadorSinModeloTest {
         val i = todos(Idioma.ES); val pistas = mutableListOf<Idioma?>()
         val vm = Conversador(
             oido = OidoFalso(ResultadoOido.Texto("pause", Idioma.EN)), voz = VozFalsa(),
-            responder = { _ -> pistas += i.oido; flowOf(EventoTurno.Fragmento("ok"), EventoTurno.Fin) },
+            responder = { _, _ -> pistas += i.oido; flowOf(EventoTurno.Fragmento("ok"), EventoTurno.Fin) },
             segundosConversacion = { 7 }, alcance = backgroundScope, idioma = i,
         )
         vm.microfono(); advanceUntilIdle()
@@ -311,7 +311,7 @@ class ConversadorSinModeloTest {
         }
         val vm = Conversador(
             oido = oido, voz = VozFalsa(),
-            responder = { _ ->
+            responder = { _, _ ->
                 flowOf(EventoTurno.PedirConfirmacion(com.fenixasistente.app.herramientas.AccionPendiente(
                     "Borrar", "¿Borro?", alCancelar = { canceladas++ }) { hechas++; "Borrado." }), EventoTurno.Fin)
             },
@@ -363,7 +363,7 @@ class ConversadorActivacionTest {
     private var hoy = java.time.LocalDate.of(2026, 12, 8)
 
     private fun crear(oido: Oido, voz: Voz, alcance: TestScope,
-                      responder: (String) -> kotlinx.coroutines.flow.Flow<EventoTurno> = { t -> flowOf(EventoTurno.Fragmento("Dijiste: $t."), EventoTurno.Fin) }) =
+                      responder: (String, Boolean) -> kotlinx.coroutines.flow.Flow<EventoTurno> = { t, _ -> flowOf(EventoTurno.Fragmento("Dijiste: $t."), EventoTurno.Fin) }) =
         Conversador(oido = oido, voz = voz, responder = responder, segundosConversacion = { 7 },
             alcance = alcance.backgroundScope, hoy = { hoy })
 
@@ -394,7 +394,7 @@ class ConversadorActivacionTest {
     fun ocupadoDuranteElTurno() = runTest(UnconfinedTestDispatcher()) {
         val espera = CompletableDeferred<Unit>()
         val c = crear(OidoFalso(ResultadoOido.Texto("hola"), ResultadoOido.Silencio), VozFalsa(), this,
-            responder = { flow { espera.await(); emit(EventoTurno.Fragmento("ya.")); emit(EventoTurno.Fin) } })
+            responder = { _, _ -> flow { espera.await(); emit(EventoTurno.Fragmento("ya.")); emit(EventoTurno.Fin) } })
         assertFalse(c.ocupado.value)
         c.microfono(); advanceUntilIdle()
         assertTrue(c.ocupado.value)
@@ -407,7 +407,7 @@ class ConversadorActivacionTest {
         val espera = CompletableDeferred<Unit>()
         val voz = VozFalsa()
         val c = crear(OidoFalso(ResultadoOido.Texto("hola")), voz, this,
-            responder = { flow { emit(EventoTurno.Fragmento("Primera frase. ")); espera.await(); emit(EventoTurno.Fragmento("Segunda.")); emit(EventoTurno.Fin) } })
+            responder = { _, _ -> flow { emit(EventoTurno.Fragmento("Primera frase. ")); espera.await(); emit(EventoTurno.Fragmento("Segunda.")); emit(EventoTurno.Fin) } })
         c.activadoPorVoz(); advanceUntilIdle()
         assertTrue(c.ocupado.value)
         c.callar(); advanceUntilIdle()
@@ -429,7 +429,7 @@ class ConversadorActivacionTest {
     @Test
     fun precargarLlamaAlModeloSinBloquear() = runTest(UnconfinedTestDispatcher()) {
         var cargas = 0
-        val c = Conversador(OidoFalso(), VozFalsa(), { flowOf(EventoTurno.Fin) }, { 7 }, alcance = backgroundScope,
+        val c = Conversador(OidoFalso(), VozFalsa(), { _, _ -> flowOf(EventoTurno.Fin) }, { 7 }, alcance = backgroundScope,
             precargarModelo = { cargas++ })
         c.precargar(); advanceUntilIdle()
         assertEquals(1, cargas)
@@ -444,7 +444,7 @@ class ConversadorInicioRapidoTest {
         val carga = CompletableDeferred<Unit>()
         var cargas = 0
         val oido = OidoFalso()
-        val c = Conversador(oido, VozFalsa(), { flowOf(EventoTurno.Fin) }, { 10 }, alcance = backgroundScope,
+        val c = Conversador(oido, VozFalsa(), { _, _ -> flowOf(EventoTurno.Fin) }, { 10 }, alcance = backgroundScope,
             precargarModelo = { cargas++; carga.await() })
         c.inicioRapido()
         assertEquals(1, cargas)
@@ -459,7 +459,7 @@ class ConversadorInicioRapidoTest {
         val voz = VozFalsa()
         val oido = OidoFalso(ResultadoOido.Texto("¿Qué hora es?"))
         val c = Conversador(oido, voz,
-            responder = { flow { carga.await(); emit(EventoTurno.Fragmento("Son las 3.")); emit(EventoTurno.Fin) } },
+            responder = { _, _ -> flow { carga.await(); emit(EventoTurno.Fragmento("Son las 3.")); emit(EventoTurno.Fin) } },
             segundosConversacion = { 10 }, alcance = backgroundScope,
             precargarModelo = { carga.await(); listo = true }, modeloListo = { listo })
         c.inicioRapido()
@@ -473,7 +473,7 @@ class ConversadorInicioRapidoTest {
     fun conElModeloYaCargadoDicePensando() = runTest(UnconfinedTestDispatcher()) {
         val espera = CompletableDeferred<Unit>()
         val c = Conversador(OidoFalso(ResultadoOido.Texto("hola")), VozFalsa(),
-            responder = { flow { espera.await(); emit(EventoTurno.Fin) } },
+            responder = { _, _ -> flow { espera.await(); emit(EventoTurno.Fin) } },
             segundosConversacion = { 7 }, alcance = backgroundScope, modeloListo = { true })
         c.inicioRapido()
         assertEquals("pensando…", c.estado.value.estado)
@@ -482,7 +482,7 @@ class ConversadorInicioRapidoTest {
 
     private fun conAccion(oido: Oido, voz: Voz, alcance: TestScope, a: com.fenixasistente.app.herramientas.AccionPendiente) = Conversador(
         oido = oido, voz = voz,
-        responder = { _ -> flowOf(EventoTurno.UsandoHerramienta("usar_navegador"), EventoTurno.PedirConfirmacion(a), EventoTurno.Fin) },
+        responder = { _, _ -> flowOf(EventoTurno.UsandoHerramienta("usar_navegador"), EventoTurno.PedirConfirmacion(a), EventoTurno.Fin) },
         segundosConversacion = { 7 },
         alcance = alcance.backgroundScope,
     )
