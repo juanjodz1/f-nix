@@ -12,6 +12,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
@@ -21,8 +22,18 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-/** Lo que se copia: la carpeta del vault entera, los recordatorios y los ajustes. */
-data class Fuentes(val vault: File, val datos: File, val ajustes: File)
+/** Lo que se copia: la carpeta del vault entera, los recordatorios, los ajustes y los contactos. */
+data class Fuentes(
+    val vault: File,
+    val datos: File,
+    val ajustes: File,
+    val contactos: File = File(ajustes.absoluteFile.parentFile, CONTACTOS),
+) {
+    /** Los archivos sueltos de la copia: el nombre dentro del zip y dónde van. */
+    internal fun sueltos() = listOf("datos.json" to datos, "ajustes.json" to ajustes, CONTACTOS to contactos)
+}
+
+private const val CONTACTOS = "contactos.json"
 
 data class Copia(val fecha: LocalDate, val archivo: File)
 
@@ -50,7 +61,7 @@ fun hacerCopia(fuentes: Fuentes, carpeta: File, fecha: LocalDate, nombre: String
                 rutas.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }
                     .forEach { zip.meter("vault/" + vault.relativize(it).joinToString("/"), it) }
             }
-            listOf("datos.json" to fuentes.datos, "ajustes.json" to fuentes.ajustes)
+            fuentes.sueltos()
                 .map { (nombre, archivo) -> nombre to archivo.toPath() }
                 .filter { (_, ruta) -> Files.isRegularFile(ruta, NOFOLLOW_LINKS) }
                 .forEach { (nombre, ruta) -> zip.meter(nombre, ruta) }
@@ -126,7 +137,7 @@ fun sincronizar(desde: File, hacia: File): Int {
 fun carpetaUsable(c: File?): Boolean = c != null && c.isDirectory && Files.isWritable(c.toPath())
 
 /**
- * Deja el vault, los recordatorios y los ajustes como estaban en [zip]. Si alguna entrada no es de
+ * Deja el vault, los recordatorios, los ajustes y los contactos como estaban en [zip]. Si alguna entrada no es de
  * una copia de Fénix, lanza [IllegalArgumentException] sin tocar nada. Todo se extrae y comprueba
  * aparte antes de tocar lo actual, y lo que sobra del vault va a la [papelera], no se borra.
  */
@@ -156,7 +167,11 @@ suspend fun restaurar(zip: File, destino: Fuentes, papelera: PapeleraSistema) {
                 val final = prepararSitio(vault, ruta, papelera)
                 reemplazar(temporal.resolve("vault/$ruta"), final)
             }
-            listOf("datos.json" to destino.datos, "ajustes.json" to destino.ajustes)
+            // La lista de contactos vuelve como estaba: solo legible por el usuario.
+            if (CONTACTOS in nombres) {
+                Files.setPosixFilePermissions(temporal.resolve(CONTACTOS), PosixFilePermissions.fromString("rw-------"))
+            }
+            destino.sueltos()
                 .filter { (nombre, _) -> nombre in nombres }
                 .forEach { (nombre, archivo) ->
                     archivo.absoluteFile.parentFile.mkdirs()
@@ -169,9 +184,9 @@ suspend fun restaurar(zip: File, destino: Fuentes, papelera: PapeleraSistema) {
     }
 }
 
-/** `datos.json`, `ajustes.json` o `vault/<ruta>` sin partes vacías, `.` ni `..`. */
+/** `datos.json`, `ajustes.json`, `contactos.json` o `vault/<ruta>` sin partes vacías, `.` ni `..`. */
 private fun esDeCopia(nombre: String): Boolean {
-    if (nombre == "datos.json" || nombre == "ajustes.json") return true
+    if (nombre == "datos.json" || nombre == "ajustes.json" || nombre == CONTACTOS) return true
     val partes = nombre.split('/')
     return partes.size > 1 && partes[0] == "vault" &&
         partes.none { it == "" || it == "." || it == ".." || '\u0000' in it }

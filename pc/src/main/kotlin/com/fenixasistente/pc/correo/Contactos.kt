@@ -73,7 +73,9 @@ class Contactos(private val archivo: File) {
             Json.parseToJsonElement(texto).jsonArray.map { e ->
                 val o = e.jsonObject
                 fun t(k: String) = o.getValue(k).jsonPrimitive.content
-                Contacto(t("nombre"), t("correo"), LocalDate.parse(t("desde")))
+                // La fecha es solo informativa: si falta o está mal, no se pierde la lista por ella.
+                val desde = runCatching { LocalDate.parse(t("desde")) }.getOrElse { LocalDate.now() }
+                Contacto(t("nombre"), t("correo"), desde)
             }.filter { DIRECCION.matches(it.correo) }
         } catch (e: Exception) {
             val roto = File(archivo.path + ".roto")

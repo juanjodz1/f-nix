@@ -227,7 +227,7 @@ Qué probar (mándate el primero a ti mismo):
   texto; Fénix lee a quién va y pregunta «¿Lo envío?». Di «sí» → «Enviado.» y te llega el correo.
 - Responde «no» → no se envía nada.
 - «Escríbele a mi jefe que hoy no puedo ir porque estoy enfermo» (con «mi jefe» en tus contactos) → dice «Envío el
-  correo a mi jefe en 10 segundos; di "cancela" para pararlo.» Cualquier palabra o el botón Cancelar lo paran.
+  correo a tu jefe en 10 segundos; di "cancela" para pararlo.» Cualquier palabra o el botón Cancelar lo paran.
 - Una dirección que no está en tus contactos → la tarjeta dice «⚠ Dirección nueva: revísala» y pide «sí».
 - Alguien que no está en tus contactos → «No sé el correo de …» y cómo guardarlo.
 
@@ -242,7 +242,7 @@ lo que recuerda de ti (`Sobre mí.md`).
 - **A mano:** ⚙ → «Contactos»: se ven, se borran y se añaden.
 - **Los que ya tenías en tus notas:** «Fénix, pasa los correos a contactos» → lee la lista y pide «sí». No pisa los que
   ya están. La primera vez que abre, si encuentra alguno, te lo dice.
-- **Sin «sí»:** solo a un contacto, con la orden dada directamente (no en los 7 s de seguimiento) y sin textos de fuera
+- **Sin «sí»:** solo a un contacto nombrado entero («Ana» no basta para «la mamá de Ana»), con la orden dada directamente (no en los 7 s de seguimiento) y sin textos de fuera
   en la conversación; aun así espera 10 s por si quieres cancelar.
 - A una dirección nueva dicha con nombre («escríbele a Ana a ana@ejemplo.com …»), tras enviarlo ofrece guardarla.
 
@@ -314,10 +314,10 @@ Obsidian (siguen como antes).
 ## Copia de tus recuerdos
 
 Una vez al día (al abrir Fénix y luego cada hora mientras está abierto) guarda un zip con tus recuerdos,
-`Fénix-AAAA-MM-DD.zip`. Lleva la carpeta del vault entera, tus recordatorios (`datos.json`) y tus ajustes
-(`ajustes.json`). No lleva modelos, voces, registros ni ninguna clave.
+`Fénix-AAAA-MM-DD.zip`. Lleva la carpeta del vault entera, tus recordatorios (`datos.json`), tus ajustes
+(`ajustes.json`) y tus contactos (`contactos.json`). No lleva modelos, voces, registros ni ninguna clave.
 
-**Las copias no van cifradas:** quien tenga la USB puede leer tus notas.
+**Las copias no van cifradas:** quien tenga la USB puede leer tus notas y tus contactos.
 
 ### Elegir la carpeta en la USB
 
@@ -339,7 +339,7 @@ las 7 más nuevas y, de las anteriores, una por semana durante 4 semanas.
 Las copias de «cómo estaba antes de recuperar» se llaman `Fénix-antes-de-recuperar-*.zip`; se guardan las 3 más
 nuevas en cada carpeta.
 
-Recuperar una copia vieja devuelve también los recordatorios y ajustes de ese día (los recordatorios que ya habías
+Recuperar una copia vieja devuelve también los recordatorios, ajustes y contactos de ese día (los recordatorios que ya habías
 hecho pueden anunciarse como perdidos), salvo la carpeta de notas y la de respaldo, que se quedan como están.
 
 Si pides una copia y ya había una de hoy, la anterior se guarda como `Fénix-antes-de-copiar-*.zip` (las 3 más nuevas

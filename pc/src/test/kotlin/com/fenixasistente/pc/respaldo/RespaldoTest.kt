@@ -34,6 +34,15 @@ class RespaldoTest {
         return Fuentes(vault, datos, ajustes)
     }
 
+    @Test fun copiaContieneLosContactos() {
+        val f = fuentes()
+        archivo(tmp.root, "conf/contactos.json", "[2]")
+
+        val zip = hacerCopia(f, tmp.newFolder("usb"), hoy)
+
+        assertEquals("[2]", contenido(zip)["contactos.json"])
+    }
+
     private fun contenido(zip: File): Map<String, String> = ZipFile(zip).use { z ->
         z.entries().asSequence().associate { it.name to z.getInputStream(it).readBytes().decodeToString() }
     }

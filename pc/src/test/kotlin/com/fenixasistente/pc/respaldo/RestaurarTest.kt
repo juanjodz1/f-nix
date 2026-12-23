@@ -12,6 +12,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -81,6 +82,28 @@ class RestaurarTest {
         assertFalse(File(f.vault, "Notas/b.md").exists())
         assertEquals(listOf("b.md"), papelera.recibidos)
         sinTemporales(f)
+    }
+
+    @Test fun restauraLosContactosSoloLegiblesPorElUsuario() {
+        val (f, _) = conCopia()
+        val contactos = File(tmp.root, "conf/contactos.json")
+        contactos.writeText("[1]")
+        val zip = hacerCopia(f, tmp.newFolder("usb2"), hoy)
+        contactos.delete()
+
+        restaurarYa(zip, f, PapeleraFalsa())
+
+        assertEquals("[1]", contactos.readText())
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(contactos.toPath())))
+    }
+
+    @Test fun unaCopiaSinContactosNoTocaLosActuales() {
+        val (f, zip) = conCopia()
+        val contactos = File(tmp.root, "conf/contactos.json").also { it.writeText("[3]") }
+
+        restaurarYa(zip, f, PapeleraFalsa())
+
+        assertEquals("[3]", contactos.readText())
     }
 
     @Test fun restauraDatosYAjustes() {

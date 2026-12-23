@@ -77,6 +77,17 @@ class ContactosTest {
         assertFalse(archivo().exists())
     }
 
+    @Test fun unaFechaQueFaltaOEstaMalNoRompeLaLista() {
+        archivo().parentFile.mkdirs()
+        archivo().writeText(
+            """[{"nombre":"a","correo":"a@ejemplo.com"},{"nombre":"b","correo":"b@ejemplo.com","desde":"ayer"},""" +
+                """{"nombre":"c","correo":"c@ejemplo.com","desde":"2026-12-23"}]""",
+        )
+        assertEquals(listOf("a", "b", "c"), Contactos(archivo()).todos().map { it.nombre })
+        assertTrue(archivo().exists())
+        assertFalse(File(archivo().path + ".roto").exists())
+    }
+
     @Test fun unaDireccionInvalidaEnElArchivoNoSeUsa() {
         archivo().parentFile.mkdirs()
         archivo().writeText(

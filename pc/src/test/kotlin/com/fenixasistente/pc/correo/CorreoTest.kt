@@ -167,9 +167,22 @@ class CorreoTest {
         assertTrue(a.resumen, a.resumen.contains("carlos@ejemplo.com"))
         assertFalse("la dirección ya es conocida", a.resumen.contains("nueva"))
         assertEquals(SinPreguntar.CON_AVISO, a.sinPreguntar)
-        assertEquals("Envío el correo a mi jefe en 10 segundos; di «cancela» para pararlo.", a.aviso)
+        assertEquals("Envío el correo a tu jefe en 10 segundos; di «cancela» para pararlo.", a.aviso)
         a.ejecutar()
         assertNull(a.siguiente())
+    }
+
+    @Test fun soloElNombreCompletoVaConAviso() = runBlocking {
+        val h = herramienta(lista = mapOf("la mamá de Ana" to "m@ejemplo.com"))
+        for (para in listOf("Ana", "mamá")) {
+            val a = accion(h.ejecutar(args("para" to para, *enfermo)))
+            assertTrue(a.resumen, a.resumen.contains("m@ejemplo.com"))
+            assertEquals(para, SinPreguntar.NUNCA, a.sinPreguntar)
+            assertNull(para, a.aviso)
+            assertFalse("es de la lista", a.resumen.contains("Dirección nueva"))
+        }
+        val exacto = accion(h.ejecutar(args("para" to "la MAMA de ana", *enfermo)))
+        assertEquals(SinPreguntar.CON_AVISO, exacto.sinPreguntar)
     }
 
     @Test fun unaDireccionSoloEnLosRecuerdosNoSirve() = runBlocking {

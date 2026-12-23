@@ -291,7 +291,7 @@ fun main() {
     )
     // Copia diaria de los recuerdos (USB elegida en Ajustes o, si no está, la PC).
     val respaldador = Respaldador(
-        { Fuentes(carpetaVault(ajustes.value, casa), archivoDatos, archivoAjustes) },
+        { Fuentes(carpetaVault(ajustes.value, casa), archivoDatos, archivoAjustes, Rutas.contactos) },
         { carpetaRespaldo(ajustes.value, casa) },
         File(Rutas.datos, "respaldos"), idioma, PapeleraGio(comandos),
     )

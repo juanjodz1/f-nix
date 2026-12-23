@@ -106,7 +106,10 @@ class HerramientaEscribirCorreo(
         var enviado = false
         // Solo se ofrece guardar una dirección nueva, con nombre, y si de verdad salió.
         val guardable = quien?.takeIf { nueva && palabrasDeNombre(it).isNotEmpty() && !esParaMi(it) }
-        val aviso = contacto?.nombre?.let { n ->
+        // Sin «sí» solo si la orden nombra al contacto entero: «Ana» no basta para «la mamá de Ana».
+        val exacto = contacto?.takeIf { palabrasDeNombre(it.nombre) == palabrasDeNombre(pedido) }
+        val aviso = exacto?.let { c ->
+            val n = aTu(c.nombre, i)
             i.elegir("Envío el correo a $n en 10 segundos; di «cancela» para pararlo.",
                 "Invio l'email a $n tra 10 secondi; di «annulla» per fermarla.",
                 "J'envoie l'e-mail à $n dans 10 secondes ; dis « annule » pour l'arrêter.",
@@ -115,7 +118,7 @@ class HerramientaEscribirCorreo(
         return ResultadoHerramienta.Confirmar(AccionPendiente(
             tarjeta(borrador, nueva, i), lectura(borrador, i),
             siguiente = { guardable?.takeIf { enviado }?.let { ofrecerContacto(contactos, it, para, i) } },
-            sinPreguntar = if (contacto != null) SinPreguntar.CON_AVISO else SinPreguntar.NUNCA,
+            sinPreguntar = if (exacto != null) SinPreguntar.CON_AVISO else SinPreguntar.NUNCA,
             aviso = aviso,
         ) {
             try {
