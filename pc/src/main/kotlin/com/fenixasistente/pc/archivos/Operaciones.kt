@@ -1,6 +1,7 @@
 package com.fenixasistente.pc.archivos
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -13,6 +14,7 @@ import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.elegir
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 
 /** Tamaño y fecha de un archivo: si cambian entre el plan y el «sí», ese paso no se hace. */
@@ -97,12 +99,19 @@ fun planMover(origen: File, carpetaDestino: File, nuevoNombre: String? = null, z
 /** Lo que pasó al ejecutar: cuántos pasos se hicieron, cuáles se saltaron y qué tuvo que cambiar de nombre. */
 data class Informe(val hechos: Int, val saltados: List<String>, val renombrados: List<Pair<String, String>>)
 
-/** Hace los pasos con cuidado y guarda lo hecho en [registro] para poder deshacerlo. */
+/** Cuántas operaciones se pueden deshacer. */
+private const val MAXIMO = 10
+
+/**
+ * Hace los pasos con cuidado y guarda en [registro] las últimas operaciones (la más nueva al final) para deshacerlas.
+ * [anterior] es el registro de una sola operación de antes: se pasa a [registro] la primera vez.
+ */
 class Ejecutor(
     private val registro: File,
     private val papelera: PapeleraSistema,
     private val carpetaPapelera: File,
     private val ahora: () -> Instant = Instant::now,
+    private val anterior: File = File(registro.parentFile, "ultima-operacion.json"),
 ) {
     suspend fun ejecutar(pasos: List<Paso>, descripcion: String): Informe {
         val inicio = ahora()
@@ -145,13 +154,31 @@ class Ejecutor(
         return Informe(hechos.size, saltados, renombrados)
     }
 
-    /** Deshace la última operación guardada. */
-    fun deshacer(idioma: Idioma = Idioma.ES): String {
-        val datos = runCatching { Json.parseToJsonElement(registro.readText()).jsonObject }.getOrNull()
+    /**
+     * Deshace la operación más nueva y la quita de la lista. Si algún paso toca algo fuera de [zonas] (el registro es un
+     * archivo: no se le cree sin mirar), no hace nada de ella.
+     */
+    @Synchronized
+    fun deshacer(zonas: Zonas, idioma: Idioma = Idioma.ES): String {
+        val diario = leerDiario()
+        val datos = diario.lastOrNull()
             ?: return idioma.elegir("No hay nada que deshacer.", "Non c'è niente da annullare.", "Il n'y a rien à annuler.", "There's nothing to undo.")
-        val inicio = Instant.ofEpochMilli(datos["inicio"]!!.jsonPrimitive.long)
-        val fin = datos["fin"]?.jsonPrimitive?.long?.let(Instant::ofEpochMilli) ?: Instant.now()
-        val pasos = datos["pasos"]!!.jsonArray.map { leerPaso(it.jsonObject) }
+        val resto = diario.dropLast(1)
+        val leida = runCatching {
+            val inicio = Instant.ofEpochMilli(datos["inicio"]!!.jsonPrimitive.long)
+            val fin = datos["fin"]?.jsonPrimitive?.long?.let(Instant::ofEpochMilli) ?: Instant.now()
+            Triple(inicio, fin, datos["pasos"]!!.jsonArray.map { leerPaso(it.jsonObject) })
+        }.getOrNull()
+        if (leida == null || !leida.third.all { p -> rutas(p).all { zonas.tocable(File(it)) } }) {
+            escribirDiario(resto)
+            return idioma.elegir(
+                "No deshice lo último: toca algo que no puedo cambiar. Lo quité de la lista.",
+                "Non ho annullato l'ultima operazione: tocca qualcosa che non posso cambiare. L'ho tolta dall'elenco.",
+                "Je n'ai pas annulé la dernière opération : elle touche quelque chose que je ne peux pas modifier. Je l'ai retirée de la liste.",
+                "I didn't undo the last one: it touches something I can't change. I removed it from the list.",
+            )
+        }
+        val (inicio, fin, pasos) = leida
         val indice = IndicePapelera(carpetaPapelera)
         var devueltos = 0
         var borrados = 0
@@ -174,7 +201,7 @@ class Ejecutor(
                 is Paso.Papelera -> if (indice.restaurar(File(p.ruta), inicio, fin)) devueltos++ else fallos += File(p.ruta).name
             }
         }
-        registro.delete()
+        escribirDiario(resto)
         val partes = mutableListOf<String>()
         if (devueltos > 0) partes += if (devueltos == 1) idioma.elegir("volvió 1 archivo a su sitio", "1 file è tornato al suo posto",
             "1 fichier est revenu à sa place", "1 file went back to where it was")
@@ -191,18 +218,44 @@ class Ejecutor(
         }
     }
 
+    @Synchronized
     private fun guardar(descripcion: String, inicio: Instant, fin: Instant, pasos: List<Paso>) {
-        registro.parentFile?.mkdirs()
-        val json = buildJsonObject {
+        val nueva = buildJsonObject {
             put("descripcion", descripcion)
             put("inicio", inicio.toEpochMilli())
             put("fin", fin.toEpochMilli())
             put("pasos", buildJsonArray { pasos.forEach { add(escribirPaso(it)) } })
         }
-        val tmp = File(registro.path + ".tmp")
-        tmp.writeText(json.toString())
-        Files.move(tmp.toPath(), registro.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        escribirDiario((leerDiario() + nueva).takeLast(MAXIMO))
     }
+
+    private fun leerDiario(): List<JsonObject> {
+        if (!registro.exists() && anterior.isFile) {
+            runCatching { Json.parseToJsonElement(anterior.readText()).jsonObject }.getOrNull()?.let { escribirDiario(listOf(it)) }
+        }
+        anterior.delete()
+        if (!registro.exists()) return emptyList()
+        return runCatching { Json.parseToJsonElement(registro.readText()).jsonArray.map { it.jsonObject } }.getOrElse {
+            // Dañado: se aparta para no escribirle encima.
+            registro.renameTo(File(registro.path + ".roto"))
+            System.err.println("${registro.name} estaba dañado; lo aparté (${it.message})")
+            emptyList()
+        }
+    }
+
+    private fun escribirDiario(operaciones: List<JsonObject>) {
+        registro.parentFile?.mkdirs()
+        val tmp = File(registro.path + ".tmp")
+        tmp.writeText(JsonArray(operaciones).toString())
+        Files.move(tmp.toPath(), registro.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+private fun rutas(p: Paso): List<String> = when (p) {
+    is Paso.Mover -> listOf(p.origen, p.destino)
+    is Paso.CrearCarpeta -> listOf(p.ruta)
+    is Paso.CrearArchivo -> listOf(p.ruta)
+    is Paso.Papelera -> listOf(p.ruta)
 }
 
 private fun escribirPaso(p: Paso): JsonObject = buildJsonObject {

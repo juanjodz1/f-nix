@@ -19,8 +19,8 @@ object Rutas {
     val llamaServer: File get() = File(datos, "llama/llama-server")
     val registroServidor: File get() = File(datos, "llama-server.log")
     val pidServidor: File get() = File(datos, "llama-server.pid")
-    /** Lo último que Fénix hizo con tus archivos, para poder deshacerlo (etapa 5). */
-    val ultimaOperacion: File get() = File(datos, "ultima-operacion.json")
+    /** Las últimas cosas que Fénix hizo con tus archivos, para poder deshacerlas (etapa 5). */
+    val operaciones: File get() = File(datos, "operaciones.json")
     /** La papelera de GNOME (formato freedesktop). */
     val papelera: File get() = File(xdg("XDG_DATA_HOME", ".local/share"), "Trash")
 

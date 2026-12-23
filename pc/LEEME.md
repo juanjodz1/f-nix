@@ -157,9 +157,15 @@ env FENIX_SERVIDOR=$HOME/.local/share/fenix/llama/llama-server FENIX_MODELO_PC=$
 
 ## Etapa 5 · Tus archivos
 
-Fénix revisa, limpia y ordena tus carpetas. **Siempre** te dice primero qué va a hacer (en voz corta y con la lista en
-el globo) y solo lo hace con tu «sí». Lo que borra va a la **papelera** de GNOME, y «deshaz» devuelve la última
-operación (aunque hayas cerrado Fénix).
+Fénix revisa, limpia y ordena tus carpetas. Te dice primero qué va a hacer (en voz corta y con la lista en el globo)
+y solo lo hace con tu «sí», menos en este caso: **mover, renombrar u organizar archivos sueltos** entre Documentos,
+Descargas, Imágenes, Música, Videos y Escritorio lo hace al momento y te dice lo que hizo (solo si la orden la diste tú
+y no hay texto ajeno en la conversación). Sigue preguntando si hay que crear una carpeta (también al organizar), si es
+una carpeta o un enlace, o si toca la papelera, la carpeta Pública, la de plantillas, la de notas o una sincronizada
+(Dropbox, Nextcloud, ownCloud, Google Drive, OneDrive, MEGA, Syncthing).
+
+Lo que borra va a la **papelera** de GNOME. «deshaz» deshace las últimas 10 operaciones, una cada vez (aunque hayas
+cerrado Fénix).
 
 Nunca toca: nada fuera de tu carpeta personal, carpetas ocultas (las que empiezan con punto) ni carpetas de
 proyectos (las que tienen `.git`, como `~/f-nix`), ni las carpetas que contienen una de esas.
@@ -175,7 +181,8 @@ echo hola > foto.jpg; cp foto.jpg "foto (1).jpg"; touch vacio.txt; echo x > peli
    globo, la lista. Di «no» para cancelar, o «sí» para mandarlos a la papelera.
 2. **«deshaz»** → vuelven a su sitio (míralo en Archivos).
 3. **«organiza la carpeta prueba-fenix»** → propone ordenar en Imágenes, Documentos… Di «sí» y luego «deshaz».
-4. **«mueve informe a Documentos»**, **«cámbiale el nombre a informe por reporte»**.
+4. **«mueve informe a Documentos»**, **«cámbiale el nombre a informe por reporte»** → con un archivo suelto lo hace sin
+   preguntar; **«deshaz»** dos veces deshace las dos.
 5. **«borra peli.mkv.part»** (o «manda X a la papelera») → pregunta y la manda a la papelera.
 6. **«crea una carpeta Facturas en Documentos»**, **«crea un archivo lista con leche, pan y huevos»**.
 7. Si dos archivos se llaman parecido, pregunta «¿Cuál?»: responde «el primero» / «el 2».

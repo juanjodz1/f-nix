@@ -66,7 +66,7 @@ class CarpetasIdiomasTest {
     }
 
     @Test fun deshazEnCuatroIdiomas() {
-        val h = HerramientaDeshacer(ejecutor)
+        val h = HerramientaDeshacer(ejecutor, zonas)
         for ((f, i) in listOf("undo" to Idioma.EN, "undo that" to Idioma.EN, "annule" to Idioma.FR, "annule ça" to Idioma.FR,
             "annulla" to Idioma.IT, "annulla l'ultima cosa" to Idioma.IT)) assertEquals(f, setOf(i), h.atajoEn(f, todos)?.idiomas)
         for (f in listOf("undo my tie", "annule mon rendez-vous", "annulla la prenotazione")) assertNull(f, h.atajoEn(f, todos))
@@ -109,8 +109,11 @@ class CarpetasIdiomasTest {
         assertTrue(org.accion.resumen, org.accion.resumen.startsWith("2 files: "))
         assertEquals("Done, I sorted 4 things in Descargas.", org.accion.ejecutar())
         assertEquals(ResultadoHerramienta.Ok("Undone: 2 files went back to where they were."),
-            HerramientaDeshacer(ejecutor, en(Idioma.EN)).ejecutar(args()))
-        assertEquals(ResultadoHerramienta.Ok("There's nothing to undo."), HerramientaDeshacer(ejecutor, en(Idioma.EN)).ejecutar(args()))
+            HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()))
+        // El segundo «undo» deshace lo anterior (la limpieza); luego ya no queda nada.
+        assertEquals(ResultadoHerramienta.Ok("Undone: 2 files went back to where they were."),
+            HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()))
+        assertEquals(ResultadoHerramienta.Ok("There's nothing to undo."), HerramientaDeshacer(ejecutor, zonas, en(Idioma.EN)).ejecutar(args()))
 
         casa.archivo("Imágenes/playa.jpg", "x")
         val mov = HerramientaMover(zonas, ejecutor, eleccion, en(Idioma.EN))

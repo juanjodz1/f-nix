@@ -4,6 +4,7 @@ import com.fenixasistente.app.herramientas.AccionPendiente
 import com.fenixasistente.app.herramientas.Atajo
 import com.fenixasistente.app.herramientas.Herramienta
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.SinPreguntar
 import com.fenixasistente.app.herramientas.simplificar
 import com.fenixasistente.app.herramientas.texto
 import com.fenixasistente.app.idioma.Idioma
@@ -16,6 +17,7 @@ import com.fenixasistente.pc.archivos.Escaner
 import com.fenixasistente.pc.archivos.Informe
 import com.fenixasistente.pc.archivos.Paso
 import com.fenixasistente.pc.archivos.Planeado
+import com.fenixasistente.pc.archivos.ZonaLibre
 import com.fenixasistente.pc.archivos.Zonas
 import com.fenixasistente.pc.archivos.buscarPorNombre
 import com.fenixasistente.pc.archivos.lecturaEscaneo
@@ -65,11 +67,16 @@ private fun contar(inf: Informe, hecho: String, idioma: IdiomaActual): String = 
 }
 
 private fun confirmar(pasos: List<Paso>, home: File, lectura: String, ejecutor: Ejecutor, descripcion: String,
-                      idioma: IdiomaActual, hecho: (Informe) -> String) =
-    ResultadoHerramienta.Confirmar(AccionPendiente(tarjetaPasos(pasos, home, idioma.valor), lectura) {
+                      idioma: IdiomaActual, sinPreguntar: SinPreguntar = SinPreguntar.NUNCA, hecho: (Informe) -> String) =
+    ResultadoHerramienta.Confirmar(AccionPendiente(tarjetaPasos(pasos, home, idioma.valor), lectura, sinPreguntar = sinPreguntar) {
         val inf = withContext(Dispatchers.IO) { ejecutor.ejecutar(pasos, descripcion) }
         contar(inf, hecho(inf), idioma)
     })
+
+/** Al momento solo si todo el plan es de sueltos entre las carpetas libres; si no se puede saber, se pregunta. */
+private suspend fun sinPreguntar(libre: () -> ZonaLibre?, pasos: List<Paso>): SinPreguntar = withContext(Dispatchers.IO) {
+    if (runCatching { libre()?.permite(pasos) == true }.getOrDefault(false)) SinPreguntar.AL_MOMENTO else SinPreguntar.NUNCA
+}
 
 /** «No encontré la carpeta X.» en el idioma. */
 private fun sinCarpeta(idioma: IdiomaActual, x: String) = ResultadoHerramienta.Error(idioma.t("No encontré la carpeta $x.",
@@ -156,6 +163,7 @@ class HerramientaOrganizar(
     private val zonas: suspend () -> Zonas,
     private val ejecutor: Ejecutor,
     private val idioma: IdiomaActual = IdiomaActual(),
+    private val libre: () -> ZonaLibre? = { null },
 ) : Herramienta {
     override val nombre = "organizar_carpeta"
     override val descripcion = "Ordena los archivos sueltos de una carpeta en subcarpetas por tipo (Imágenes, Documentos…)."
@@ -182,7 +190,7 @@ class HerramientaOrganizar(
                 else idioma.t("¿Ordeno los $n archivos sueltos de $d en carpetas por tipo?",
                     "Riordino i $n file sparsi di $d in cartelle per tipo?", "Je range les $n fichiers en vrac de $d dans des dossiers par type ?",
                     "Should I sort the $n loose files in $d into folders by type?")
-                confirmar(p.pasos, z.home, lectura, ejecutor, "organizar", idioma) {
+                confirmar(p.pasos, z.home, lectura, ejecutor, "organizar", idioma, sinPreguntar(libre, p.pasos)) {
                     val cosas = it.pasos(idioma)
                     idioma.t("Listo, ordené $cosas en $d.", "Fatto, ho riordinato $cosas in $d.", "C'est fait, j'ai rangé $cosas dans $d.",
                         "Done, I sorted $cosas in $d.")
@@ -273,7 +281,8 @@ private fun carpetaParaTipo(f: File, z: Zonas): File? = when (tipoDe(f)) {
     else -> null
 } ?: z.usuario[CarpetaUsuario.DOCUMENTOS]
 
-class HerramientaMover(zonas: suspend () -> Zonas, ejecutor: Ejecutor, eleccion: EleccionArchivo, idioma: IdiomaActual = IdiomaActual()) :
+class HerramientaMover(zonas: suspend () -> Zonas, ejecutor: Ejecutor, eleccion: EleccionArchivo, idioma: IdiomaActual = IdiomaActual(),
+                       private val libre: () -> ZonaLibre? = { null }) :
     HerramientaConArchivo(zonas, ejecutor, eleccion, idioma) {
     override val nombre = "mover_archivo"
     override val descripcion = "Mueve un archivo o carpeta del usuario a otra carpeta."
@@ -296,15 +305,18 @@ class HerramientaMover(zonas: suspend () -> Zonas, ejecutor: Ejecutor, eleccion:
                     idioma.t("¿Creo la carpeta $d en $padre y muevo $a ahí?", "Creo la cartella $d in $padre e ci sposto $a?",
                         "Je crée le dossier $d dans $padre et j'y déplace $a ?", "Should I create the folder $d in $padre and move $a there?")
                 else idioma.t("¿Muevo $a a $d?", "Sposto $a in $d?", "Je déplace $a dans $d ?", "Should I move $a to $d?")
-                confirmar(p.pasos, z.home, lectura, ejecutor, "mover", idioma) {
-                    idioma.t("Listo, moví $a a $d.", "Fatto, ho spostato $a in $d.", "C'est fait, j'ai déplacé $a dans $d.", "Done, I moved $a to $d.")
+                confirmar(p.pasos, z.home, lectura, ejecutor, "mover", idioma, sinPreguntar(libre, p.pasos)) {
+                    if (it.hechos > 0) idioma.t("Listo, moví $a a $d.", "Fatto, ho spostato $a in $d.", "C'est fait, j'ai déplacé $a dans $d.",
+                        "Done, I moved $a to $d.")
+                    else idioma.t("No pude mover $a.", "Non sono riuscito a spostare $a.", "Je n'ai pas pu déplacer $a.", "I couldn't move $a.")
                 }
             }
         }
     }
 }
 
-class HerramientaRenombrar(zonas: suspend () -> Zonas, ejecutor: Ejecutor, eleccion: EleccionArchivo, idioma: IdiomaActual = IdiomaActual()) :
+class HerramientaRenombrar(zonas: suspend () -> Zonas, ejecutor: Ejecutor, eleccion: EleccionArchivo, idioma: IdiomaActual = IdiomaActual(),
+                           private val libre: () -> ZonaLibre? = { null }) :
     HerramientaConArchivo(zonas, ejecutor, eleccion, idioma) {
     override val nombre = "renombrar_archivo"
     override val descripcion = "Le cambia el nombre a un archivo o carpeta del usuario."
@@ -324,9 +336,11 @@ class HerramientaRenombrar(zonas: suspend () -> Zonas, ejecutor: Ejecutor, elecc
                 val a = f.name
                 val lectura = idioma.t("¿Le cambio el nombre a $a por $nuevo?", "Rinomino $a in $nuevo?", "Je renomme $a en $nuevo ?",
                     "Should I rename $a to $nuevo?")
-                confirmar(p.pasos, z.home, lectura, ejecutor, "renombrar", idioma) {
-                    idioma.t("Listo, ahora se llama $nuevo.", "Fatto, ora si chiama $nuevo.", "C'est fait, maintenant il s'appelle $nuevo.",
-                        "Done, now it's called $nuevo.")
+                confirmar(p.pasos, z.home, lectura, ejecutor, "renombrar", idioma, sinPreguntar(libre, p.pasos)) {
+                    if (it.hechos > 0) idioma.t("Listo, ahora se llama $nuevo.", "Fatto, ora si chiama $nuevo.",
+                        "C'est fait, maintenant il s'appelle $nuevo.", "Done, now it's called $nuevo.")
+                    else idioma.t("No pude cambiarle el nombre a $a.", "Non sono riuscito a rinominare $a.", "Je n'ai pas pu renommer $a.",
+                        "I couldn't rename $a.")
                 }
             }
         }
@@ -463,14 +477,17 @@ private val DESHAZ = mapOf(
     Idioma.EN to Regex("^undo(?: that| it| the last thing| what you did)?$"),
 )
 
-/** Deshace la última operación con archivos. */
-class HerramientaDeshacer(private val ejecutor: Ejecutor, private val idioma: IdiomaActual = IdiomaActual()) : Herramienta {
+/** Deshace la última operación con archivos; cada vez, la anterior. */
+class HerramientaDeshacer(private val ejecutor: Ejecutor, private val zonas: suspend () -> Zonas,
+                          private val idioma: IdiomaActual = IdiomaActual()) : Herramienta {
     override val nombre = "deshacer"
     override val descripcion = "Deshace la última operación con archivos (mover, ordenar, limpiar, crear)."
     override fun atajo(texto: String) = atajoEn(texto, setOf(Idioma.ES))?.args
     override fun atajoEn(texto: String, idiomas: Set<Idioma>) = coincidir(texto, idiomas, porIdioma { t, i ->
         if (DESHAZ.getValue(i).matches(normalizar(t))) argumentos() else null
     })?.let { (v, i) -> Atajo(v, i) }
-    override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta =
-        ResultadoHerramienta.Ok(withContext(Dispatchers.IO) { ejecutor.deshacer(idioma.valor) })
+    override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta {
+        val z = zonas()
+        return ResultadoHerramienta.Ok(withContext(Dispatchers.IO) { ejecutor.deshacer(z, idioma.valor) })
+    }
 }

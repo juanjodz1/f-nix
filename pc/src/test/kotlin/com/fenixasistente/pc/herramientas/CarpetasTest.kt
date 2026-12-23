@@ -1,6 +1,7 @@
 package com.fenixasistente.pc.herramientas
 
 import com.fenixasistente.app.herramientas.ResultadoHerramienta
+import com.fenixasistente.app.herramientas.SinPreguntar
 import com.fenixasistente.pc.archivos.Casa
 import com.fenixasistente.pc.archivos.Ejecutor
 import com.fenixasistente.pc.archivos.PapeleraFalsa
@@ -76,7 +77,7 @@ class CarpetasTest {
         assertEquals("¿Ordeno los 2 archivos sueltos de Descargas en carpetas por tipo?", r.accion.lectura)
         r.accion.ejecutar()
         assertTrue(File(casa.descargas, "Imágenes/a.jpg").exists())
-        val d = HerramientaDeshacer(ejecutor)
+        val d = HerramientaDeshacer(ejecutor, zonas)
         assertEquals(args(), d.atajo("deshaz eso"))
         assertEquals(ResultadoHerramienta.Ok("Deshice: volvieron 2 archivos a su sitio."), d.ejecutar(args()))
         assertTrue(File(casa.descargas, "a.jpg").exists())
@@ -147,7 +148,7 @@ class CarpetasTest {
     }
 
     @Test fun deshacerSinNada() = runBlocking {
-        assertEquals(ResultadoHerramienta.Ok("No hay nada que deshacer."), HerramientaDeshacer(ejecutor).ejecutar(args()))
+        assertEquals(ResultadoHerramienta.Ok("No hay nada que deshacer."), HerramientaDeshacer(ejecutor, zonas).ejecutar(args()))
     }
 
     @Test fun escanearNoBotaSiCambioAntesDelSi() = runBlocking {
@@ -182,7 +183,7 @@ class CarpetasTest {
         assertEquals("¿Mando user1.dat a la papelera?", c.accion.lectura)
         assertEquals("Listo, mandé user1.dat a la papelera.", c.accion.ejecutar())
         assertFalse(f.exists())
-        HerramientaDeshacer(ejecutor).ejecutar(args())
+        HerramientaDeshacer(ejecutor, zonas).ejecutar(args())
         assertEquals("datos", f.readText())
     }
 
@@ -213,5 +214,69 @@ class CarpetasTest {
         casa.archivo("suelto.txt", "x")
         val c = HerramientaPapelera(zonas, ejecutor, eleccion).ejecutar(args("nombre" to "suelto.txt"))
         assertTrue("$c", c is ResultadoHerramienta.Confirmar)
+    }
+    private val libre = { com.fenixasistente.pc.archivos.zonaLibre(casa.home.canonicalFile, File(casa.home, "Obsidian")) }
+    private fun mover() = HerramientaMover(zonas, ejecutor, eleccion, libre = libre)
+    private fun accion(r: ResultadoHerramienta) = (r as ResultadoHerramienta.Confirmar).accion
+
+    @Test fun moverUnaFotoSeHaceSinPreguntarYDiceLoQueHizo() = runBlocking {
+        casa.archivo("Descargas/foto.jpg")
+        val a = accion(mover().ejecutar(args("nombre" to "foto.jpg", "destino" to "Imágenes")))
+        assertEquals(SinPreguntar.AL_MOMENTO, a.sinPreguntar)
+        assertEquals("Listo, moví foto.jpg a Imágenes.", a.ejecutar())
+        assertTrue(File(casa.imagenes, "foto.jpg").exists())
+    }
+
+    @Test fun moverUnaCarpetaPregunta() = runBlocking {
+        casa.dir("Descargas/Documentos viejos")
+        val a = accion(mover().ejecutar(args("nombre" to "documentos viejos", "destino" to "Música")))
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+    }
+
+    @Test fun moverDocumentosAMusicaNuncaVaSolo() = runBlocking {
+        casa.archivo("Documentos/a.txt")
+        val r = mover().ejecutar(args("nombre" to "Documentos", "destino" to "Música"))
+        assertTrue("$r", r !is ResultadoHerramienta.Confirmar || r.accion.sinPreguntar == SinPreguntar.NUNCA)
+    }
+
+    @Test fun moverALaPapeleraPregunta() = runBlocking {
+        casa.archivo("Descargas/playa.jpg")
+        val a = accion(mover().ejecutar(args("nombre" to "playa", "destino" to "la papelera")))
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+    }
+
+    @Test fun moverCreandoCarpetaPregunta() = runBlocking {
+        casa.archivo("Descargas/factura.pdf")
+        val a = accion(mover().ejecutar(args("nombre" to "factura", "destino" to "Facturas")))
+        assertEquals(SinPreguntar.NUNCA, a.sinPreguntar)
+    }
+
+    @Test fun sinZonaLibreSiemprePregunta() = runBlocking {
+        casa.archivo("Descargas/playa.jpg")
+        val h = HerramientaMover(zonas, ejecutor, eleccion)
+        assertEquals(SinPreguntar.NUNCA, accion(h.ejecutar(args("nombre" to "playa", "destino" to "Imágenes"))).sinPreguntar)
+    }
+
+    @Test fun renombrarUnArchivoSueltoVaSolo() = runBlocking {
+        casa.archivo("Imágenes/foto1.jpg")
+        val h = HerramientaRenombrar(zonas, ejecutor, eleccion, libre = libre)
+        val a = accion(h.ejecutar(args("nombre" to "foto1", "nuevo" to "playa")))
+        assertEquals(SinPreguntar.AL_MOMENTO, a.sinPreguntar)
+        assertEquals("Listo, ahora se llama playa.jpg.", a.ejecutar())
+    }
+
+    @Test fun siCambioAntesDeMoverNoDiceQueLoMovio() = runBlocking {
+        val f = casa.archivo("Descargas/playa.jpg")
+        val a = accion(mover().ejecutar(args("nombre" to "playa", "destino" to "Imágenes")))
+        f.writeText("otra cosa distinta")
+        assertEquals("No pude mover playa.jpg. playa.jpg no lo toqué porque cambió.", a.ejecutar())
+    }
+
+    @Test fun organizarSoloVaSoloSiNoCreaCarpetas() = runBlocking {
+        casa.archivo("Descargas/a.jpg")
+        val h = HerramientaOrganizar(zonas, ejecutor, libre = libre)
+        assertEquals(SinPreguntar.NUNCA, accion(h.ejecutar(args("carpeta" to "descargas"))).sinPreguntar)
+        casa.dir("Descargas/Imágenes")
+        assertEquals(SinPreguntar.AL_MOMENTO, accion(h.ejecutar(args("carpeta" to "descargas"))).sinPreguntar)
     }
 }

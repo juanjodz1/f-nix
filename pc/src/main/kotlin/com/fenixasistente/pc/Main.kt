@@ -4,7 +4,9 @@ import com.fenixasistente.app.idioma.Idioma
 import com.fenixasistente.app.idioma.IdiomaActual
 import com.fenixasistente.pc.archivos.Ejecutor
 import com.fenixasistente.pc.archivos.PapeleraGio
+import com.fenixasistente.pc.archivos.ZonaLibre
 import com.fenixasistente.pc.archivos.Zonas
+import com.fenixasistente.pc.archivos.zonaLibre
 import com.fenixasistente.pc.archivos.leerCarpetasUsuario
 import com.fenixasistente.pc.herramientas.EleccionArchivo
 import com.fenixasistente.pc.herramientas.HerramientaCrearArchivo
@@ -266,7 +268,9 @@ fun main() {
     }, alcance, idioma)
     val casa = File(System.getProperty("user.home"))
     val zonasArchivos: suspend () -> Zonas = { Zonas(casa, leerCarpetasUsuario(comandos, casa)) }
-    val ejecutorArchivos = Ejecutor(Rutas.ultimaOperacion, PapeleraGio(comandos), Rutas.papelera)
+    val ejecutorArchivos = Ejecutor(Rutas.operaciones, PapeleraGio(comandos), Rutas.papelera)
+    // Qué archivos sueltos se pueden mover sin el «sí» (Ajustes está en la carpeta de configuración del usuario).
+    val libreArchivos: () -> ZonaLibre = { zonaLibre(casa, carpetaVault(ajustes.value, casa), Rutas.ajustes.parentFile) }
     val eleccionArchivo = EleccionArchivo()
     // Navegador con Claude: un solo Chromium, que se abre con la primera tarea y se cierra al salir.
     val navegador = NavegadorPlaywright()
@@ -344,13 +348,13 @@ fun main() {
             redactar = { idea, i -> redactarCorreo(motor, idea, i, ajustes.value.nombre) }),
         // Archivos (etapa 5): antes de abrir_busqueda, porque «busca repetidos» es para revisar carpetas.
         HerramientaEscanear(zonasArchivos, ejecutorArchivos, idioma = idioma),
-        HerramientaOrganizar(zonasArchivos, ejecutorArchivos, idioma),
-        HerramientaMover(zonasArchivos, ejecutorArchivos, eleccionArchivo, idioma),
-        HerramientaRenombrar(zonasArchivos, ejecutorArchivos, eleccionArchivo, idioma),
+        HerramientaOrganizar(zonasArchivos, ejecutorArchivos, idioma, libreArchivos),
+        HerramientaMover(zonasArchivos, ejecutorArchivos, eleccionArchivo, idioma, libreArchivos),
+        HerramientaRenombrar(zonasArchivos, ejecutorArchivos, eleccionArchivo, idioma, libreArchivos),
         HerramientaPapelera(zonasArchivos, ejecutorArchivos, eleccionArchivo, idioma),
         HerramientaCrearCarpeta(zonasArchivos, ejecutorArchivos, idioma),
         HerramientaCrearArchivo(zonasArchivos, ejecutorArchivos, idioma),
-        HerramientaDeshacer(ejecutorArchivos, idioma),
+        HerramientaDeshacer(ejecutorArchivos, zonasArchivos, idioma),
         HerramientaAbrirBusqueda(comandos, idioma),
         HerramientaBuscarWeb(idioma, Buscador(cliente)::buscar),
         // Va última: con el modo pantalla activo toma cualquier frase, así que los atajos de las demás van antes.
