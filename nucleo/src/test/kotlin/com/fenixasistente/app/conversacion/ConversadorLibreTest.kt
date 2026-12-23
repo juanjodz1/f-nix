@@ -19,12 +19,19 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Oído para la ventana de cancelar: apunta las llamadas a escucharEn y devuelve [respuesta] (null = espera para siempre). */
-private class OidoVentana(private val respuesta: ResultadoOido?) : Oido {
+/** Reloj falso en milisegundos. */
+private class RelojFalso { var ms = 0L }
+
+/**
+ * Oído para la ventana de cancelar: apunta las llamadas a escucharEn y devuelve [respuesta] (null = espera para siempre).
+ * Antes de responder adelanta [reloj] en [tarda] ms (lo que duró la escucha).
+ */
+private class OidoVentana(private val respuesta: ResultadoOido?, private val reloj: RelojFalso? = null, private val tarda: Long = 10_000L) : Oido {
     val esperas = mutableListOf<Long>()
     override suspend fun escuchar(maxSilencioMs: Long): ResultadoOido = ResultadoOido.Silencio
     override suspend fun escucharEn(maxSilencioMs: Long, idioma: Idioma): ResultadoOido {
         esperas += maxSilencioMs
+        reloj?.let { it.ms += tarda }
         return respuesta ?: CompletableDeferred<ResultadoOido>().await()
     }
     override fun cancelar() {}
@@ -38,10 +45,11 @@ class ConversadorLibreTest {
         "Correo a mamá", "¿Envío el correo a mamá?", alCancelar = { c.canceladas++ }, sinPreguntar = modo, aviso = aviso,
     ) { c.hechas++; "Enviado." }
 
-    private fun crear(oido: Oido, voz: VozFalsa, alcance: TestScope, a: AccionPendiente) = Conversador(
+    private fun crear(oido: Oido, voz: VozFalsa, alcance: TestScope, a: AccionPendiente, reloj: RelojFalso = RelojFalso()) = Conversador(
         oido = oido, voz = voz,
         responder = { _, _ -> flowOf(EventoTurno.UsandoHerramienta("enviar_correo"), EventoTurno.HacerSinPreguntar(a), EventoTurno.Fin) },
         segundosConversacion = { 7 }, alcance = alcance.backgroundScope,
+        relojMs = { reloj.ms },
     )
 
     private val aviso = "Envío el correo a mamá en 10 segundos; di «cancela» para pararlo."
@@ -57,8 +65,9 @@ class ConversadorLibreTest {
     }
 
     @Test fun conAvisoYSilencioEjecuta() = runTest(UnconfinedTestDispatcher()) {
-        val c = Cuenta(); val voz = VozFalsa(); val oido = OidoVentana(ResultadoOido.Silencio)
-        val vm = crear(oido, voz, this, accion(c, SinPreguntar.CON_AVISO, aviso))
+        val c = Cuenta(); val voz = VozFalsa(); val reloj = RelojFalso()
+        val oido = OidoVentana(ResultadoOido.Silencio, reloj, tarda = 10_000L)
+        val vm = crear(oido, voz, this, accion(c, SinPreguntar.CON_AVISO, aviso), reloj)
         vm.enviarTexto("escríbele a mamá"); advanceUntilIdle()
         assertEquals(listOf(aviso, "Enviado."), voz.dicho)
         assertEquals(listOf(10_000L), oido.esperas)
@@ -75,6 +84,31 @@ class ConversadorLibreTest {
         assertEquals(1, c.canceladas)
         assertEquals("Cancelado.", voz.dicho.last())
         assertNull(vm.estado.value.confirmacion)
+    }
+
+    @Test fun conAvisoYSilencioTempranoCancela() = runTest(UnconfinedTestDispatcher()) {
+        // El oído del PC filtra «gracias», «música» o vacío como Silencio al segundo: algo se oyó, así que se cancela.
+        val c = Cuenta(); val voz = VozFalsa(); val reloj = RelojFalso()
+        val vm = crear(OidoVentana(ResultadoOido.Silencio, reloj, tarda = 0L), voz, this, accion(c, SinPreguntar.CON_AVISO, aviso), reloj)
+        vm.enviarTexto("escríbele a mamá"); advanceUntilIdle()
+        assertEquals(0, c.hechas)
+        assertEquals(1, c.canceladas)
+        assertEquals("Cancelado.", voz.dicho.last())
+        assertNull(vm.estado.value.confirmacion)
+    }
+
+    @Test fun conAvisoYSilencioAntesDelMargenCancela() = runTest(UnconfinedTestDispatcher()) {
+        val c = Cuenta(); val reloj = RelojFalso()
+        val vm = crear(OidoVentana(ResultadoOido.Silencio, reloj, tarda = 9_000L), VozFalsa(), this, accion(c, SinPreguntar.CON_AVISO, aviso), reloj)
+        vm.enviarTexto("escríbele a mamá"); advanceUntilIdle()
+        assertEquals(0, c.hechas)
+    }
+
+    @Test fun conAvisoYSilencioDentroDelMargenEjecuta() = runTest(UnconfinedTestDispatcher()) {
+        val c = Cuenta(); val reloj = RelojFalso()
+        val vm = crear(OidoVentana(ResultadoOido.Silencio, reloj, tarda = 9_500L), VozFalsa(), this, accion(c, SinPreguntar.CON_AVISO, aviso), reloj)
+        vm.enviarTexto("escríbele a mamá"); advanceUntilIdle()
+        assertEquals(1, c.hechas)
     }
 
     @Test fun conAvisoYUnSiTambienCancela() = runTest(UnconfinedTestDispatcher()) {

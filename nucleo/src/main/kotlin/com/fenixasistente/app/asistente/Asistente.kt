@@ -163,7 +163,9 @@ class Asistente(
                 decir(r.mensaje, respuesta)
             }
             is ResultadoHerramienta.Confirmar -> if (puedeSinPreguntar(r.accion, directa)) {
-                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "Hecho sin preguntar: ${r.accion.resumen}"))
+                // Con aviso aún se puede cancelar: no se da por hecha.
+                val estado = if (r.accion.sinPreguntar == SinPreguntar.CON_AVISO) "Se hará sin preguntar" else "Hecho sin preguntar"
+                turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "$estado: ${r.accion.resumen}"))
                 emit(EventoTurno.HacerSinPreguntar(r.accion))
             } else {
                 turnosHerramienta += listOf(llamada, Turno(Rol.HERRAMIENTA, "Pendiente de confirmación: ${r.accion.resumen}"))

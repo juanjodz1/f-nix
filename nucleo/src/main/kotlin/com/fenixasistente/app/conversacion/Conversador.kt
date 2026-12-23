@@ -46,6 +46,11 @@ private const val ESPERA_PRIMERA_ESCUCHA_MS = 8_000L
 private const val ESPERA_CONFIRMACION_MS = 10_000L
 /** Tiempo para cancelar una acción con aviso: cualquier palabra oída la para. */
 private const val ESPERA_CANCELAR_MS = 10_000L
+/**
+ * Un silencio que llega antes de `ESPERA_CANCELAR_MS - MARGEN_SILENCIO_MS` no es silencio de verdad: el oído del PC
+ * devuelve Silencio al filtrar «gracias», «música» o una transcripción vacía. Algo se oyó, así que se cancela.
+ */
+private const val MARGEN_SILENCIO_MS = 500L
 
 /** Cuántas veces se activó «Fénix, despierta» hoy y cuántas terminaron sin pregunta (para medir falsas activaciones). */
 data class Contadores(val dia: LocalDate, val activaciones: Int = 0, val canceladas: Int = 0)
@@ -75,6 +80,8 @@ class Conversador(
     private val modeloListo: () -> Boolean = { true },
     /** En qué idioma habla Fénix; por defecto solo español (Android). Aquí se actualiza con lo que dice el usuario. */
     private val idioma: IdiomaActual = IdiomaActual(),
+    /** Reloj monótono en milisegundos (para medir la ventana de cancelar); en las pruebas, uno falso. */
+    private val relojMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val _estado = MutableStateFlow(EstadoChat())
     val estado: StateFlow<EstadoChat> = _estado.asStateFlow()
@@ -245,7 +252,8 @@ class Conversador(
 
     /**
      * La acción se hace sin el «sí». Al momento: se hace ya. Con aviso: queda en la tarjeta (con Cancelar), se dice el
-     * aviso y se escucha 10 s; cualquier palabra, un fallo del oído o el botón la cancelan; solo el silencio la hace.
+     * aviso y se escucha 10 s; cualquier palabra, un silencio que llega antes de tiempo (algo filtrado), un fallo del
+     * oído o el botón la cancelan; solo el silencio de los 10 s completos la hace.
      * Si llega sin modo libre o sin frase de aviso, se pregunta como siempre.
      */
     private suspend fun hacerSinPreguntar(a: AccionPendiente) {
@@ -258,12 +266,14 @@ class Conversador(
                 _estado.update {
                     it.copy(escuchando = true, estado = idioma.t("di «cancela» para pararlo", "di «annulla» per fermarlo", "dis « annule » pour l'arrêter", "say \"cancel\" to stop it"))
                 }
+                val inicio = relojMs()
                 val r = oido.escucharEn(ESPERA_CANCELAR_MS, idioma.valor)
+                val silencioCompleto = r is ResultadoOido.Silencio && relojMs() - inicio >= ESPERA_CANCELAR_MS - MARGEN_SILENCIO_MS
                 _estado.update { it.copy(escuchando = false) }
                 if (r is ResultadoOido.Texto) agregar(true, r.texto)
                 // Si el botón ya la tomó (Cancelar o Confirmar), ese camino se encarga: se hace una sola vez.
                 val tomada = tomarConfirmacion() ?: return
-                if (r is ResultadoOido.Silencio) ejecutar(tomada)
+                if (silencioCompleto) ejecutar(tomada)
                 else { tomada.alCancelar(); decirYMostrar(cancelado()) }
             }
             else -> pedirConfirmacion(a)

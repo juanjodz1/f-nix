@@ -67,6 +67,23 @@ class AsistenteLibreTest {
         assertTrue(asistente(a).turno("envía", directa = true).toList().libre())
     }
 
+    @Test fun elHistorialDiceSiSeHizoOSeHara() = runTest {
+        val motor = MotorFalso("Bien.", "Bien.")
+        val alMomento = asistente(motor = motor)
+        alMomento.turno("envía", directa = true).toList()
+        alMomento.turno("hola").toList()
+        assertTrue(motor.prompts.last().contains("Hecho sin preguntar: Mover foto.jpg a Imágenes"))
+
+        val conAviso = AccionPendiente("Correo a mamá", "¿Lo envío?", sinPreguntar = SinPreguntar.CON_AVISO, aviso = "Lo envío en 10 segundos.") { "Enviado." }
+        val motor2 = MotorFalso("Bien.")
+        val a = asistente(conAviso, motor = motor2)
+        a.turno("envía", directa = true).toList()
+        a.turno("hola").toList()
+        val p = motor2.prompts.last()
+        assertTrue(p, p.contains("Se hará sin preguntar: Correo a mamá"))
+        assertFalse(p.contains("Hecho sin preguntar"))
+    }
+
     @Test fun ajenoEnElHistorialPregunta() = runTest {
         val a = asistente()
         a.turno("lee", directa = true).toList()
