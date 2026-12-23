@@ -54,6 +54,11 @@ import com.fenixasistente.app.bolita.Orbe
 import com.fenixasistente.app.bolita.PaletaBolita
 import com.fenixasistente.app.bolita.paletaVisible
 import kotlin.math.roundToInt
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.fenixasistente.app.panel.cuentaValida
 
 data class AccionesAjustes(
     val volver: () -> Unit,
@@ -80,6 +85,10 @@ data class AccionesAjustes(
     /** Abre «Apoya el proyecto» (al tocar un color con candado). */
     val abrirApoyo: () -> Unit = {},
     val abrirAcercaDe: () -> Unit = {},
+    /** «Mi panel»: guarda el correo y la contraseña de aplicación (cifrados) y enciende la función. */
+    val guardarPanel: (String, String) -> Unit = { _, _ -> },
+    /** «Mi panel»: borra la cuenta y la copia, y apaga la función. */
+    val quitarPanel: () -> Unit = {},
 )
 
 @Composable
@@ -101,6 +110,8 @@ fun PantallaAjustes(
     apoyoDisponible: Boolean = false,
     /** APK de GitHub: el botón abre la página de donaciones en el navegador. */
     apoyoExterno: Boolean = false,
+    /** «Mi panel» encendido (hay cuenta guardada). */
+    panelActivo: Boolean = false,
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -167,6 +178,8 @@ fun PantallaAjustes(
             value = segundos.toFloat(), onValueChange = { a.guardarConversacion(it.roundToInt()) },
             valueRange = 0f..15f, steps = 14,
         )
+        SeccionMiPanel(panelActivo, a.guardarPanel, a.quitarPanel)
+
         OutlinedButton(onClick = a.abrirAcercaDe, modifier = Modifier.fillMaxWidth()) { Text("Acerca de Fénix") }
         Spacer(Modifier.height(24.dp))
     }
@@ -277,6 +290,65 @@ private fun SeccionDespertar(o: EstadoDespertar, a: AccionesAjustes) {
         // 5. Contadores
         o.contadores?.let {
             Text("Hoy: ${it.activaciones} activaciones, ${it.canceladas} sin pregunta", fontSize = 14.sp, color = c.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * «Mi panel»: apagado por defecto. Se enciende con el correo y una contraseña de aplicación de Google, que se guarda
+ * cifrada y nunca se vuelve a mostrar. La contraseña escrita no se guarda en el estado de la pantalla (no `rememberSaveable`).
+ */
+@Composable
+fun SeccionMiPanel(activo: Boolean, guardar: (String, String) -> Unit, quitar: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var abierto by remember { mutableStateOf(false) }
+    Titulo("Mi panel")
+    Column(
+        Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ver mi panel del día", color = c.onSurface, modifier = Modifier.weight(1f))
+            Switch(
+                checked = activo || abierto,
+                onCheckedChange = { encender ->
+                    abierto = encender
+                    if (!encender && activo) quitar()
+                },
+                modifier = Modifier.testTag("interruptor-panel"),
+            )
+        }
+        Text(
+            "Muestra lo de hoy: resumen, decisiones, avisos, publicaciones, proyectos e ideas. Lo saca del borrador " +
+                "FENIX-PANEL de tu Gmail, solo para leerlo: no lo marca, no lo cambia y no lo envía.",
+            fontSize = 14.sp, color = c.onSurfaceVariant,
+        )
+        if (activo) {
+            Text("✓ Activado. Ábrelo con el botón «Mi panel» de la pantalla principal o di «abre mi panel».", color = c.onSurface, fontSize = 14.sp)
+            OutlinedButton(onClick = { abierto = false; quitar() }) { Text("Quitar") }
+        } else if (abierto) {
+            var correo by remember { mutableStateOf("") }
+            var clave by remember { mutableStateOf("") }
+            Text(
+                "Necesitas una contraseña de aplicación de Google (no es la de siempre). Créala en myaccount.google.com → " +
+                    "Seguridad → Contraseñas de aplicaciones. Hace falta tener activada la verificación en dos pasos.",
+                fontSize = 13.sp, color = c.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                correo, { correo = it }, label = { Text("Tu correo de Gmail") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().testTag("correo-panel"),
+            )
+            OutlinedTextField(
+                clave, { clave = it }, label = { Text("Contraseña de aplicación") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().testTag("clave-panel"),
+            )
+            Text("Se guarda cifrada, solo en este teléfono.", fontSize = 13.sp, color = c.onSurfaceVariant)
+            Button(onClick = { guardar(correo.trim(), clave); clave = ""; abierto = false }, enabled = cuentaValida(correo, clave)) {
+                Text("Guardar y activar")
+            }
         }
     }
 }

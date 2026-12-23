@@ -132,6 +132,43 @@ class FenixApp : Application() {
     /** Pedido de abrir la pantalla «Mi panel» (por voz o desde el atajo); MainActivity lo atiende y lo vuelve a false. */
     val pedirPanel = MutableStateFlow(false)
 
+    /** true mientras se trae el panel de Gmail (para no repetir el pedido). */
+    val actualizandoPanel = MutableStateFlow(false)
+
+    /** Trae el panel de Gmail (botón «Actualizar»). Sin cuenta no se conecta. */
+    fun actualizarPanel() {
+        if (actualizandoPanel.value) return
+        actualizandoPanel.value = true
+        alcance.launch {
+            try { repoPanel.actualizar() } finally { actualizandoPanel.value = false }
+        }
+    }
+
+    /** Al abrir la pantalla: primero la copia guardada (al instante) y luego Gmail. */
+    fun mostrarPanel() {
+        alcance.launch(Dispatchers.IO) {
+            repoPanel.guardada()
+            actualizarPanel()
+        }
+    }
+
+    /** Ajustes → «Guardar y activar». La contraseña solo pasa por aquí hacia [CuentaPanel], cifrada. */
+    fun activarPanel(correo: String, clave: String) {
+        alcance.launch(Dispatchers.IO) {
+            cuentaPanel.guardar(correo, clave)
+            panelActivo.value = cuentaPanel.activa
+        }
+    }
+
+    /** Ajustes → «Quitar»: borra la cuenta y la copia guardada. */
+    fun quitarPanel() {
+        alcance.launch(Dispatchers.IO) {
+            cuentaPanel.borrar()
+            repoPanel.olvidar()
+            panelActivo.value = false
+        }
+    }
+
     /** «Abre mi panel» por voz: muestra la pantalla. false si el teléfono está bloqueado (queda pedida para luego). */
     fun abrirPanel(): Boolean {
         pedirPanel.value = true

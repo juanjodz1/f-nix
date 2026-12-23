@@ -106,5 +106,9 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.greenmail)
+    // Pruebas de pantalla con Robolectric (y la captura de «Mi panel»). Sin alias en el catálogo: gradle/ no se toca.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation(libs.slf4j.nop) // GreenMail registra con slf4j; en las pruebas, sin ruido
 }

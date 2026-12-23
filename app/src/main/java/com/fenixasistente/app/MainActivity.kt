@@ -10,7 +10,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import android.widget.Toast
+import com.fenixasistente.app.ui.PantallaPanel
+import com.fenixasistente.app.ui.abrirEnlaceExterno
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -127,6 +131,16 @@ class MainActivity : ComponentActivity() {
                 var enAjustes by rememberSaveable { mutableStateOf(false) }
                 var enApoyo by rememberSaveable { mutableStateOf(false) }
                 var enAcercaDe by rememberSaveable { mutableStateOf(false) }
+                var enPanel by rememberSaveable { mutableStateOf(false) }
+                // «Abre mi panel» por voz (o el intent del mismo nombre): se atiende aquí y se vuelve a false.
+                val pedidoPanel by app.pedirPanel.collectAsStateWithLifecycle()
+                LaunchedEffect(pedidoPanel) {
+                    if (pedidoPanel) {
+                        enAjustes = false; enApoyo = false; enAcercaDe = false
+                        enPanel = true
+                        app.pedirPanel.value = false
+                    }
+                }
                 val bienvenidaCompleta by remember { app.ajustes.bienvenidaCompleta.map<Boolean, Boolean?> { it } }
                     .collectAsStateWithLifecycle(initialValue = null)
                 if (bienvenidaCompleta == null) {
@@ -150,6 +164,21 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                         ),
+                    )
+                } else if (enPanel) {
+                    BackHandler { enPanel = false }
+                    LaunchedEffect(Unit) { app.mostrarPanel() }
+                    PantallaPanel(
+                        estado = app.repoPanel.estado.collectAsStateWithLifecycle().value,
+                        actualizando = app.actualizandoPanel.collectAsStateWithLifecycle().value,
+                        alActualizar = app::actualizarPanel,
+                        alAbrirCompleto = { url ->
+                            if (!abrirEnlaceExterno(this, url)) {
+                                Toast.makeText(this, "No encontré un navegador para abrir el panel.", Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        alAjustes = { enPanel = false; enAjustes = true },
+                        volver = { enPanel = false },
                     )
                 } else if (enAcercaDe) {
                     PantallaAcercaDe(volver = { enAcercaDe = false })
@@ -205,12 +234,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             abrirAcercaDe = { enAcercaDe = true },
+                            guardarPanel = app::activarPanel,
+                            quitarPanel = app::quitarPanel,
                         ),
                         oye = ajustesVm.oye.collectAsStateWithLifecycle().value,
                         paleta = app.ajustes.paleta.collectAsStateWithLifecycle(PaletaBolita.FUEGO).value,
                         apoyador = app.apoyador.collectAsStateWithLifecycle().value,
                         apoyoDisponible = app.formaApoyo.collectAsStateWithLifecycle().value != FormaApoyo.Ninguna,
                         apoyoExterno = app.formaApoyo.collectAsStateWithLifecycle().value is FormaApoyo.Enlace,
+                        panelActivo = app.panelActivo.collectAsStateWithLifecycle().value,
                     )
                 } else {
                     val estado by vm.estado.collectAsStateWithLifecycle()
@@ -221,6 +253,7 @@ class MainActivity : ComponentActivity() {
                         alAjustes = { enAjustes = true },
                         alConfirmar = vm::confirmar,
                         alCancelar = vm::cancelar,
+                        alPanel = if (app.panelActivo.collectAsStateWithLifecycle().value) ({ enPanel = true }) else null,
                     )
                 }
             }

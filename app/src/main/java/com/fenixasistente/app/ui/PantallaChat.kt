@@ -57,6 +57,8 @@ fun PantallaChat(
     alAjustes: () -> Unit,
     alConfirmar: () -> Unit = {},
     alCancelar: () -> Unit = {},
+    /** Abre «Mi panel»; null si la función está apagada (entonces no se muestra el botón). */
+    alPanel: (() -> Unit)? = null,
 ) {
     val colores = MaterialTheme.colorScheme
     Column(
@@ -69,6 +71,7 @@ fun PantallaChat(
         ) {
             Text("Fénix", fontSize = 20.sp, color = colores.onBackground, modifier = Modifier.weight(1f))
             Text(estado.estado, fontSize = 14.sp, color = colores.onSurfaceVariant)
+            if (alPanel != null) TextButton(onClick = alPanel) { Text("Mi panel", fontSize = 14.sp) }
             TextButton(onClick = alAjustes, modifier = Modifier.semantics { contentDescription = "Ajustes" }) {
                 Text("⚙", fontSize = 20.sp)
             }
