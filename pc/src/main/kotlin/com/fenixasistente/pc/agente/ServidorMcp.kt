@@ -8,6 +8,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -28,11 +30,15 @@ import java.net.InetSocketAddress
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 private const val VERSION_PREFERIDA = "2025-06-18"
 private val VERSIONES = setOf(VERSION_PREFERIDA, "2025-03-26", "2024-11-05")
+
+/** Lo más grande que se acepta en una petición; las de Claude son de unos pocos KB. */
+private const val MAX_CUERPO = 4 * 1024 * 1024
 
 /**
  * Servidor MCP («streamable HTTP», sin sesiones) para un agente de Claude Code. Solo escucha en
@@ -41,6 +47,8 @@ private val VERSIONES = setOf(VERSION_PREFERIDA, "2025-03-26", "2024-11-05")
  *
  * Una llamada puede tardar minutos (esperando el permiso): las cabeceras salen enseguida y cada
  * [latidoMs] va un espacio, que en JSON no cuenta, para que el cliente no dé la conexión por muerta.
+ * Si el cliente cuelga o manda `notifications/cancelled`, la herramienta se cancela.
+ * Tras [cerrar] no se puede volver a arrancar.
  */
 class ServidorMcp(
     private val herramientas: List<HerramientaMcp>,
@@ -54,17 +62,21 @@ class ServidorMcp(
     private val trabajo = SupervisorJob(alcance.coroutineContext[Job])
     private val llamadas = CoroutineScope(alcance.coroutineContext + trabajo)
 
-    private var servidor: HttpServer? = null
-    private var hilos: ExecutorService? = null
+    @Volatile private var servidor: HttpServer? = null
+    @Volatile private var hilos: ExecutorService? = null
+
+    /** Llamadas a herramientas en marcha, por el id de la petición, para poder cancelarlas. */
+    private val enCurso = ConcurrentHashMap<JsonElement, Job>()
 
     /** Dónde escucha (null si no está en marcha). */
     val direccion: InetSocketAddress? get() = servidor?.address
 
     /** Empieza a escuchar en un puerto libre y lo devuelve. */
     fun arrancar(): Int {
+        check(!trabajo.isCancelled) { "El servidor ya se cerró" }
         check(servidor == null) { "El servidor ya está en marcha" }
         val ejecutor = Executors.newCachedThreadPool { r -> Thread(r, "fenix-mcp").apply { isDaemon = true } }
-        val http = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        val http = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
         http.executor = ejecutor
         http.createContext("/") { atender(it) }
         http.start()
@@ -118,7 +130,9 @@ class ServidorMcp(
     private fun vacio(x: HttpExchange, codigo: Int) = x.sendResponseHeaders(codigo, -1)
 
     private fun post(x: HttpExchange) {
-        val texto = x.requestBody.readBytes().decodeToString()
+        val bytes = x.requestBody.readNBytes(MAX_CUERPO + 1)
+        if (bytes.size > MAX_CUERPO) return vacio(x, 413)
+        val texto = bytes.decodeToString()
         val cuerpo = try {
             Json.parseToJsonElement(texto)
         } catch (_: IllegalArgumentException) {
@@ -126,6 +140,8 @@ class ServidorMcp(
         }
         val mensajes = if (cuerpo is JsonArray) cuerpo.toList() else listOf(cuerpo)
         if (mensajes.isEmpty()) return json(x, fallo(JsonNull, -32600, "Petición no válida"))
+
+        for (m in mensajes) cancelarSiLoPide(m)
 
         // Sin método pero con resultado: una respuesta del cliente; como los avisos, no se contesta.
         val pendientes = mensajes.filterNot { m ->
@@ -145,18 +161,29 @@ class ServidorMcp(
         val salida = x.responseBody
         salida.flush()
         val respuesta = llamadas.async { unir(pendientes.map { responder(it) }) }
-        val resultado = runBlocking {
-            var r: JsonElement? = null
-            while (r == null) {
-                r = esperar(respuesta)
-                if (r == null) {
-                    salida.write(' '.code)
-                    salida.flush()
+        // Si el latido no se puede escribir (el cliente colgó) o algo falla, la herramienta no sigue sola.
+        try {
+            val resultado = runBlocking {
+                var r: JsonElement? = null
+                while (r == null) {
+                    r = esperar(respuesta)
+                    if (r == null) {
+                        salida.write(' '.code)
+                        salida.flush()
+                    }
                 }
+                r
             }
-            r
+            salida.write(resultado.toString().toByteArray())
+        } finally {
+            respuesta.cancel() // No hace nada si ya acabó.
         }
-        salida.write(resultado.toString().toByteArray())
+    }
+
+    private fun cancelarSiLoPide(mensaje: JsonElement) {
+        if (mensaje !is JsonObject || "id" in mensaje || mensaje.cadena("method") != "notifications/cancelled") return
+        val id = (mensaje["params"] as? JsonObject)?.get("requestId") ?: return
+        enCurso[id]?.cancel()
     }
 
     /** La respuesta, o null si aún no está tras [latidoMs]. Si se cancela (al cerrar), corta la conexión. */
@@ -187,9 +214,23 @@ class ServidorMcp(
                 val herramienta = herramientas.firstOrNull { it.nombre == nombre }
                     ?: return fallo(id, -32602, "Herramienta desconocida: $nombre")
                 val argumentos = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
-                exito(id, llamar(herramienta, argumentos))
+                cancelable(id) { llamar(herramienta, argumentos) }
             }
             else -> fallo(id, -32601, "Método desconocido: $metodo")
+        }
+    }
+
+    /** Corre la llamada en un trabajo propio, que `notifications/cancelled` puede cortar por su [id]. */
+    private suspend fun cancelable(id: JsonElement, llamada: suspend () -> JsonObject): JsonObject = coroutineScope {
+        val tarea = async { llamada() }
+        enCurso[id] = tarea
+        try {
+            exito(id, tarea.await())
+        } catch (e: CancellationException) {
+            ensureActive() // Si lo cancelado es todo (cerrar o cliente colgado), no hay a quién contestar.
+            fallo(id, -32800, "Llamada cancelada")
+        } finally {
+            enCurso.remove(id, tarea)
         }
     }
 

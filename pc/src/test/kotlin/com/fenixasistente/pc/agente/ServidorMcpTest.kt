@@ -1,5 +1,6 @@
 package com.fenixasistente.pc.agente
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.net.InetAddress
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -42,6 +43,7 @@ class ServidorMcpTest {
     private val png = byteArrayOf(1, 2, 3, 4, 5)
     private val permiso = CompletableDeferred<String>()
     private val entrada = CompletableDeferred<Unit>()
+    private val cancelada = CompletableDeferred<Unit>()
     private val vacio = buildJsonObject { put("type", "object") }
 
     private fun herramienta(nombre: String, hacer: suspend (JsonObject) -> RespuestaMcp) =
@@ -58,7 +60,12 @@ class ServidorMcpTest {
             },
             herramienta("eterna") {
                 entrada.complete(Unit)
-                awaitCancellation()
+                try {
+                    awaitCancellation()
+                } catch (e: CancellationException) {
+                    cancelada.complete(Unit)
+                    throw e
+                }
             },
         ),
         alcance,
@@ -132,8 +139,7 @@ class ServidorMcpTest {
 
     @Test
     fun escuchaSoloEnLocal() {
-        assertTrue(servidor.direccion!!.address.isLoopbackAddress)
-        assertEquals(InetAddress.getLoopbackAddress(), servidor.direccion!!.address)
+        assertEquals("127.0.0.1", servidor.direccion!!.address.hostAddress)
         assertEquals(puerto, servidor.direccion!!.port)
     }
 
@@ -270,6 +276,58 @@ class ServidorMcpTest {
             val cuerpo = flujo.readBytes().decodeToString()
             assertTrue("sí" in Json.parseToJsonElement(cuerpo).jsonObject["result"].toString())
         }
+    }
+
+    private fun esperar(senal: CompletableDeferred<Unit>) =
+        kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5_000) { senal.await() } }
+
+    @Test
+    fun siElClienteCuelgaSeCancelaLaHerramienta() {
+        val cuerpo = rpc("tools/call", """{"name":"eterna"}""")
+        Socket("127.0.0.1", puerto).use { s ->
+            s.getOutputStream().write(
+                ("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${servidor.clave}\r\n" +
+                    "Content-Type: application/json\r\nContent-Length: ${cuerpo.length}\r\n\r\n$cuerpo").toByteArray(),
+            )
+            esperar(entrada)
+        }
+        esperar(cancelada)
+    }
+
+    @Test
+    fun avisoDeCancelacionCancelaEsaLlamada() {
+        val colgada = cliente.sendAsync(
+            peticion(rpc("tools/call", """{"name":"eterna"}""", id = 42)), HttpResponse.BodyHandlers.ofString(),
+        )
+        esperar(entrada)
+        fun aviso(id: String) =
+            """{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":$id}}"""
+        // Otro id (incluso el mismo número como texto) no la toca.
+        assertEquals(202, enviar(peticion(aviso("43"))).statusCode())
+        assertEquals(202, enviar(peticion(aviso("\"42\""))).statusCode())
+        Thread.sleep(200)
+        assertFalse(cancelada.isCompleted)
+        assertEquals(202, enviar(peticion(aviso("42"))).statusCode())
+        esperar(cancelada)
+        val r = Json.parseToJsonElement(colgada.get(5, TimeUnit.SECONDS).body()).jsonObject
+        assertEquals(42, r["id"]!!.jsonPrimitive.int)
+        assertEquals(-32800, codigoError(r))
+    }
+
+    @Test
+    fun cuerpoDemasiadoGrandeDa413() {
+        val tope = 4 * 1024 * 1024
+        assertEquals(200, enviar(peticion(rpc("ping").padEnd(tope))).statusCode())
+        assertEquals(413, enviar(peticion(rpc("ping").padEnd(tope + 1))).statusCode())
+        assertEquals(401, enviar(peticion(rpc("ping"), autorizacion = null)).statusCode())
+    }
+
+    @Test
+    fun trasCerrarNoSePuedeVolverAArrancar() {
+        servidor.cerrar()
+        servidor.cerrar()
+        assertTrue(runCatching { servidor.arrancar() }.exceptionOrNull() is IllegalStateException)
+        assertNull(servidor.direccion)
     }
 
     @Test
