@@ -115,6 +115,13 @@ private val PARAR = mapOf(
 /** El nombre de Fénix, tal como lo suele oír Whisper («Fénix», «Phoenix», «Félix», «Feliz»…), con su coma o dos puntos. */
 private val LLAMADA = Regex("^\\s*(?:f[eé]nix|phoenix|f[eé]lix|feliz)(?=[\\s,:;.!]|$)[\\s,:;.!]*", RegexOption.IGNORE_CASE)
 
+/** El disparador tal como se dijo (con tildes y puntuación), y el «y» que lo enlaza con el pedido. */
+private val DISPARADOR_DICHO = Regex(
+    "^\\s*(?:mej[oó]rate|mejora[\\s-]+te|migliorati|am[eé]liore[\\s-]+toi|ajoute[\\s-]+toi|(?:upgrade|improve)\\s+yourself)(?!\\p{L})" +
+        "(?:\\s+(?:a ti mismo|a te stesso|m[eê]me))?[\\s,:;.!-]*(?:(?:y|e|et|and)\\s+)?",
+    RegexOption.IGNORE_CASE,
+)
+
 private fun accion(a: String, pedido: String? = null) =
     JsonObject(buildMap {
         put("accion", JsonPrimitive(a))
@@ -163,7 +170,8 @@ class HerramientaMejora(
         coincidir(texto, idiomas, ATAJO_MEJORA)?.let { (args, i) -> Atajo(args, i) }
 
     override suspend fun ejecutar(args: JsonObject): ResultadoHerramienta = when (args.texto("accion")?.trim()?.lowercase()) {
-        "mejorar" -> args.texto("pedido")?.takeUnless(::sinContenido)?.let(::confirmarMejora)
+        "mejorar" -> if (mejorador.trabajando) ResultadoHerramienta.Ok(mejorador.yaTrabajando())
+            else args.texto("pedido")?.takeUnless(::sinContenido)?.let(::confirmarMejora)
             ?: ResultadoHerramienta.Ok(idioma.t("¿Qué quieres que mejore?", "Cosa vuoi che migliori?",
                 "Qu'est-ce que tu veux que j'améliore ?", "What do you want me to improve?"))
         "deshacer" -> confirmarDeshacer()
@@ -176,7 +184,8 @@ class HerramientaMejora(
 
     // Programar o quitar una mejora cambia a Fénix: siempre con el «sí» (ver [AccionPendiente.sinPreguntar]).
     private fun confirmarMejora(pedido: String): ResultadoHerramienta {
-        val dicho = pedido.trim().trimEnd('.', '!', '…', ' ')
+        // Al repetirlo sobra «mejórate: »; a Claude le llegan las palabras enteras.
+        val dicho = pedido.replaceFirst(LLAMADA, "").replaceFirst(DISPARADOR_DICHO, "").trim().trimEnd('.', '!', '…', ' ')
         return ResultadoHerramienta.Confirmar(AccionPendiente(
             resumen = idioma.t("Mejora", "Miglioramento", "Amélioration", "Upgrade") + ": $dicho",
             lectura = idioma.t("Entendí que quieres que me mejore así: $dicho. ¿La hago?",

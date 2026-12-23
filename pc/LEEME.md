@@ -407,7 +407,7 @@ Qué probar:
   «Instalé la mejora: …».
 - «Para la mejora» → la corta y no instala nada (sin preguntar). «Deshaz la última mejora» → pregunta «¿Deshago la
   última mejora?» y, con «sí», quita la última y se reinicia.
-- Pide otra mejora mientras una está en curso → «Ya estoy trabajando en otra mejora.»
+- Pide otra mejora mientras una está en curso → contesta enseguida «Ya estoy trabajando en otra mejora.», sin preguntar.
 
 Qué no se instala nunca (te dice por qué):
 - una mejora con pruebas que fallan;

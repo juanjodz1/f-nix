@@ -226,20 +226,53 @@ class HerramientaMejoraTest {
     @Test fun losAtajosTambienPreguntan() = runBlocking {
         val idioma = IdiomaActual()
         val (h, m) = herramienta(idioma = idioma)
-        for ((i, frase) in listOf(
-            Idioma.ES to "Fénix, mejórate: pon un reloj", Idioma.IT to "Migliorati: aggiungi un orologio",
-            Idioma.FR to "Améliore-toi : ajoute une horloge", Idioma.EN to "Upgrade yourself: add a clock",
+        for ((i, frase, limpio) in listOf(
+            Triple(Idioma.ES, "Fénix, mejórate: pon un reloj", "pon un reloj"),
+            Triple(Idioma.IT, "Migliorati: aggiungi un orologio", "aggiungi un orologio"),
+            Triple(Idioma.FR, "Améliore-toi : ajoute une horloge", "ajoute une horloge"),
+            Triple(Idioma.EN, "Upgrade yourself: add a clock", "add a clock"),
         )) {
             idioma.valor = i
             val r = h.ejecutar(h.atajoEn(frase, setOf(i))!!.args)
             assertTrue("$i $r", r is ResultadoHerramienta.Confirmar)
-            val lectura = (r as ResultadoHerramienta.Confirmar).accion.lectura
-            assertTrue(lectura, frase.substringAfter("Fénix, ") in lectura)
+            val a = (r as ResultadoHerramienta.Confirmar).accion
+            assertTrue(a.resumen, a.resumen.endsWith(": $limpio"))
+            assertTrue(a.lectura, ": $limpio. " in a.lectura)
             assertTrue(!m.trabajando)
         }
         idioma.valor = Idioma.ES
         assertEquals(ResultadoHerramienta.Ok("No estoy trabajando en ninguna mejora."),
             h.ejecutar(h.atajoEn("para la mejora", setOf(Idioma.ES))!!.args))
+    }
+
+    @Test fun laLecturaVaSinElDisparador() = runBlocking {
+        val (h, _) = herramienta()
+        for ((pedido, limpio) in listOf(
+            "mejora te y ponte un reloj" to "ponte un reloj",
+            "Mejórate a ti mismo, añade un reloj." to "añade un reloj",
+            "Fénix, mejórate con un botón de silencio" to "con un botón de silencio",
+            "upgrade yourself and add a clock" to "add a clock",
+            "Añade a tu interfaz un reloj" to "Añade a tu interfaz un reloj",
+        )) assertEquals("Mejora: $limpio", h.pregunta("accion" to "mejorar", "pedido" to pedido).resumen)
+    }
+
+    @Test fun conUnaMejoraEnCursoNoPregunta() = runBlocking {
+        val idioma = IdiomaActual()
+        val (h, m) = herramienta(idioma = idioma)
+        val pendiente = h.pregunta("accion" to "mejorar", "pedido" to "pon un reloj")
+        m.empezar("otra cosa")
+        for ((i, frase) in listOf(
+            Idioma.ES to "Ya estoy trabajando en otra mejora.", Idioma.IT to "Sto già lavorando a un altro miglioramento.",
+            Idioma.FR to "Je travaille déjà sur une autre amélioration.", Idioma.EN to "I'm already working on another upgrade.",
+        )) {
+            idioma.valor = i
+            assertEquals(ResultadoHerramienta.Ok(frase), h.ejecutar(args("accion" to "mejorar", "pedido" to "pon un reloj")))
+        }
+        // Un «sí» a una pregunta de antes tampoco empieza otra.
+        idioma.valor = Idioma.ES
+        assertEquals("Ya estoy trabajando en otra mejora.", pendiente.ejecutar())
+        m.parar()
+        Unit
     }
 
     @Test fun deshacerPreguntaAntes() = runBlocking {

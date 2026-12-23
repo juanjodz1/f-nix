@@ -66,13 +66,15 @@ class Mejorador(
 
     /** Arranca en segundo plano y devuelve enseguida la frase a decir. */
     fun empezar(pedido: String): String = synchronized(candado) {
-        if (trabajando) return t("Ya estoy trabajando en otra mejora.", "Sto già lavorando a un altro miglioramento.",
-            "Je travaille déjà sur une autre amélioration.", "I'm already working on another upgrade.")
+        if (trabajando) return yaTrabajando()
         instalando = false
         trabajo = alcance.launch { mejorar(pedido) }
         t("Empiezo; te aviso cuando termine.", "Comincio; ti avviso quando ho finito.",
             "Je commence ; je te préviens quand j'ai fini.", "Starting; I'll let you know when I'm done.")
     }
+
+    fun yaTrabajando(): String = t("Ya estoy trabajando en otra mejora.", "Sto già lavorando a un altro miglioramento.",
+        "Je travaille déjà sur une autre amélioration.", "I'm already working on another upgrade.")
 
     /** Corta la mejora en curso (el Lanzador mata a Claude o a las pruebas; la limpieza sigue sola). */
     fun parar(): String = synchronized(candado) {
