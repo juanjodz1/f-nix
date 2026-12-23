@@ -32,7 +32,7 @@ class TeclasTest {
 
     @Test
     fun enterSeReconoceSoloOConModificadores() {
-        for (t in listOf("Return", "enter", "KP_Enter", "shift+Return", "ctrl+Enter", "Backspace Return", "ctrl+m", "ctrl+j", "control+M", "NumpadEnter")) {
+        for (t in listOf("Return", "enter", "KP_Enter", "shift+Return", "ctrl+Enter", "Backspace Return", "ctrl+m", "ctrl+j", "control+M", "NumpadEnter", "ISO_Enter")) {
             assertEquals(t, true, pulsaEnter("key", e(t)))
             assertEquals(t, true, pulsaEnter("hold_key", e(t)))
         }

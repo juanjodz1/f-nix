@@ -53,7 +53,7 @@ fun urlParaNavegar(url: String): String? {
     return conEsquema
 }
 
-private val ENTER = setOf("return", "enter", "kp_enter", "numpadenter", "linefeed")
+private val ENTER = setOf("return", "enter", "kp_enter", "iso_enter", "numpadenter", "linefeed")
 private val CONTROL = setOf("ctrl", "control", "control_l", "control_r")
 
 /**

@@ -181,13 +181,17 @@ class AgenteClaudeTest {
     }
 
     @Test
-    fun permisoDeClaudeCuentaParaLaTarea() = runBlocking {
-        api.enqueue(herramientas(permisoClaude("Escribir en la terminal")))
+    fun permisoDeClaudeNoCuentaParaEnter() = runBlocking {
+        api.enqueue(herramientas(permisoClaude("Abrir la terminal")))
         api.enqueue(herramientas(pc("type", """{"text":"ls\n"}""")))
         api.enqueue(fin("Hecho."))
         val e = EntornoFalso()
         val a = agente(e)
         assertTrue(a.empezar("x") is Paso.Permiso)
+        // Claude dice qué pide con sus palabras (puede venir de la pantalla): solo un «sí» a «Pulsar Enter» abre Enter.
+        val p = a.responderPermiso(true)
+        assertTrue(p.toString(), p is Paso.Permiso && p.resumen == "Pulsar Enter: ls")
+        assertEquals(emptyList<String>(), e.hechas)
         assertEquals("Hecho.", (a.responderPermiso(true) as Paso.Fin).texto)
         assertEquals(listOf("type"), e.hechas)
     }

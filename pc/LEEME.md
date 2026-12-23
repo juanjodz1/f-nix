@@ -377,6 +377,11 @@ Qué probar:
   esto: …?». Con «no» para ahí.
 - Si GNOME te muestra que alguien controla el PC y lo cortas desde ahí → «Cortaste el control desde GNOME; paré.»
 - Si niegas el permiso de GNOME → «Necesito tu permiso de GNOME para usar el ratón y el teclado.» (sin gastar nada).
+- Antes del primer Enter de la tarea (en el escritorio y en el navegador) Fénix pregunta «¿Puedo hacer esto: Pulsar
+  Enter: …?» con lo último que escribió; con tu «sí», los siguientes Enter de esa tarea ya no preguntan.
+
+Seguridad: la regla del Enter no cubre un clic en un botón «Enviar» ni el texto pegado en una terminal; para eso Claude
+sigue pidiendo permiso con sus propias reglas.
 
 Qué viaja a la nube: la tarea que dijiste y fotos de tu pantalla en cada paso. Las fotos viven solo en memoria, nunca
 en el disco. Mientras Fénix trabaja, no toques el ratón ni el teclado.

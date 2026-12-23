@@ -92,7 +92,10 @@ open class AgenteClaude(
      * prompt si una página o un correo en pantalla se lo pide, y Enter envía mensajes o corre comandos.
      */
     private var enterAbierto: BetaToolUseBlock? = null
-    /** true en cuanto Juan dijo «sí» a algo en esta tarea: desde entonces Enter ya no pregunta. Cada tarea empieza en false. */
+    /**
+     * true en cuanto Juan dijo «sí» a un «Pulsar Enter» en esta tarea: desde entonces Enter ya no pregunta. Un «sí» a un
+     * pedir_permiso de Claude no cuenta (el resumen lo escribe Claude). Cada tarea empieza en false.
+     */
     private var permitido = false
     /** Lo último que se escribió y aún no se envió con Enter (para decir qué se enviaría). */
     private var ultimoEscrito = ""
@@ -113,7 +116,7 @@ open class AgenteClaude(
             pendientes = emptyList(); listos.clear()
             return Paso.Fin(idioma.t("Vale, no lo hice.", "Va bene, non l'ho fatto.", "D'accord, je ne l'ai pas fait.", "OK, I didn't do it."), costo)
         }
-        permitido = true
+        if (enter != null) permitido = true
         val resto = pendientes
         pendientes = emptyList()
         if (p != null) listos += resultadoTexto(p, "The user approved: yes, go ahead.", herramientaPropia = true)
