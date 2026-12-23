@@ -27,7 +27,7 @@ class HerramientaNavegadorTest {
         IdiomaActual(), { "claude-opus-5-5" },
     ) { k, modelo ->
         claveUsada = k
-        val c = AnthropicOkHttpClient.builder().baseUrl(api.url("/").toString().trimEnd('/')).apiKey(k).maxRetries(0).build()
+        val c = AnthropicOkHttpClient.builder().baseUrl(api.url("/").toString().trimEnd('/')).apiKey(k!!).maxRetries(0).build()
         AgenteNavegador(c, nav, modelo, IdiomaActual(), 3)
     }
 
@@ -90,5 +90,48 @@ class HerramientaNavegadorTest {
         val r = herramienta().ejecutar(tarea)
         assertTrue(r.toString(), r is ResultadoHerramienta.Ok && "límite" in r.texto && "listo" !in r.texto.lowercase())
         assertTrue((r as ResultadoHerramienta.Ok).ajeno)
+    }
+
+    /** Agente de mentira (como AgenteCodigo): no cobra y anota si se cerró. */
+    private class AgenteFalso(private val pasos: ArrayDeque<Paso>) : Agente {
+        var cerrado = 0
+        var respuestas = mutableListOf<Boolean>()
+        override suspend fun empezar(tarea: String) = pasos.removeFirst()
+        override suspend fun responderPermiso(si: Boolean): Paso { respuestas += si; return pasos.removeFirst() }
+        override suspend fun cerrar() { cerrado++ }
+    }
+
+    private var llaveroLeido = 0
+    private fun conCodigo(agente: AgenteFalso, usarClave: Boolean = false, clave: String? = null) = HerramientaNavegador(
+        object : Llavero { override suspend fun leer(servicio: String): String? { llaveroLeido++; return clave } },
+        IdiomaActual(), { "claude-opus-5-5" }, { usarClave },
+    ) { k, _ -> claveUsada = k; agente }
+
+    @Test fun resumenEsAjeno() = runBlocking {
+        val agente = AgenteFalso(ArrayDeque(listOf(Paso.Fin("El dólar está a 4000.", 0.0))))
+        val r = conCodigo(agente).ejecutar(tarea)
+        // Con el plan de Juan no hay costo que decir.
+        assertEquals(ResultadoHerramienta.Ok("El dólar está a 4000.", ajeno = true), r)
+        assertEquals(1, agente.cerrado)
+    }
+
+    @Test fun sinClaveApiNoPideLaClave() = runBlocking {
+        val agente = AgenteFalso(ArrayDeque(listOf(Paso.Permiso("Pagar", 0.0), Paso.Fin("Vale, no lo hice.", 0.0))))
+        val r = conCodigo(agente).ejecutar(tarea)
+        assertEquals(0, llaveroLeido)
+        assertEquals(null, claveUsada)
+        val a = (r as ResultadoHerramienta.Confirmar).accion
+        assertTrue(a.ajeno)
+        a.alCancelar()
+        assertEquals(listOf(false), agente.respuestas)
+        assertEquals(1, agente.cerrado)
+    }
+
+    @Test fun conClaveApiUsaElCaminoDeHoy() = runBlocking {
+        val agente = AgenteFalso(ArrayDeque(listOf(Paso.Fin("Hecho.", 0.0))))
+        assertTrue(conCodigo(agente, usarClave = true, clave = null).ejecutar(tarea).let { it is ResultadoHerramienta.Error && "configurar-claude.fish" in it.mensaje })
+        conCodigo(agente, usarClave = true, clave = "clave-de-mentira").ejecutar(tarea)
+        assertEquals("clave-de-mentira", claveUsada)
+        assertEquals(2, llaveroLeido)
     }
 }

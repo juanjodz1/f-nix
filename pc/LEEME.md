@@ -274,18 +274,31 @@ Si Super+J ya lo usa otra cosa en tu GNOME, cámbialo en Configuración → Tecl
 ## Navegador con Claude
 
 Como en el video de «Jarvis» que maneja el navegador: le pides una tarea y Fénix abre su propio Chromium, Claude (en la
-nube) lo maneja paso a paso y al final Fénix te dice el resultado y lo que costó.
+nube) lo maneja paso a paso y al final Fénix te dice el resultado.
+
+**Con tu plan Pro (por defecto).** El navegador y el escritorio usan Claude Code con tu cuenta Pro, igual que la mejora
+automática: no se paga aparte, pero gasta el cupo de tu plan (el mismo que usas en claude.ai).
 
 1. Si no tienes Chromium: `sudo pacman -S chromium`.
-2. Una sola vez: crea una clave en https://console.anthropic.com («API Keys», empieza por `sk-ant-`) y pon un límite de
-   gasto mensual en «Limits». Luego, en una terminal: `fish ~/f-nix/pc/configurar-claude.fish`. La guarda en el llavero
-   de GNOME (no en archivos). **Nunca la pegues en un chat.**
-3. Reinicia Fénix. En ⚙ → «Claude (navegador)» eliges el modelo: Opus 5.5 (el mejor, por defecto), Sonnet 5.5 (la
-   mitad de precio) o Haiku 5.5 (muy barato, menos hábil).
+2. Una sola vez, instala Claude Code y entra con tu cuenta Pro (los comandos están en «Que Fénix se mejore solo», más
+   abajo): `claude`, entras y sales con `/exit`. Sin eso Fénix dice «Claude Code no tiene tu sesión iniciada…».
+
+Por cada tarea Fénix lanza `claude -p` en una carpeta temporal vacía (que borra al terminar), sin terminal, archivos ni
+web, sin tus ajustes, hooks ni plugins de Claude Code, y solo con las herramientas de Fénix (clic, escribir, tecla,
+captura…, servidas en 127.0.0.1 con una clave nueva por tarea). Las preguntas «¿Puedo hacer esto…?» y la regla del
+Enter las hace Fénix, no Claude. Si llegas al límite del plan: «Llegaste al límite de uso de tu plan de Claude; prueba
+más tarde.»
+
+**Con clave de API (opcional, se paga aparte).** En ⚙ marca «Usar clave de API para el escritorio y el navegador».
+Una sola vez: crea una clave en https://console.anthropic.com («API Keys», empieza por `sk-ant-`) y pon un límite de
+gasto mensual en «Limits». Luego, en una terminal: `fish ~/f-nix/pc/configurar-claude.fish`. La guarda en el llavero
+de GNOME (no en archivos). **Nunca la pegues en un chat.** Con la casilla marcada, en ⚙ → «Claude (navegador)» eliges
+el modelo: Opus 5.5 (el mejor, por defecto), Sonnet 5.5 (la mitad de precio) o Haiku 5.5 (muy barato, menos hábil), y
+Fénix dice al final lo que costó. Si la cuenta no tiene saldo: «La cuenta de la API de Claude no tiene saldo.»
 
 Qué probar:
 - «Usa el navegador para ver el precio del dólar hoy» → dice «Voy al navegador.», se abre una ventana de Chromium que se
-  mueve sola, y al final Fénix dice el resultado con el costo aproximado, p. ej. «(≈ US$ 0.12)».
+  mueve sola, y al final Fénix dice el resultado (con clave de API, también el costo, p. ej. «(≈ US$ 0.12)»).
 - «Entra a wikipedia y busca Cali», «navega a youtube.com», «juega 2048».
 - Algo que pida pagar, enviar un formulario o iniciar sesión → Fénix pregunta «¿Puedo hacer esto: …?». Con «no» la tarea
   para ahí y no se hace nada más.
@@ -296,8 +309,9 @@ Qué probar:
 Qué viaja a la nube: la tarea que dijiste y lo que se ve en ese Chromium (texto de las páginas y capturas). El Chromium
 de Fénix usa un perfil vacío que se borra al cerrar: no tiene tus cuentas ni contraseñas, ni ve tu Firefox.
 
-Costo: cada tarea cuesta según cuántos pasos dé; lo dice al final. Las sencillas suelen ser centavos con Opus; con
-Haiku, mucho menos. El límite de gasto de console.anthropic.com es tu seguro.
+Costo: con el plan Pro, nada aparte (gasta cupo del plan; las capturas gastan más). Con clave de API, cada tarea cuesta
+según cuántos pasos dé; lo dice al final. Las sencillas suelen ser centavos con Opus; con Haiku, mucho menos. El límite
+de gasto de console.anthropic.com es tu seguro.
 
 ## Memoria en Obsidian
 
@@ -360,7 +374,8 @@ carpeta solo para las notas.
 ## Escritorio con Claude
 
 Como el navegador con Claude, pero en tu escritorio de verdad: Claude ve tu pantalla y mueve el ratón y el teclado de
-GNOME hasta terminar la tarea. Usa la misma clave y el mismo modelo que el navegador (⚙ → «Claude (navegador)»).
+GNOME hasta terminar la tarea. Como el navegador, usa Claude Code con tu plan Pro (o la clave de API si marcaste la
+casilla en ⚙).
 
 1. Para escribir tildes, ñ y emoji: `sudo pacman -S wl-clipboard` (Fénix los pega por el portapapeles y luego te deja
    el tuyo como estaba).
@@ -371,7 +386,7 @@ GNOME hasta terminar la tarea. Usa la misma clave y el mismo modelo que el naveg
 Qué probar:
 - «Usa el escritorio para abrir la calculadora y sumar 2 más 2» → dice «Voy al escritorio.», la bolita se esconde y
   arriba aparece la barra «🔥 Fénix está usando el PC · paso N · di «Fénix, para»». Al final la barra se va, vuelve la
-  bolita y Fénix dice el resultado con el costo, p. ej. «(≈ US$ 0.20)».
+  bolita y Fénix dice el resultado (con clave de API, también el costo).
 - «Hazlo en el PC: crea una carpeta llamada Pruebas en Documentos», «use the computer to open the settings».
 - Di **«Fénix, para»** (o haz clic en la barra) a mitad de tarea → suelta todo y dice «Paré.».
 - Algo delicado (borrar, la terminal, la configuración del sistema, enviar o pagar) → Fénix pregunta «¿Puedo hacer
@@ -387,8 +402,9 @@ sigue pidiendo permiso con sus propias reglas.
 Qué viaja a la nube: la tarea que dijiste y fotos de tu pantalla en cada paso. Las fotos viven solo en memoria, nunca
 en el disco. Mientras Fénix trabaja, no toques el ratón ni el teclado.
 
-Costo: más que el navegador, porque cada paso manda una foto de la pantalla; una tarea sencilla con Opus suele costar
-de 10 a 50 centavos de dólar. Lo dice al final. El límite de gasto de console.anthropic.com es tu seguro.
+Costo: más que el navegador, porque los pasos mandan fotos de la pantalla. Con el plan Pro gasta más cupo; con clave
+de API una tarea sencilla con Opus suele costar de 10 a 50 centavos de dólar, lo dice al final, y el límite de gasto de
+console.anthropic.com es tu seguro.
 
 ## Que Fénix se mejore solo
 

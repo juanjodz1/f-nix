@@ -3,6 +3,7 @@ package com.fenixasistente.pc.ajustes
 import com.fenixasistente.app.activacion.Sensibilidad
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,5 +95,13 @@ class AjustesPcTest {
         assertEquals("", cargar(f).carpetaRespaldo)
         guardar(f, AjustesPc(carpetaRespaldo = "/run/media/juan/USB/Fénix"))
         assertEquals("/run/media/juan/USB/Fénix", cargar(f).carpetaRespaldo)
+    }
+
+    @Test fun usarClaveApiApagadoPorDefectoYIdaYVuelta() {
+        val f = File(tmp.root, "ajustes.json")
+        f.writeText("{\"nombre\":\"Juan\"}")
+        assertFalse(cargar(f).usarClaveApi)
+        guardar(f, AjustesPc(usarClaveApi = true))
+        assertTrue(cargar(f).usarClaveApi)
     }
 }

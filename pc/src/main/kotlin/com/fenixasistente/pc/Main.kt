@@ -96,6 +96,9 @@ import com.fenixasistente.pc.correo.HerramientaEscribirCorreo
 import com.fenixasistente.pc.correo.LlaveroGnome
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.fenixasistente.pc.navegador.AgenteNavegador
+import com.fenixasistente.pc.navegador.EntornoNavegador
+import com.fenixasistente.pc.agente.AgenteCodigo
+import com.fenixasistente.pc.mejora.LanzadorReal as LanzadorProcesos
 import com.fenixasistente.pc.navegador.AgenteClaude
 import com.fenixasistente.pc.escritorio.BusEscritorioReal
 import com.fenixasistente.pc.escritorio.ControlEscritorio
@@ -317,11 +320,13 @@ fun main() {
         // «Guarda el correo de mamá: …»: antes de navegador y de escribir correo, para que no se queden la frase.
         HerramientaContactos(contactos, idioma, recuerdos),
         // Luego: «juega 2048» o «entra a … y …» no deben caer en música ni en abrir_busqueda.
-        HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }) { clave, modelo ->
-            AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
+        // Por defecto con Claude Code y el plan de Juan; con «Usar clave de API» en Ajustes, con la clave del llavero.
+        HerramientaNavegador(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }, { ajustes.value.usarClaveApi }) { clave, modelo ->
+            if (clave != null) AgenteNavegador(AnthropicOkHttpClient.builder().apiKey(clave).build(), navegador, modelo, idioma)
+            else AgenteCodigo(EntornoNavegador(navegador, idioma), LanzadorProcesos(), idioma)
         },
         // «Usa el escritorio para…»: el ratón y el teclado de verdad, con el permiso de GNOME.
-        HerramientaEscritorio(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }, controlEscritorio) { clave, modelo ->
+        HerramientaEscritorio(LlaveroGnome(comandos), idioma, { ajustes.value.modeloNube }, controlEscritorio, { ajustes.value.usarClaveApi }) { clave, modelo ->
             val control = PortalEscritorio({ BusEscritorioReal() }, File(Rutas.datos, "escritorio-permiso"))
             val pc = EscritorioGnome(
                 control, capturaPortal, PortapapelesWayland(comandos), idioma,
@@ -329,7 +334,9 @@ fun main() {
                 esconderBarraMientras = { tomar -> esconderMientras(escena.barraOculta, 100) { tomar() } },
                 alActuar = controlEscritorio::accion,
             )
-            TareaEscritorio(control, AgenteClaude(AnthropicOkHttpClient.builder().apiKey(clave).build(), pc, modelo, idioma), pc::soltarTodo)
+            val agente = if (clave != null) AgenteClaude(AnthropicOkHttpClient.builder().apiKey(clave).build(), pc, modelo, idioma)
+            else AgenteCodigo(pc, LanzadorProcesos(), idioma)
+            TareaEscritorio(control, agente, pc::soltarTodo)
         },
         HerramientaVolumen(comandos, idioma),
         HerramientaAbrirApp({ leerApps(carpetasDeApps()) }, comandos, idioma),

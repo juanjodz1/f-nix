@@ -32,7 +32,7 @@ class HerramientaEscritorioTest {
         object : Llavero { override suspend fun leer(servicio: String) = if (servicio == CLAUDE_CLAVE) "sk-ant-prueba" else null },
         IdiomaActual(), { "claude-opus-5-5" }, ce,
     ) { k, modelo ->
-        val c = AnthropicOkHttpClient.builder().baseUrl(api.url("/").toString().trimEnd('/')).apiKey(k).maxRetries(0).build()
+        val c = AnthropicOkHttpClient.builder().baseUrl(api.url("/").toString().trimEnd('/')).apiKey(k!!).maxRetries(0).build()
         TareaEscritorio(control, AgenteClaude(c, entorno, modelo, IdiomaActual(), 3)) { soltado++ }
     }
 
@@ -117,5 +117,28 @@ class HerramientaEscritorioTest {
         val r = herramienta().ejecutar(tarea) as ResultadoHerramienta.Confirmar
         assertTrue(r.accion.lectura, "??" !in r.accion.lectura)
         r.accion.alCancelar()
+    }
+
+    private class AgenteFalso(private val pasos: ArrayDeque<com.fenixasistente.pc.navegador.Paso>) : com.fenixasistente.pc.navegador.Agente {
+        var cerrado = 0
+        override suspend fun empezar(tarea: String) = pasos.removeFirst()
+        override suspend fun responderPermiso(si: Boolean) = pasos.removeFirst()
+        override suspend fun cerrar() { cerrado++ }
+    }
+
+    @Test fun conCodigoNoPideClaveYResumenEsAjeno() = runBlocking {
+        val agente = AgenteFalso(ArrayDeque(listOf(com.fenixasistente.pc.navegador.Paso.Fin("Abrí la calculadora.", 0.0))))
+        var leido = 0
+        var claveUsada: String? = "?"
+        val h = HerramientaEscritorio(
+            object : Llavero { override suspend fun leer(servicio: String): String? { leido++; return null } },
+            IdiomaActual(), { "claude-opus-5-5" }, ce, { false },
+        ) { k, _ -> claveUsada = k; TareaEscritorio(control, agente) { soltado++ } }
+        val r = h.ejecutar(tarea)
+        assertEquals(ResultadoHerramienta.Ok("Abrí la calculadora.", ajeno = true), r)
+        assertEquals(0, leido)
+        assertEquals(null, claveUsada)
+        assertEquals(1, agente.cerrado)
+        assertTrue((control as ControlFalso).cerrado)
     }
 }

@@ -77,7 +77,9 @@ fun PantallaAjustes(
             }
         }
         SiNo("Responder en voz alta", ajustes.responderEnVoz) { cambiar(ajustes.copy(responderEnVoz = it)) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Apagado: escritorio y navegador con Claude Code y el plan Pro (sin pagar aparte).
+        SiNo("Usar clave de API para el escritorio y el navegador", ajustes.usarClaveApi) { cambiar(ajustes.copy(usarClaveApi = it)) }
+        if (ajustes.usarClaveApi) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Claude (navegador)", color = Colores.texto, fontSize = 14.sp, modifier = Modifier.weight(1f))
             MODELOS_NUBE.forEach { (id, nombre) ->
                 Boton(nombre, { cambiar(ajustes.copy(modeloNube = id)) }, if (ajustes.modeloNube == id) Colores.fuego else Colores.suave)

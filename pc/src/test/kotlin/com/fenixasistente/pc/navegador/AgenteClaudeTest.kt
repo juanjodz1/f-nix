@@ -120,6 +120,14 @@ class AgenteClaudeTest {
     }
 
     @Test
+    fun sinSaldoDeLaApi() = runBlocking {
+        api.enqueue(MockResponse().setResponseCode(400).setHeader("Content-Type", "application/json").setBody(
+            """{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}"""))
+        val p = agente(EntornoFalso()).empezar("mira")
+        assertEquals(Paso.Falla("La cuenta de la API de Claude no tiene saldo."), p)
+    }
+
+    @Test
     fun entornoTerminadoEsFalla() = runBlocking {
         api.enqueue(herramientas(pc("left_click"), pc("screenshot")))
         val p = agente(EntornoFalso(terminarEn = 1)).empezar("haz clic")

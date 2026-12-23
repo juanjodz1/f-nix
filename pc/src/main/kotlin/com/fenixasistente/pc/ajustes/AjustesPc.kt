@@ -25,6 +25,8 @@ data class AjustesPc(
     val carpetaObsidian: String = "",
     /** Carpeta (en una USB) para las copias de los recuerdos; vacío = sin respaldo en USB. */
     val carpetaRespaldo: String = "",
+    /** Escritorio y navegador con la clave de API (pagada aparte) en vez de Claude Code con el plan de Juan. */
+    val usarClaveApi: Boolean = false,
 )
 
 /** La carpeta del vault: la de Ajustes (con ~ = casa) o ~/Obsidian/Fénix. */
@@ -62,6 +64,7 @@ fun cargar(archivo: File): AjustesPc = runCatching {
         modeloNube = o["modeloNube"]?.jsonPrimitive?.content?.takeIf { it in MODELOS_NUBE } ?: MODELO_NUBE,
         carpetaObsidian = o["carpetaObsidian"]?.jsonPrimitive?.content.orEmpty(),
         carpetaRespaldo = o["carpetaRespaldo"]?.jsonPrimitive?.content.orEmpty(),
+        usarClaveApi = o["usarClaveApi"]?.jsonPrimitive?.booleanOrNull ?: false,
     )
 }.getOrDefault(AjustesPc())
 
@@ -72,6 +75,7 @@ fun guardar(archivo: File, a: AjustesPc) {
         put("escucharFrase", a.escucharFrase); put("sensibilidad", a.sensibilidad.name)
         put("responderEnVoz", a.responderEnVoz); put("modeloNube", a.modeloNube)
         put("carpetaObsidian", a.carpetaObsidian); put("carpetaRespaldo", a.carpetaRespaldo)
+        put("usarClaveApi", a.usarClaveApi)
     }.toString())
 }
 

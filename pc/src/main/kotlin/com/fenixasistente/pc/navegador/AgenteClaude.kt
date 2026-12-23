@@ -49,6 +49,18 @@ sealed interface Paso {
     data class Falla(val mensaje: String) : Paso
 }
 
+/**
+ * Una tarea de Claude en el navegador o el escritorio, paso a paso: [AgenteClaude] (API con clave) o AgenteCodigo
+ * (Claude Code con el plan de Juan).
+ */
+interface Agente {
+    suspend fun empezar(tarea: String): Paso
+    /** Respuesta de Juan al último [Paso.Permiso]. Con «no» la tarea para ahí. */
+    suspend fun responderPermiso(si: Boolean): Paso
+    /** Suelta lo que quede de la tarea (procesos, servidores, carpetas). Idempotente. */
+    suspend fun cerrar() {}
+}
+
 /** Un mundo que Claude maneja con un toolset (el navegador, el escritorio). */
 interface Entorno {
     /** Nombre del toolset en las llamadas y resultados: «browser» o «computer». */
@@ -77,7 +89,7 @@ open class AgenteClaude(
     private val modelo: String,
     private val idioma: IdiomaActual,
     private val maxVueltas: Int = 40,
-) {
+) : Agente {
     private val mensajes = mutableListOf<BetaMessageParam>()
     private var vueltas = 0
     private var costo = 0.0
@@ -92,21 +104,16 @@ open class AgenteClaude(
      * prompt si una página o un correo en pantalla se lo pide, y Enter envía mensajes o corre comandos.
      */
     private var enterAbierto: BetaToolUseBlock? = null
-    /**
-     * true en cuanto Juan dijo «sí» a un «Pulsar Enter» en esta tarea: desde entonces Enter ya no pregunta. Un «sí» a un
-     * pedir_permiso de Claude no cuenta (el resumen lo escribe Claude). Cada tarea empieza en false.
-     */
-    private var permitido = false
-    /** Lo último que se escribió y aún no se envió con Enter (para decir qué se enviaría). */
-    private var ultimoEscrito = ""
+    /** La regla de Enter: cada tarea empieza sin permiso. */
+    private val puerta = PuertaEnter(idioma)
 
-    suspend fun empezar(tarea: String): Paso {
+    override suspend fun empezar(tarea: String): Paso {
         mensajes += BetaMessageParam.ofUser(tarea)
         return seguir()
     }
 
     /** Respuesta de Juan al último [Paso.Permiso]. Con «no» la tarea para ahí, sin volver a llamar a Claude. */
-    suspend fun responderPermiso(si: Boolean): Paso {
+    override suspend fun responderPermiso(si: Boolean): Paso {
         val p = permisoAbierto
         val enter = enterAbierto
         if (p == null && enter == null) return Paso.Fin(ultimoTexto, costo)
@@ -116,7 +123,7 @@ open class AgenteClaude(
             pendientes = emptyList(); listos.clear()
             return Paso.Fin(idioma.t("Vale, no lo hice.", "Va bene, non l'ho fatto.", "D'accord, je ne l'ai pas fait.", "OK, I didn't do it."), costo)
         }
-        if (enter != null) permitido = true
+        if (enter != null) puerta.permitir()
         val resto = pendientes
         pendientes = emptyList()
         if (p != null) listos += resultadoTexto(p, "The user approved: yes, go ahead.", herramientaPropia = true)
@@ -202,22 +209,17 @@ open class AgenteClaude(
             }
             if (ll.toolsetName().orElse(null) == entorno.toolset) {
                 val datos = entrada(ll)
-                val conEnter = pulsaEnter(ll.name(), datos)
-                if (conEnter && !permitido) {
+                if (puerta.pregunta(ll.name(), datos)) {
                     enterAbierto = ll
                     pendientes = llamadas.drop(i + 1)
-                    return Paso.Permiso(resumenEnter(ll.name(), datos), costo)
+                    return Paso.Permiso(puerta.resumen(ll.name(), datos), costo)
                 }
                 val res = try {
                     entorno.ejecutar(ll.name(), datos)
                 } catch (e: EntornoTerminado) {
                     return terminarConFalla(e.message ?: "?")
                 }
-                if (!res.error) when {
-                    // Con Enter lo escrito ya se envió: queda solo lo que va después del último salto de línea.
-                    ll.name() == "type" -> ultimoEscrito = texto(datos).split('\n', '\r').last()
-                    conEnter -> ultimoEscrito = ""
-                }
+                puerta.anotar(ll.name(), datos, res)
                 val foto = if (!res.error && i == llamadas.lastIndex && ll.name() !in setOf("screenshot", "zoom")) entorno.fotoFinal() else null
                 listos += resultadoEntorno(ll, res, foto)
                 if (res.error) fallo = true
@@ -235,16 +237,6 @@ open class AgenteClaude(
         listos.clear()
         return null
     }
-
-    /** «Pulsar Enter: <las últimas palabras escritas>», o la tecla si no se escribió nada. */
-    private fun resumenEnter(accion: String, e: JsonObject): String {
-        val t = texto(e)
-        val escrito = (if (accion == "type") ultimasPalabras(t) else "").ifEmpty { ultimasPalabras(ultimoEscrito) }
-        val que = escrito.ifEmpty { if (accion == "type") "Enter" else t.trim() }
-        return idioma.t("Pulsar Enter: $que", "Premere Invio: $que", "Appuyer sur Entrée : $que", "Press Enter: $que")
-    }
-
-    private fun texto(e: JsonObject): String = (e["text"] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     private fun terminarConFalla(mensaje: String): Paso {
         listos.clear(); pendientes = emptyList()
@@ -312,7 +304,7 @@ open class AgenteClaude(
             "Claude est occupé ; réessaie dans une minute.", "Claude is busy; try again in a minute.")
         is AnthropicIoException -> idioma.t(
             "No hay internet para Claude.", "Non c'è internet per Claude.", "Pas d'internet pour Claude.", "No internet for Claude.")
-        is AnthropicServiceException -> idioma.t("Claude respondió con un error", "Claude ha risposto con un errore",
+        is AnthropicServiceException -> if (sinSaldo(e.message.orEmpty())) fraseSinSaldoApi(idioma) else idioma.t("Claude respondió con un error", "Claude ha risposto con un errore",
             "Claude a répondu par une erreur", "Claude answered with an error") + ": " + (e.message ?: e.statusCode().toString())
         else -> idioma.t("No pude hablar con Claude", "Non sono riuscito a parlare con Claude",
             "Je n'ai pas pu parler à Claude", "I couldn't reach Claude") + ": " + (e.message ?: e.javaClass.simpleName)
@@ -347,3 +339,10 @@ fun costoUsd(modelo: String, entrada: Long, escrituraCache: Long, lecturaCache: 
     }
     return (entrada * pin + escrituraCache * pin * 1.25 + lecturaCache * pcache + salida * pout) / 1_000_000.0
 }
+
+/** true si el error es el de una cuenta de la API sin saldo («Your credit balance is too low…»). */
+fun sinSaldo(texto: String): Boolean = "credit balance is too low" in texto.lowercase()
+
+fun fraseSinSaldoApi(idioma: IdiomaActual): String = idioma.t(
+    "La cuenta de la API de Claude no tiene saldo.", "L'account dell'API di Claude non ha credito.",
+    "Le compte de l'API de Claude n'a pas de crédit.", "The Claude API account has no credit.")
