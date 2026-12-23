@@ -128,7 +128,12 @@ import com.fenixasistente.pc.herramientas.carpetasDeApps
 import com.fenixasistente.pc.herramientas.leerApps
 import com.fenixasistente.pc.motor.GestorModelo
 import com.fenixasistente.pc.sistema.ComandosReales
+import com.fenixasistente.pc.mejora.LanzadorReal as LanzadorProgramas
 import com.fenixasistente.pc.motor.LanzadorReal
+import com.fenixasistente.pc.panel.BuzonPanelImap
+import com.fenixasistente.pc.panel.CopiaPanel
+import com.fenixasistente.pc.panel.HerramientaPanel
+import com.fenixasistente.pc.panel.PreguntarAgente
 import com.fenixasistente.pc.motor.matarHuerfano
 import com.fenixasistente.pc.motor.MotorServidor
 import com.fenixasistente.pc.sistema.Rutas
@@ -313,6 +318,11 @@ fun main() {
             respaldador, idioma,
             reiniciar = { alcance.launch { esperarLibre(libreParaMejora); pedirReinicio.value = true } },
             alRestaurar = { almacen.congelar(); ajustesCongelados.set(true) },
+        ),
+        // «Abre mi panel», «¿qué tengo hoy?», «pregúntale a Contenido …»: antes de abrir_app y de escribir correo («dile a …»).
+        HerramientaPanel(
+            LlaveroGnome(comandos), BuzonPanelImap(), CopiaPanel(File(Rutas.datos, "panel.txt")),
+            PreguntarAgente(LanzadorProgramas(), idioma), comandos, idioma,
         ),
         // «Guarda el correo de mamá: …»: antes de navegador y de escribir correo, para que no se queden la frase.
         HerramientaContactos(contactos, idioma, recuerdos),
