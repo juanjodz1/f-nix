@@ -254,6 +254,7 @@ lo que recuerda de ti (`Sobre mí.md`).
   ya están. La primera vez que abre, si encuentra alguno, te lo dice.
 - **Sin «sí»:** solo a un contacto nombrado entero («Ana» no basta para «la mamá de Ana»), con la orden dada directamente (no en los 7 s de seguimiento) y sin textos de fuera
   en la conversación; aun así espera 10 s por si quieres cancelar.
+- Después de leer algo de fuera (web, pantalla, notas, «qué sabes»…), Fénix pide «sí» para todo hasta que pasen 10 minutos sin hablarle.
 - A una dirección nueva dicha con nombre («escríbele a Ana a ana@ejemplo.com …»), tras enviarlo ofrece guardarla.
 
 ## Pantalla grande (Super+J)

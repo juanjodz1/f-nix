@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -30,6 +31,11 @@ sealed interface EventoTurno {
 }
 
 private const val MAX_INTERCAMBIOS = 6
+/**
+ * Tras este rato sin hablar, la conversación se olvida al empezar el turno siguiente: el contexto viejo ya no sirve y,
+ * con él, se va la marca de texto ajeno (si no, cada respuesta del modelo la renovaría para siempre).
+ */
+private const val MINUTOS_OLVIDO = 10L
 /** Lo que se guarda de un resultado externo ya contestado: el entero no cabe en el contexto del modelo. */
 private const val MAX_EXTERNO_GUARDADO = 400
 /** Letras que puede ocupar el historial en el prompt: el contexto del modelo es de 4096 tokens. */
@@ -67,6 +73,8 @@ class Asistente(
     private val turnosHerramienta = mutableListOf<Turno>()
     /** true si en el intercambio en curso una herramienta trajo texto ajeno o externo. */
     private var turnoAjeno = false
+    /** Cuándo empezó o terminó el último turno (para olvidar la conversación tras [MINUTOS_OLVIDO] sin hablar). */
+    private var finUltimoTurno: LocalDateTime? = null
 
     /** Un intercambio del historial y si trae texto que no dijo el usuario (mientras esté, nada se hace sin «sí»). */
     private class Intercambio(val turnos: List<Turno>, val ajeno: Boolean)
@@ -84,6 +92,10 @@ class Asistente(
         val respuesta = StringBuilder()
         turnosHerramienta.clear()
         turnoAjeno = false
+        // Un reloj que retrocede da un plazo negativo: no se olvida nada (lado seguro).
+        finUltimoTurno?.let { if (Duration.between(it, ahora()) > Duration.ofMinutes(MINUTOS_OLVIDO)) historial.clear() }
+        // También al empezar: un turno cortado a medias cuenta como conversación.
+        finUltimoTurno = ahora()
         try {
             // Atajo: órdenes inequívocas (p. ej. «apaga la linterna») no pasan por el modelo. Se busca antes de armar
             // el mensaje: si la orden se dijo en otro idioma, la respuesta va en ese idioma.
@@ -114,6 +126,7 @@ class Asistente(
             if (atajo != null) {
                 usar(atajo, base, respuesta, directa)
                 recordar(texto, respuesta.toString().trim())
+                finUltimoTurno = ahora()
                 emit(EventoTurno.Fin)
                 return@flow
             }
@@ -147,6 +160,7 @@ class Asistente(
             decir(idioma.t("Tuve un problema", "Ho avuto un problema", "J'ai eu un problème", "I had a problem") + ": ${e.message ?: e.javaClass.simpleName}", respuesta)
         }
         if (respuesta.isNotBlank() || turnosHerramienta.isNotEmpty()) recordar(texto, respuesta.toString().trim())
+        finUltimoTurno = ahora()
         emit(EventoTurno.Fin)
     }
 
