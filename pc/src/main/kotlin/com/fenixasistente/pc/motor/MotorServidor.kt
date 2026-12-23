@@ -38,6 +38,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
 import java.net.ServerSocket
+import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 
 /** El proceso llama-server en marcha. */
@@ -51,8 +52,11 @@ interface ProcesoServidor {
 
 /** Arranca llama-server; en los tests se reemplaza por uno falso. */
 fun interface LanzadorServidor {
-    /** [proyector]: la pieza de visión (`--mmproj`), o null para arrancar solo con texto. */
-    fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int): ProcesoServidor
+    /**
+     * [proyector]: la pieza de visión (`--mmproj`), o null para arrancar solo con texto.
+     * [clave]: la clave de esta vez (`--api-key`); sin ella llama-server no responde.
+     */
+    fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int, clave: String): ProcesoServidor
 }
 
 const val MENSAJE_SIN_SERVIDOR =
@@ -95,8 +99,16 @@ class MotorServidor(
     private val esperaArranqueMs: Long = 120_000,
     private val inactividadMs: Long = INACTIVIDAD_MS,
 ) : MotorLlm {
+    /**
+     * Clave nueva en cada arranque de Fénix: sin ella llama-server no le responde a otro programa ni a una página web
+     * (que podría leer la conversación o usar el modelo). Nunca se escribe en el registro.
+     */
+    private val clave = claveAleatoria()
     // Sin reintentos silenciosos: si el servidor se cae, hay que saberlo (y no generar dos veces).
-    private val cliente = cliente.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false).build()
+    // Toda petición lleva la clave (también /health, aunque llama-server no la pide ahí).
+    private val cliente = cliente.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false)
+        .addInterceptor { c -> c.proceed(c.request().newBuilder().header("Authorization", "Bearer $clave").build()) }
+        .build()
     private val _estado = MutableStateFlow<EstadoMotor>(EstadoMotor.SinModelo)
     override val estado: StateFlow<EstadoMotor> = _estado.asStateFlow()
     private val candado = Mutex()
@@ -116,7 +128,7 @@ class MotorServidor(
         _estado.value = EstadoMotor.Cargando
         val vision = proyector()
         val p = withContext(Dispatchers.IO) {
-            runCatching { lanzador.lanzar(bin, mod, vision, puertoLibre()) }.getOrNull()
+            runCatching { lanzador.lanzar(bin, mod, vision, puertoLibre(), clave) }.getOrNull()
         }
         if (p == null || !esperarSalud(p)) {
             p?.detener()
@@ -268,17 +280,19 @@ class MotorServidor(
     private fun puertoLibre(): Int = ServerSocket(0).use { it.localPort }
 }
 
-fun argumentosServidor(binario: File, modelo: File, proyector: File?, puerto: Int): List<String> = buildList {
+fun argumentosServidor(binario: File, modelo: File, proyector: File?, puerto: Int, clave: String): List<String> = buildList {
     addAll(listOf(binario.path, "-m", modelo.path))
     if (proyector != null) addAll(listOf("--mmproj", proyector.path))
     addAll(listOf("--host", "127.0.0.1", "--port", puerto.toString(), "-c", CONTEXTO.toString()))
+    // Sin la clave no responde; sin /slots nadie puede leer lo que está procesando.
+    addAll(listOf("--api-key", clave, "--no-slots"))
 }
 
 /** Lanza el llama-server de verdad, con el registro en [registro] y su número de proceso en [archivoPid]. */
 class LanzadorReal(private val registro: File, private val archivoPid: File? = null) : LanzadorServidor {
-    override fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int): ProcesoServidor {
+    override fun lanzar(binario: File, modelo: File, proyector: File?, puerto: Int, clave: String): ProcesoServidor {
         registro.parentFile?.mkdirs()
-        val proc = ProcessBuilder(argumentosServidor(binario, modelo, proyector, puerto))
+        val proc = ProcessBuilder(argumentosServidor(binario, modelo, proyector, puerto, clave))
             .apply { environment().putAll(entornoServidor()) }
             .redirectErrorStream(true).redirectOutput(registro).start()
         archivoPid?.let { runCatching { it.writeText(proc.pid().toString()) } }
@@ -297,3 +311,6 @@ class LanzadorReal(private val registro: File, private val archivoPid: File? = n
         }
     }
 }
+
+/** 32 cifras hexadecimales al azar (SecureRandom). */
+fun claveAleatoria(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }

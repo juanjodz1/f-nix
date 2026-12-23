@@ -40,8 +40,10 @@ class MotorServidorTest {
 
     private val procesos = mutableListOf<ProcesoFalso>()
     private val proyectores = mutableListOf<File?>()
-    private val lanzador = LanzadorServidor { _, _, proyector, _ ->
+    private val claves = mutableListOf<String>()
+    private val lanzador = LanzadorServidor { _, _, proyector, _, clave ->
         proyectores += proyector
+        claves += clave
         ProcesoFalso(servidor.port).also { procesos += it }
     }
 
@@ -66,22 +68,69 @@ class MotorServidorTest {
     }
 
     @Test fun argumentosConProyector() {
-        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), File("/m/mmproj.gguf"), 8080)
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), File("/m/mmproj.gguf"), 8080, "k")
         val i = a.indexOf("--mmproj")
         assertTrue(i > 0)
         assertEquals("/m/mmproj.gguf", a[i + 1])
-        assertFalse("--mmproj" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
+        assertFalse("--mmproj" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "k"))
     }
 
     /** 4096 no alcanzaba: la lista de herramientas y la conversación ya llegaban a 4100. */
     @Test fun contextoDe8192() {
-        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080)
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "k")
         assertEquals("8192", a[a.indexOf("-c") + 1])
     }
 
     /** Sin «-ngl» fijo, llama-server reparte el modelo según la memoria libre de la tarjeta (un juego abierto ya no lo tumba). */
     @Test fun noFijaCapasEnLaTarjeta() {
-        assertFalse("-ngl" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080))
+        assertFalse("-ngl" in argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "k"))
+    }
+
+    @Test fun argumentosLlevanClaveYSinSlots() {
+        val a = argumentosServidor(File("/b/llama-server"), File("/m/m.gguf"), null, 8080, "abc123")
+        assertEquals("abc123", a[a.indexOf("--api-key") + 1])
+        assertTrue(a.toString(), "--no-slots" in a)
+    }
+
+    @Test fun claveAleatoriaDe32Hex() {
+        val a = claveAleatoria()
+        assertTrue(a, Regex("[0-9a-f]{32}").matches(a))
+        assertTrue(a != claveAleatoria())
+    }
+
+    @Test fun todasLasPeticionesLlevanLaClave() = runBlocking {
+        val cabeceras = java.util.Collections.synchronizedList(mutableListOf<Pair<String?, String?>>())
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                cabeceras += request.path to request.getHeader("Authorization")
+                return when (request.path) {
+                    "/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
+                    else -> MockResponse().setBody(sse).setHeader("Content-Type", "text/event-stream")
+                }
+            }
+        }
+        val m = motor()
+        assertEquals(listOf("Ho", "la"), m.generar("hola", null, 5).toList())
+        val clave = claves.single()
+        assertTrue(clave, Regex("[0-9a-f]{32}").matches(clave))
+        assertTrue(cabeceras.toString(), cabeceras.any { it.first == "/health" } && cabeceras.any { it.first == "/completion" })
+        assertTrue(cabeceras.toString(), cabeceras.all { it.second == "Bearer $clave" })
+        // Otro arranque de Fénix, otra clave.
+        motor().asegurarCargado()
+        assertEquals(2, claves.size)
+        assertTrue(claves[0] != claves[1])
+    }
+
+    @Test fun verImagenLlevaLaClave() = runBlocking {
+        val cabeceras = mutableListOf<String?>()
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when (request.path) {
+                "/health" -> MockResponse().setBody("{\"status\":\"ok\"}")
+                else -> { cabeceras += request.getHeader("Authorization"); MockResponse().setBody("{\"content\":\"ok\"}") }
+            }
+        }
+        motor(proyector = { File("/x/mmproj.gguf") }).verImagen("¿Qué es?", byteArrayOf(1))
+        assertEquals(listOf("Bearer ${claves.single()}"), cabeceras)
     }
 
     private fun saludable() {

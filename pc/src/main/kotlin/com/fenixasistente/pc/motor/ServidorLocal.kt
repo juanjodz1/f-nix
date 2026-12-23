@@ -84,7 +84,12 @@ class ServidorLocal(
     override fun toString() = "ServidorLocal($nombre)"
 }
 
-/** Lanza whisper-server (español, sin marcas de tiempo) con su registro y su número de proceso. */
+/**
+ * Lanza whisper-server (español, sin marcas de tiempo) con su registro y su número de proceso.
+ * Sin clave: whisper-server v1.9.6 (la que instala instalar-voz.fish) no tiene `--api-key`, así que cualquier programa
+ * del PC puede llamarlo en 127.0.0.1 (no lee conversaciones; /load sí carga otro modelo). Si una versión nueva trae
+ * clave, ponerla aquí como en llama-server (MotorServidor).
+ */
 class LanzadorWhisper(
     private val binario: File,
     private val modelo: File,
